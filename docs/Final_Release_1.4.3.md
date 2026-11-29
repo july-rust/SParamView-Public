@@ -27,3 +27,7 @@ The published workflow validates exact-commit provenance, package hashes and upl
 ## Documentation provenance / 문서 근거
 
 [Original release text](Release_1.4.3.md) is the frozen candidate-era text used for GitHub publication; its pending statements describe earlier checkpoints, not the final release state. [Image provenance](images/README.md) distinguishes pre-017 v1.4.3 captures and historical v1.4.2 images. They are illustrative synthetic QA data, not final-commit physical measurements. Current main clarifications do not replace published tag contents, binaries, downloaded guides or checksums. For the latest online explanation, use the main branch guides and [documentation index](README.md).
+
+## 2026-11-29 documentation audit / 문서 점검
+
+All 99 pre-closeout Markdown files were fetched from main and checked for inline relative Markdown/image paths against the Git tree and for the previously reported unsupported `operatorname` macro. No missing local target was found. Two occurrences in the historical COM Joint Tail note were corrected to upright math text without changing formulas. This was a structural scan, not requalification of historical scientific results or external links. Current user guides, README files, revision history, documentation index, cache policy and image provenance were reconciled with the actual release. Third-party license texts and historical evidence are preserved. Published binaries, checksums, guide attachments, original release description and tag are unchanged.
