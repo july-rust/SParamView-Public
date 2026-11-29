@@ -20,7 +20,7 @@ Hover over the Revision selector for its full source path. Open Project rotates 
 the previous project cache/plot/comparison state after successful import; Open Touchstone
 continues to append revisions for comparison.
 
-New in v1.4.3: Successful Auto Analysis/Auto Preview fills Manual controls with resolved settings. Unedited frequency and ICN numeric controls retain calculation precision when another field is changed. Review assumptions before applying known conditions. PHY Profile is removed; Eye overlay includes TX incident voltage as a visual reference. COM remains deferred.
+New in v1.4.3: Successful Auto Analysis/Auto Preview fills Manual controls with resolved settings. Unedited frequency and ICN numeric controls retain calculation precision when another field is changed. Review assumptions before applying known conditions. PHY Profile is removed; Eye overlay includes TX incident voltage as a visual reference and selects up to 64 actual two-UI traces across the full frame, including present bit-pair classes and the height-defining traces. COM remains deferred.
 New in v1.4.2: Eye Diagram All three graphs, independent plot controls and adaptive layout. v1.4.1 workspace and geometry improvements retained.
 
 New in v1.4.0: ILD, Generic ICN, simulated NRZ Eye Diagram; Auto/Manual settings; English/Korean/Japanese runtime language switching; adaptive GUI. COM deferred. Engineering reference only, not compliance or measured BER.
@@ -41,7 +41,7 @@ Supported release targets:
 Documentation:
 - README_EN.md
 - README_KO.md
-- docs/Release_1.4.3.md
+- docs/Final_Release_1.4.3.md
 
 License: MIT
 Contact: sparamview@gmail.com

@@ -4,7 +4,7 @@ This policy was introduced in **v1.2.5**, was retained for official **v1.3.0**, 
 
 v1.3.3 strengthened input parsing. v1.3.4 additionally hardened cache-session construction failures with constructor-local RAII cleanup under the registry lock. v1.3.5 independently exercises fatal/forced-exit recovery and preserves this policy. Owned workspace retirement and multi-instance isolation remain unchanged.
 
-v1.4.0 also retires the active workspace on New after unsaved-change confirmation, preserving original inputs, saved projects and other live instances. The prior cache ownership policy remains.
+v1.4.0 also retires the active workspace on New after unsaved-change confirmation, preserving original inputs, saved projects and other live instances. The prior cache ownership policy remains. v1.4.1 closes analysis windows on confirmed New and uses the normal save/cleanup path for Exit; v1.4.3 preserves this lifecycle. See the [final release record](Final_Release_1.4.3.md).
 
 ## Workspace-scoped cache retirement (v1.3.2)
 - An independently leased GUI `session-XXXXXX` contains the current
