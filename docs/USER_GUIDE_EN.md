@@ -2,9 +2,9 @@
 
 **Applies to:** SParamView **v1.4.3 official release**
 **Supported platforms:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
-**Documentation updated:** 2026-11-28 (KST). Includes current screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
+**Documentation updated:** 2026-11-29 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
 
-[한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.4.3 Release Notes](Release_1.4.3.md) | [Documentation index](README.md)
+[한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.4.3 Release Notes](Final_Release_1.4.3.md) | [Documentation index](README.md)
 
 ---
 
@@ -30,7 +30,7 @@ In particular, **Quick TDR is an estimate derived from a finite frequency band**
 
 ### 1.1 Current analysis features
 
-Alongside RL / IL / NEXT / FEXT / Quick TDR and Revision comparison, the Analysis menu offers independent ILD, ICN and Eye Diagram. See chapter 24 for v1.4.2 Multi View, implemented equations, examples and limitations. Earlier feature changes are retained in the appendix and [revision history](Revision_History.md).
+Alongside RL / IL / NEXT / FEXT / Quick TDR and Revision comparison, the Analysis menu offers independent ILD, ICN and Eye Diagram. See chapter 24 for v1.4.3 Auto-to-Manual and Eye Multi View, implemented equations, examples and limitations. Earlier feature changes are retained in the appendix and [revision history](Revision_History.md).
 
 ## 2. Installation and First Launch
 
@@ -48,7 +48,7 @@ SHA-256 files are also provided with the release. To verify download integrity, 
 
 ### 2.2 Windows
 
-Extract the ZIP package and run the root-level `SParamView.exe`; the command-line tool is in `tools/`. Test executables and the verification command are in the separate full QA ZIP for v1.4.0 candidates. Windows reputation or security warnings may appear. Confirm that the file came from the official GitHub release, verify the SHA-256 value, and follow your organization’s security policy before running it.
+Extract the ZIP package and run the root-level `SParamView.exe`; the command-line tool is in `tools/`. Test executables and the verification command are in the separate full QA ZIP for the official v1.4.3 release. Windows reputation or security warnings may appear. Confirm that the file came from the official GitHub release, verify the SHA-256 value, and follow your organization’s security policy before running it.
 
 ### 2.3 macOS Apple Silicon
 
@@ -76,7 +76,7 @@ The status guidance at the bottom of the main window follows the same basic sequ
 
 ## 4. Main Window
 
-> **v1.4.2 automated validation screenshot** — Main window and RL plot use the official native Windows ARM64 synthetic sample project. The ILD, ICN and Eye window images in chapter 24 use verified v1.4.3 native captures and synthetic test fixtures. Layout can differ with OS, DPI and window size. [Image provenance](images/README.md).
+> **v1.4.2 automated validation screenshot** — Main window and RL plot use the official native Windows ARM64 synthetic sample project. The ILD, ICN and Eye window images in chapter 24 use verified pre-017 v1.4.3 native captures and synthetic test fixtures. Layout can differ with OS, DPI and window size. [Image provenance](images/README.md).
 
 ![SParamView v1.4.2 main window](images/01_Main_Window.png)
 
@@ -529,7 +529,7 @@ Contact: **sparamview@gmail.com**
 
 ## 22. Documentation verification sources
 
-Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Release_1.2.1.md) and the source links below. For the current release, see the [v1.4.3 release notes](Release_1.4.3.md), [temporary-cache policy](Temporary_Cache_Cleanup.md), [revision history](Revision_History.md), and [tagged source](https://github.com/july-rust/SParamView-Public/tree/v1.4.3). Previous v1.2.4a validation is retained in the [historical release notes](Release_1.2.4a.md).
+Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Release_1.2.1.md) and the source links below. For the current release, see the [v1.4.3 release notes](Final_Release_1.4.3.md), [temporary-cache policy](Temporary_Cache_Cleanup.md), [revision history](Revision_History.md), and [tagged source](https://github.com/july-rust/SParamView-Public/tree/v1.4.3). Previous v1.2.4a validation is retained in the [historical release notes](Release_1.2.4a.md).
 
 - [Initial TDR axes and automatic scaling](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/plot.cpp)
 - [Plot interaction and viewport restoration](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/navigation.cpp)
@@ -542,7 +542,7 @@ Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Re
 
 ### Document Version
 
-This guide targets v1.4.3. The [visually inspected v1.4.3 native ARM64 evidence archive](https://github.com/july-rust/SParamView-Public/actions/runs/46136603711/artifacts/15259804829) contains readable current ILD, ICN and Eye Multi View window captures under `analysis-screenshots/`. Actions artifacts are time-limited. The three ILD, ICN and Eye window images below are the verified v1.4.3 captures. The combined export example and other explicitly labeled v1.4.2 illustrations remain historical.
+This guide targets the published v1.4.3 (commit `36494ea64edd60e4541fc7194ca0ec6e46e3ac7e`). The window illustrations below were captured before the 017 overlay-selection correction; layout remains applicable, but the displayed trace set is illustrative, not final-commit visual evidence. [Final qualification](Final_Release_1.4.3.md). The [visually inspected v1.4.3 native ARM64 evidence archive](https://github.com/july-rust/SParamView-Public/actions/runs/46136603711/artifacts/15259804829) contains readable current ILD, ICN and Eye Multi View window captures under `analysis-screenshots/`. Actions artifacts are time-limited. The three ILD, ICN and Eye window images below are verified pre-release v1.4.3 captures. The combined export example and other explicitly labeled v1.4.2 illustrations remain historical.
 
 
 
@@ -558,12 +558,12 @@ This guide targets v1.4.3. The [visually inspected v1.4.3 native ARM64 evidence 
 
 **Scope:** engineering-reference calculations only. COM is deferred and has no production menu. No IEEE/SNIA/MIPI compliance, measured BER or exhaustive physical-platform/HiDPI certification is claimed.
 
-[Release notes](Release_1.4.3.md) · [ILD](Channel_Analysis_ILD_012_05.md) · [ICN](Channel_Analysis_ICN_012_06.md) · [Eye Diagram](Channel_Analysis_Eye_012_07.md) · [AC/Auto](qualification/012_54_AC_Auto_Analysis.md).
+[Release notes](Final_Release_1.4.3.md) · [ILD](Channel_Analysis_ILD_012_05.md) · [ICN](Channel_Analysis_ICN_012_06.md) · [Eye Diagram](Channel_Analysis_Eye_012_07.md) · [AC/Auto](qualification/012_54_AC_Auto_Analysis.md).
 
 
 ## v1.4.3 — Auto-to-Manual / Eye Diagram
 
-Successful Auto Analysis/Auto Preview fills Manual controls with resolved settings. Unedited frequency and ICN numeric controls retain calculation precision when another field is changed. Review assumptions before applying known conditions. PHY Profile is removed; Eye overlay includes TX incident voltage as a visual reference. COM remains deferred.
+Successful Auto Analysis/Auto Preview fills Manual controls with resolved settings. Unedited frequency and ICN numeric controls retain calculation precision when another field is changed. Review assumptions before applying known conditions. PHY Profile is removed; Eye overlay includes TX incident voltage as a visual reference. Eye overlay selects up to 64 actual two-UI traces across the full periodic frame, including present adjacent-bit classes and the two height-defining traces; the metrics use the entire frame. COM remains deferred.
 
 ## v1.4.2 — Eye Diagram Multi View
 
@@ -827,6 +827,6 @@ See [Temporary Cache Cleanup](Temporary_Cache_Cleanup.md) and [v1.2.5 Release No
 - **Standard representations:** Hz/kHz/MHz/GHz, RI/MA/DB, supported Full/Lower/Upper matrices, physical-port references, two-port ordering, and declared mixed-mode data. Correct P/N and Near/Far mapping still require verified physical evidence.
 - **Port-name comments:** `! Port 1 = J1-A1 NET_P` and vendor `! Port1_J1_A1::NET_P` are both recognized. A `!.DiffChannels` comment block is a vendor extension, **not** the standardized Touchstone `[Mixed-Mode Order]` keyword. Invalid, incomplete or conflicting endpoint/NET/polarity evidence is not silently trusted; confirm mapping manually.
 - **Cache lifecycle:** binary cache metadata schema changed in v1.3.0 to avoid reusing older missing port labels. The v1.2.5 owned-session temporary-file cleanup policy continues unchanged.
-- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. For v1.4.0 candidates, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
+- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. For the official v1.4.3 release, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
 
 Official specification: [IBIS Touchstone v2.1](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). Release verification: [GitHub Actions v1.3.0](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
