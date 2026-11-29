@@ -1,12 +1,14 @@
 # SParamView Revision History
 
-**Current official release: [v1.4.3](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.3)** — Auto-to-Manual and Eye Diagram requalification. [Release notes](Release_1.4.3.md).
+**Current official release: [v1.4.3](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.3)** — Auto-to-Manual and Eye Diagram requalification. [Release notes](Final_Release_1.4.3.md).
 
 The sections below record the state at each historical development stage. Earlier labels such as unreleased, pending and previous release are historical, not the current product status. See the [documentation index](README.md) for the current scope.
 
-## v1.4.3 — 016
+## v1.4.3 — 015 / 016 / 017
 
 - Successful Auto Analysis/Auto Preview fills Manual controls with resolved settings. Unedited frequency and ICN numeric controls retain calculation precision when another field is changed. Review assumptions before applying known conditions. PHY Profile is removed; Eye overlay includes TX incident voltage as a visual reference and uses bounded full-frame trace selection, including present adjacent-bit classes and height-defining traces. COM remains deferred.
+
+- Official publication: 2026-11-28 22:06:13 KST (13:06:13 UTC), [PR #137](https://github.com/july-rust/SParamView-Public/pull/137), tagged commit `36494ea64edd60e4541fc7194ca0ec6e46e3ac7e`. [Main release CI](https://github.com/july-rust/SParamView-Public/actions/runs/46145949787) and [CodeQL](https://github.com/july-rust/SParamView-Public/actions/runs/46145949874) succeeded, including native Windows ARM64 packaged-binary gate and publication of 22 assets. No exact-final S36P hardware correlation is claimed. See the [final release record](Final_Release_1.4.3.md).
 
 ## v1.4.2 — 014
 

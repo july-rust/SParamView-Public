@@ -18,14 +18,14 @@ Documentation:
 - [한국어 README](README_KO.md)
 - [English User Guide](docs/USER_GUIDE_EN.md)
 - [한국어 사용설명서](docs/USER_GUIDE_KO.md)
-- [Release notes](docs/Release_1.4.3.md)
+- [Release notes](docs/Final_Release_1.4.3.md)
 - [Revision history](docs/Revision_History.md)
 - [Historical channel-analysis development plan (COM deferred)](docs/Channel_Analysis_Development_Plan.md)
 - [Development history and release closeout (012_62)](docs/Development_Plan_012_v1.4.0.md)
 
 ### What's new in v1.4.3
 
-- Successful Auto Analysis/Auto Preview fills Manual controls with resolved settings. Unedited frequency and ICN numeric controls retain calculation precision when another field is changed. Review assumptions before applying known conditions. PHY Profile is removed; Eye overlay includes TX incident voltage as a visual reference. COM remains deferred.
+- Successful Auto Analysis/Auto Preview fills Manual controls with resolved settings. Unedited frequency and ICN numeric controls retain calculation precision when another field is changed. Review assumptions before applying known conditions. PHY Profile is removed; Eye overlay includes TX incident voltage as a visual reference. Eye overlay selects up to 64 actual two-UI traces across the full periodic frame, including present adjacent-bit classes and the two height-defining traces; the metrics use the entire frame. COM remains deferred.
 
 ### What's new in v1.4.2
 

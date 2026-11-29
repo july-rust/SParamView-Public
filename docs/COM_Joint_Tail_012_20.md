@@ -9,7 +9,7 @@ For up to six independent equiprobable PAM4 symbols \(L_i \in \{-1,-1/3,+1/3,+1\
 \[
 X = \sum_i c_i L_i + D A + Z,\qquad
 Z\sim N(0,\sigma^2),\quad
-\sigma = \operatorname{hypot}(\sigma_{RX},\sigma_{RJ}).
+\sigma = \mathrm{hypot}(\sigma_{RX},\sigma_{RJ}).
 \]
 
 Here \(A\) is the calibrated **peak**, never peak-to-peak, Dual-Dirac voltage magnitude, and \(\sigma_{RJ}\) is the independently calibrated Gaussian **random-jitter-only** voltage RMS. The 012_16 combined RX+RJ output cannot be inserted as RJ input because it already includes receiver noise.
@@ -18,7 +18,7 @@ For each enumerated discrete state \(s\), with equal state probability, compute
 
 \[
 P(X>q)=\frac{1}{N}\sum_s \frac{1}{2}
-\operatorname{erfc}\left(\frac{q-s}{\sqrt{2}\sigma}\right).
+\mathrm{erfc}\left(\frac{q-s}{\sqrt{2}\sigma}\right).
 \]
 
 Find the unique positive threshold \(q\) for input one-sided tail \(p\in[10^{-12},0.1]\) by bounded bisection. The implementation uses \(\sigma\)-normalized voltages and compensated tail summation; it verifies the resulting tail against the requested probability with relative error no greater than \(10^{-6}\). A bisection residual may falsely pass on numerically flat discrete probability plateaus, so the algorithm additionally requires that offsets of one Gaussian RMS in both directions produce resolvable tail changes; otherwise it rejects the unidentifiable quantile. For variance regression use \(\sigma^2 + (5/9)\sum_i c_i^2 + A^2\). If \(A=0\), no duplicate Dirac state is allocated. Maximum state count is \(4^6\times2=8192\).
