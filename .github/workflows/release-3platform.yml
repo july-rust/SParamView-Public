@@ -778,6 +778,11 @@ jobs:
             done
             diff -qr "$GITHUB_WORKSPACE/examples" "$res/examples"
             diff -qr "$GITHUB_WORKSPACE/docs/images" "$res/docs/images"
+            diff -qr "$GITHUB_WORKSPACE/third_party/Qt-LICENSES" "$res/third_party/Qt-LICENSES"
+            for file in README_FIRST.txt LICENSE COPYRIGHT.txt docs/USER_GUIDE_EN.md docs/USER_GUIDE_KO.md third_party/NOTICE.txt third_party/NanumGothic-OFL.txt; do
+              cmp "$GITHUB_WORKSPACE/$file" "$res/$file"
+            done
+            cmp "$GITHUB_WORKSPACE/assets/fonts/NotoSansJP-OFL.txt" "$res/third_party/NotoSansJP-OFL.txt"
             (cd "$out" && env -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH -u DYLD_FALLBACK_LIBRARY_PATH -u DYLD_FALLBACK_FRAMEWORK_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin QT_QPA_PLATFORM=cocoa "$app/Contents/MacOS/SParamView" --selftest @packaged "$out") 2>&1 | tee "$evidence/$(basename "$location").log"
             cp -R "$out" "$evidence/$(basename "$location")-selftest"
           done
