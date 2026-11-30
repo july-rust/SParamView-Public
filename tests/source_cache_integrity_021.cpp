@@ -51,6 +51,12 @@ int main() {
     c.reset();corrupt(512+64*8,.125);
     c=Cache::open(src,dir);
     need(!c->reused() && c->trace({{0,1}},{{0,1}}).front().real()==.25,"ordinary reopen corruption");
+    c.reset();corrupt(0,.125);
+    c=Cache::open(src,dir);
+    need(!c->reused(),"header corruption");
+    c.reset();corrupt(fs::file_size(file)-8,.125);
+    c=Cache::open(src,dir);
+    need(!c->reused(),"metadata corruption");
     c.reset();fs::resize_file(file,512);
     c=Cache::open(src,dir);
     need(!c->reused() && c->frequencies().size()==50000,"truncation");

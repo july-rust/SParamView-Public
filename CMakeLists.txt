@@ -525,6 +525,10 @@ if(Python3_Interpreter_FOUND)
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/check_file_loss_019.py"
             "$<TARGET_FILE:si_cli>" "$<TARGET_FILE:si_file_loss_019_probe>" ${FILE_LOSS_019_FAULT_ARG})
   set_tests_properties(audit_019_file_preservation PROPERTIES TIMEOUT 120)
+  add_test(NAME audit_021_source_cache_independent
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/check_source_cache_021.py"
+            "$<TARGET_FILE:si_cli>")
+  set_tests_properties(audit_021_source_cache_independent PROPERTIES TIMEOUT 120)
   add_test(NAME localization_catalog_source_guard
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/check_localization_catalog.py")
   set_tests_properties(localization_catalog_source_guard PROPERTIES TIMEOUT 30)

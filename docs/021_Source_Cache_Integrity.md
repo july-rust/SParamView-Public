@@ -1,0 +1,29 @@
+# 021 — Source & cache integrity candidate
+
+Baseline: aa7d2de3a0443ca6f5ec9caa0e9d29a8988d1e61 (020 merged).
+Scope: APP-03, APP-04, NET-01 and CI #695. The official v1.4.3 assets and tag must remain immutable.
+
+## Candidate implementation
+
+- Every explicit cache open hashes the original byte stream with SHA-256. Size, mtime and the sampled fingerprint remain preliminary checks only. Import compares the scanner digest and a subsequent source digest before publishing. Previously opened revisions retain their pinned cache file object.
+- SICACH8 retains the 512-byte header and frequency/complex payload order. Each tile appends a 64-bit checksum for its frequency slice and each complex trace slice. FNV-1a checksums bind slices to their absolute file offsets; the header, metadata and entire payload also have independent checksums. This detects accidental corruption, not authenticated or deliberate modification with recalculated checksums.
+- Old formats, invalid headers and failed payload checks are rebuilt from a verified original. Staging uses the 020 private directory ownership and cache-specific atomic replacement. Reads use bounded positional buffers instead of exposing a live mapping, so an external truncation fails through ordinary I/O errors. Cache metadata and data are checked on open; requested slices are rechecked before consumption.
+- Source changes while hashing cannot be made impossible on an externally writable filesystem. The checks establish the identity of the bytes read and compare source/parser digests; they do not constitute a filesystem snapshot or an adversarial write lock. A validated prior revision is not a claim about the current path.
+- Inclusive dB boundary comparisons normalize only a scale-aware floating-point roundoff window (8 * double epsilon * max(1, abs(value), abs(limit))). Raw dB values remain unchanged; the same rule is used by the summary and heat margin. Zero-magnitude dB remains negative infinity.
+- Invalid finite-domain trace inputs are rejected before analysis and export; existing advanced analysis validators remain in place.
+- #695: already-published release identity is checked through read-only API calls before packaging or publication. Only a new version or draft proceeds to the existing guarded publisher. Missing or inconsistent published tag identity fails closed. All build and runtime gates remain required.
+
+## Verification status
+
+Implementation candidate only. No completion claim until test logs, required checks and platform results have been reviewed. Reproduce with:
+
+```sh
+cmake -S . -B build -DSI_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 2
+ctest --test-dir build -R 'source_cache_integrity_021|audit_021_source_cache_independent|release_publication_safety' --output-on-failure
+ctest --test-dir build --output-on-failure
+```
+
+The Python CLI oracle independently computes source SHA-256 and verifies CSV samples after injected corruption. C++ regression additionally checks old revision isolation, both dB limit directions and malformed input. The native Windows ARM64 packaged-binary gate includes the C++ regression.
+
+Outstanding qualification: performance comparison against baseline, all GUI/CLI/export lifecycle paths including stale result invalidation, native platform logs, concurrency and fault injection breadth, original 019 evidence rerun, multilingual diagnostic review, and documentation updates. ADV-01, EYE-01 and NET-02–05 remain out of scope.

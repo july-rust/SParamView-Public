@@ -58,6 +58,8 @@ static std::vector<std::pair<int, double>> endpoint(const Channel &c,
   int p = far ? c.farP : c.nearP, n = far ? c.farN : c.nearN;
   if (p < 0)
     throw Error("Far end is not mapped: " + c.name);
+  if (n < -1 || n == p)
+    throw Error("Invalid P/N endpoint: " + c.name);
   if (n < 0)
     return {{p, 1}};
   return {{p, 1 / std::sqrt(2.)}, {n, -1 / std::sqrt(2.)}};

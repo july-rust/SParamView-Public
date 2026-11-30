@@ -150,6 +150,8 @@ std::shared_ptr<Cache> Cache::open(const fs::path &src, const fs::path &dir,
     throw Error("Source changed during verification; retry");
   Header h{};
   bool valid = false;
+  // A cache path must not be a special file, a link, or an alias of the source.
+  requireSafeOutput(target, {source});
   if (fs::exists(target)) {
     try {
       auto candidate = std::make_shared<CacheFile>(target);
@@ -277,6 +279,8 @@ Cache::trace(const std::vector<std::pair<int, double>> &response,
     }
     return v;
   };
+  if (response.empty() || stimulus.empty())
+    throw Error("Empty port projection");
   auto rw = project(response), sw = project(stimulus);
   std::vector<Complex> result(metadata_.points);
   std::array<Complex, 64> values{};
