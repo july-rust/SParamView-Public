@@ -1373,6 +1373,13 @@ void AnalysisWindow::fitToScreen() {
 }
 void AnalysisWindow::setStatus(si::channel::Status status, const QString &details) {
   status_ = status;
+  // Even a preflight failure before worker submission retires the old result.
+  // A diagnostic status cannot coexist with an exportable normal plot.
+  if (status != si::channel::Status::Valid && status != si::channel::Status::Warning) {
+    clearIld();
+    clearIcn();
+    clearEye();
+  }
   statusDetailsSource_ = details;
   summaryStatus_=false;
   statusLabel_->setText(sparamview::ui_language::textFor(this,statusName(status)) + QStringLiteral(" — ") + sparamview::ui_language::diagnosticText(details,sparamview::ui_language::current(this)));
@@ -1751,7 +1758,8 @@ void AnalysisWindow::exportIldCsv() {
 }
 bool AnalysisWindow::saveIldCsv(const QString &name) {
   exportError_.clear();
-  if(!ildResult_ || name.isEmpty()) return false;
+  if(!ildResult_ || name.isEmpty() ||
+     (status_!=si::channel::Status::Valid && status_!=si::channel::Status::Warning)) return false;
   if (!safeExport(name)) return false;
   ProtectedSaveFile file(name, context_.protectedPaths);
   if(!file.open(QIODevice::WriteOnly|QIODevice::Text)) {
@@ -1812,7 +1820,8 @@ void AnalysisWindow::exportIldPng() {
 }
 bool AnalysisWindow::saveIldPng(const QString &name) {
   exportError_.clear();
-  if(!ildResult_ || !ildGraph_ || name.isEmpty()) return false;
+  if(!ildResult_ || !ildGraph_ || name.isEmpty() ||
+     (status_!=si::channel::Status::Valid && status_!=si::channel::Status::Warning)) return false;
   if (!safeExport(name)) return false;
   ProtectedSaveFile file(name, context_.protectedPaths);
   auto image=ildGraph_->grab().toImage();

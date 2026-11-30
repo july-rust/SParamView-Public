@@ -58,6 +58,11 @@ void MainWindow::exportXlsx() {
 void MainWindow::savePng() {
   if (results.empty() || busy)
     return;
+  if (std::none_of(plot->snapshot.curves.begin(), plot->snapshot.curves.end(),
+                   [](const auto &r) { return !r.plotX.empty() && r.quality!="UNSUITABLE"; })) {
+    error("Run analysis first.");
+    return;
+  }
   QString path =
       withExtension(QFileDialog::getSaveFileName(this, sparamview::ui_language::textFor(this, "Save Plot"),
                                                  sparamview::preferences::saveSuggestion("SI_Graph.png"), "PNG (*.png)"),
@@ -79,6 +84,10 @@ void MainWindow::saveCsv() {
     return;
   }
   auto r = results[resultRows.at(size_t(selection[0].row()))];
+  if (r.plotX.empty() || r.quality=="UNSUITABLE") {
+    error("Run analysis first.");
+    return;
+  }
   auto ptr = jobFor(r);
   if (!ptr)
     return;

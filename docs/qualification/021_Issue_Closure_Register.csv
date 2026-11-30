@@ -1,0 +1,14 @@
+issue_id,scope,checkpoint,result,evidence,remaining_limit
+CLI-01,source alias preservation,ad9d71022a783ce746680eda953308d17d0499e8,PASS,Audit #9,Scoped test coverage
+APP-01,sibling tmp preservation,ad9d71022a783ce746680eda953308d17d0499e8,PASS,Audit #9 and APP-X01,Scoped test coverage
+APP-02,failed mapping CSV,ad9d71022a783ce746680eda953308d17d0499e8,PASS,Audit #9 and APP-X07-X08,Scoped test coverage
+APP-03,same-size same-mtime edit,ad9d71022a783ce746680eda953308d17d0499e8,PASS,APP-F01-F05 and F07; independent oracle,Concurrent adversarial writes not certified
+APP-04,finite corruption and cache rebuild,ad9d71022a783ce746680eda953308d17d0499e8,PASS,APP-F06 and live cache C++ tests,Exhaustive I/O faults not certified
+NET-01,inclusive dB limits,ad9d71022a783ce746680eda953308d17d0499e8,PASS,DB-BOUND original replay and all quick metrics,Other NET findings excluded
+GUI-021,failed advanced request,ad9d71022a783ce746680eda953308d17d0499e8,PASS,Native GUI regression and invalid provider test,Exhaustive interactions not certified
+PERF-021,paired synthetic Linux comparison,ad9d71022a783ce746680eda953308d17d0499e8,PASS,CI #698 raw CSV,Import and reopen overhead; physical S36P and other OS timing NOT VERIFIED
+CI-695,publication routing,ad9d71022a783ce746680eda953308d17d0499e8,PARTIAL,release_publication_safety,Main existing-release route NOT VERIFIED
+ADV-01,ICN sparse integration,ad9d71022a783ce746680eda953308d17d0499e8,OUT OF SCOPE,019 register,OPEN
+EYE-01,Eye aliasing,ad9d71022a783ce746680eda953308d17d0499e8,OUT OF SCOPE,019 register,OPEN
+NET-02~05,remaining parser audit,ad9d71022a783ce746680eda953308d17d0499e8,OUT OF SCOPE,019 register,OPEN
+NATIVE-ALL,exhaustive native faults and product workflows,ad9d71022a783ce746680eda953308d17d0499e8,NOT VERIFIED,No blanket qualification,OPEN

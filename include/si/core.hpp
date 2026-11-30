@@ -16,7 +16,7 @@
 namespace si {
 using Complex = std::complex<double>;
 namespace fs = std::filesystem;
-inline constexpr const char *version = "1.4.3";
+inline constexpr const char *version = "1.4.4";
 inline constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 struct Error : std::runtime_error {
   using std::runtime_error::runtime_error;
@@ -54,7 +54,7 @@ public:
   static std::shared_ptr<Cache> open(const fs::path &source,
                                      const fs::path &cacheDirectory,
                                      Control *control = nullptr,
-                                     bool fullVerify = false);
+                                     bool fullVerify = false); // Both modes verify source and cache fully.
   const Metadata &meta() const { return metadata_; }
   const fs::path &path() const { return path_; }
   bool reused() const { return reused_; }

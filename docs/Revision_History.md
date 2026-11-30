@@ -1,8 +1,15 @@
 # SParamView Revision History
 
-**Current official release: [v1.4.3](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.3)** — Auto-to-Manual and Eye Diagram requalification. [Release notes](Final_Release_1.4.3.md).
+**Current official release: [v1.4.4](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4)** — after successful main publication. File preservation and integrity maintenance. [Release notes](Release_1.4.4.md).
 
 The sections below record the state at each historical development stage. Earlier labels such as unreleased, pending and previous release are historical, not the current product status. See the [documentation index](README.md) for the current scope.
+
+## v1.4.4 — 020 / 021
+
+- CLI original-file protection, atomic CSV staging and prior-output preservation (020).
+- Full source SHA-256, SICACH8 cache integrity, inclusive dB roundoff and fail-closed results (021).
+- Implementation checkpoint `ad9d71022a783ce746680eda953308d17d0499e8` passed [CI #698](https://github.com/july-rust/SParamView-Public/actions/runs/46356477206), [CodeQL #53](https://github.com/july-rust/SParamView-Public/actions/runs/46356477145), and [audit #9](https://github.com/july-rust/SParamView-Public/actions/runs/46356477158). Final versioned head requires its own gates. [021 record](021_Source_Cache_Integrity.md).
+- Known ADV-01, EYE-01 and other 019 follow-ups are not closed. Private S36P correlation and exhaustive runtime fault coverage not certified. COM deferred.
 
 ## v1.4.3 — 015 / 016 / 017
 

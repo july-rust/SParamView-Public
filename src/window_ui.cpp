@@ -608,12 +608,7 @@ MainWindow::MainWindow() {
     metricButtons[i] = new QToolButton; metricButtons[i]->setText(shortLabels[i]); metricButtons[i]->setCheckable(true); metricButtons[i]->setToolTip(labels[i] + " plot");
     connect(metricButtons[i], &QToolButton::clicked, this, [this, i] {
     const auto metric = si::Metric(i);
-    try { syncSettings(); }
-    catch (const std::exception &e) { error(qs(e.what())); return; }
-    if (sameAnalysisContext(settings, lastSettings) && hasCurrentResult(metric))
-      showMetric(metric);
-    else
-      run({metric});
+    run({metric});
   });
     limitValues[i] = spin(-600,100,2);
     const si::Limit *defaults[] = {&settings.rl, &settings.il, &settings.next, &settings.fext};
@@ -626,12 +621,7 @@ MainWindow::MainWindow() {
   tdrLimit = new QCheckBox; tdrLimit->setToolTip("Enable TDR impedance tolerance PASS/FAIL limit");
   metricButtons[4] = new QToolButton; metricButtons[4]->setText("TDR"); metricButtons[4]->setCheckable(true); connect(metricButtons[4], &QToolButton::clicked, this, [this] {
   const auto metric = si::Metric::TDR;
-  try { syncSettings(); }
-  catch (const std::exception &e) { error(qs(e.what())); return; }
-  if (sameAnalysisContext(settings, lastSettings) && hasCurrentResult(metric))
-    showMetric(metric);
-  else
-    run({metric});
+  run({metric});
 });
   tolerance = spin(0,1000,1); tolerance->setValue(settings.tolerancePercent); tdrLimit->setChecked(settings.tdrLimitEnabled); tolerance->setSuffix(" %"); tolerance->setMaximumWidth(72);
   target = spin(0,10000,1); target->setSpecialValueText("Auto Z₀"); target->setSuffix(" Ω"); target->setMaximumWidth(92);

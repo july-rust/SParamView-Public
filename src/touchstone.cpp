@@ -3,9 +3,19 @@ struct Header {
   uint64_t version, n, f, tile, block, metaOffset, metaBytes, size;
   int64_t mtime;
   uint64_t fingerprint, metaChecksum;
-  char reserved[384 + 32];
+  uint64_t dataChecksum, headerChecksum;
+  char reserved[400];
 };
 static_assert(sizeof(Header) == 512);
+// v8 checksums detect accidental corruption, not authenticated tampering.
+// Include the byte offset to detect a swapped frequency/trace slice.
+static uint64_t sliceChecksum(uint64_t offset, const void *p, size_t bytes) {
+  return hashBytes(p, bytes, hashBytes(&offset, sizeof(offset)));
+}
+static uint64_t cacheHeaderChecksum(Header h) {
+  h.headerChecksum = 0;
+  return hashBytes(&h, sizeof(h));
+}
 static void atomicReplace(const fs::path &tmp, const fs::path &dest,
                           [[maybe_unused]] bool preserveOpenCache = false,
                           [[maybe_unused]] bool retryExportSharing = false) {
@@ -427,8 +437,9 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
                          Metadata &m, Control *control) {
   Scanner scan(source, control);
   Header h{};
-  std::memcpy(h.magic, "SICACH7", 7);
-  h.version = 7;
+  std::memcpy(h.magic, "SICACH8", 7);
+  h.version = 8;
+  h.dataChecksum = hashBytes(nullptr, 0);
   h.size = m.sourceSize;
   h.mtime = m.modified;
   h.fingerprint = m.fingerprint;
@@ -488,10 +499,26 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
   auto flush = [&]() {
     if (frame == 0)
       return;
-    out.write(reinterpret_cast<const char *>(f.data()),
-              static_cast<std::streamsize>(f.size() * 8));
-    out.write(reinterpret_cast<const char *>(tile.data()),
-              static_cast<std::streamsize>(tile.size() * sizeof(Complex)));
+    const auto position = out.tellp();
+    if (position < 0) throw Error("Invalid cache write offset");
+    const auto offset = static_cast<uint64_t>(position);
+    const size_t freqBytes = f.size() * sizeof(double);
+    const size_t traceBytes = f.size() * sizeof(Complex);
+    const size_t tileBytes = tile.size() * sizeof(Complex);
+    auto writeData = [&](const void *p, size_t bytes) {
+      out.write(static_cast<const char *>(p), static_cast<std::streamsize>(bytes));
+      h.dataChecksum = hashBytes(p, bytes, h.dataChecksum);
+    };
+    writeData(f.data(), freqBytes);
+    writeData(tile.data(), tileBytes);
+    auto checksum = sliceChecksum(offset, f.data(), freqBytes);
+    writeData(&checksum, sizeof(checksum));
+    for (uint64_t i = 0; i < h.n*h.n; ++i) {
+      if ((i & 4095) == 0) check(control);
+      checksum = sliceChecksum(offset + freqBytes + i*traceBytes,
+                               tile.data() + i*f.size(), traceBytes);
+      writeData(&checksum, sizeof(checksum));
+    }
     if (!out)
       throw Error("Cache write failed (disk full?)");
     frame = 0;
@@ -538,7 +565,7 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
     h.n = m.ports;
     h.tile = std::max<uint64_t>(
         1, std::min<uint64_t>(64, (8 * 1024 * 1024) / (8 + 16 * h.n * h.n)));
-    h.block = h.tile * (8 + 16 * h.n * h.n);
+    h.block = h.tile * (8 + 16 * h.n * h.n) + 8 * (1 + h.n * h.n);
     f.resize(h.tile);
     tile.resize(h.tile * h.n * h.n);
     initialized = true;
@@ -877,12 +904,14 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
     h.metaBytes = meta.size();
     h.metaChecksum = hashBytes(meta.data(), meta.size());
     out.write(meta.data(), static_cast<std::streamsize>(meta.size()));
+    h.headerChecksum = cacheHeaderChecksum(h);
     out.seekp(0);
     out.write(reinterpret_cast<char *>(&h), sizeof(h));
     out.flush();
     if (!out)
       throw Error("Cache commit failed");
     out.close();
+    if (!out) throw Error("Cache close failed");
     return h;
   } catch (const Cancelled &) {
     throw;

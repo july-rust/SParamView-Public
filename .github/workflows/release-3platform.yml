@@ -83,6 +83,12 @@ jobs:
       - name: Verify release documentation and internal links
         run: python3 tests/publish_release_tests.py ReleaseSafety.test_documentation_current_release_links_and_artifacts
 
+      - name: Verify immutable v1.4.3 release
+        if: steps.version.outputs.version == '1.4.4'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify_release_143_preservation.py
+
       - name: Summary
         run: echo "SParamView v${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
 
@@ -109,6 +115,18 @@ jobs:
       # mandatory above; GCC 13's libstdc++ regex NFA move has a false
       # -Wmaybe-uninitialized diagnostic in optimized GCC sanitizer builds.
       # Preserve RelWithDebInfo optimization and ALL existing sanitizer tests.
+      - name: Paired baseline and 021 cache performance
+        if: needs.prepare.outputs.version == '1.4.4' && (github.ref == 'refs/heads/main' || github.head_ref == 'fix/021-source-cache-integrity')
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=aa7d2de3a0443ca6f5ec9caa0e9d29a8988d1e61
+          git fetch --no-tags --depth=1 origin "$baseline"
+          git worktree add --detach "$RUNNER_TEMP/baseline021" "$baseline"
+          cmake -S "$RUNNER_TEMP/baseline021" -B "$RUNNER_TEMP/build021" -DSI_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/build021" --target si_cli --parallel 2
+          python3 tests/benchmark_cache_021.py "$RUNNER_TEMP/build021/si_cli" build-core/si_cli build-core/021_Performance_Comparison.csv
+
       - name: Configure sanitizer build
         run: |
           clang++ --version
@@ -137,6 +155,9 @@ jobs:
           path: |
             build-core/Testing/Temporary/*.log
             build-san/Testing/Temporary/*.log
+            build-core/021_Performance_Comparison.csv
+            build-core/021_Original_Audit_Replay.csv
+            build-san/021_Original_Audit_Replay.csv
           if-no-files-found: error
           retention-days: 14
 
@@ -374,7 +395,7 @@ jobs:
           foreach ($case in @('reuse','dirty','project_changed','single_review','mixed','transition','roundtrip','workspace_switch','cleanup')) {
             Invoke-Test -Name 'si_v124_gui_tests' -TestArgs @($case,(Join-Path $qa "v124-$case"))
           }
-          foreach ($name in @('si_ild_tests','si_icn_tests','si_eye_tests','si_channel_gui_tests','si_com_tests','si_file_preservation_020','si_file_preservation_020_short_write')) {
+          foreach ($name in @('si_ild_tests','si_icn_tests','si_eye_tests','si_channel_gui_tests','si_com_tests','si_file_preservation_020','si_file_preservation_020_short_write','si_source_cache_integrity_021')) {
             Invoke-Test -Name $name
           }
           Invoke-Test -Name 'si_channel_core_tests' -TestArgs @((Join-Path $qa 'channel-common'))
@@ -811,11 +832,29 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check whether a new official release is needed
+        id: publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from scripts.publish_release import publication_needed
+          needed = publication_needed(os.environ['GITHUB_REPOSITORY'], os.environ['SPARAMVIEW_VERSION'])
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write('needed=' + str(needed).lower() + '\n')
+          if not needed:
+              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+                  summary.write('CI-only: official release already exists; tag and assets left untouched.\n')
+          PY
+
       # The official GitHub CLI uses the Actions artifact REST API without
       # the Node.js Buffer() deprecation reported by download-artifact@v7.
       # The publication script independently checks package provenance, jobs
       # and SHA-256 digests before any remote release write.
       - name: Download validated bundles and validation evidence
+        if: steps.publication.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -834,6 +873,13 @@ jobs:
           test -d package/evidence
 
       - name: Package and publish verified new release
+        if: steps.publication.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/publish_release.py
+
+      - name: Verify immutable v1.4.3 release after publication
+        if: env.SPARAMVIEW_VERSION == '1.4.4'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify_release_143_preservation.py

@@ -328,7 +328,8 @@ bool MainWindow::hasCurrentResult(si::Metric metric) const {
     for (const auto &job : requested) {
       if (std::none_of(lastJobs.begin(),lastJobs.end(),[&](const auto &j){return sameJob(job,j);})) return false;
       if (std::none_of(results.begin(),results.end(),[&](const auto &r){
-          return r.metric==job.metric && r.revision==job.revision &&
+          return !r.plotX.empty() && r.quality!="UNSUITABLE" &&
+                 r.metric==job.metric && r.revision==job.revision &&
                  r.channelId==job.victim.id && r.aggressorId==(job.aggressor?job.aggressor->id:"") &&
                  r.termination==job.termination && r.reverse==job.reverse.value_or(settings.reverse);
           })) return false;

@@ -94,8 +94,8 @@ static uint64_t hashBytes(const void *p, size_t n,
   }
   return h;
 }
-// SHA-256 per FIPS 180-4. Only used during initial import or explicit
-// verification.
+// SHA-256 per FIPS 180-4. Used for source identity on every explicit open
+// and for parser snapshot and other provenance verification.
 class Sha256 {
   std::array<uint32_t, 8> h{0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
                             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};

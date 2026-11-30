@@ -3,6 +3,7 @@ class CacheFile {
 public:
 #ifdef _WIN32
   HANDLE file = INVALID_HANDLE_VALUE;
+  mutable std::mutex readMutex;
 #else
   int file = -1;
 #endif
@@ -29,15 +30,62 @@ public:
     return uint64_t(info.st_size);
 #endif
   }
+  // Positional, exact reads keep the validated bytes private to the caller.
+  // Unlike a mapped view, an external truncation produces an error, not SIGBUS.
+  void readAt(uint64_t offset, void *dest, size_t bytes) const {
+    const auto length = size();
+    if (offset > length || bytes > length-offset)
+      throw Error("Truncated cache; reimport required");
+    auto *p = static_cast<char *>(dest);
+#ifdef _WIN32
+    std::lock_guard<std::mutex> lock(readMutex);
+    LARGE_INTEGER position{};
+    position.QuadPart = static_cast<LONGLONG>(offset);
+    if (!SetFilePointerEx(file, position, nullptr, FILE_BEGIN))
+      throw Error("Cannot seek cache");
+    while (bytes) {
+      DWORD count = 0;
+      const DWORD chunk = static_cast<DWORD>(std::min<size_t>(bytes, 1024*1024));
+      if (!ReadFile(file, p, chunk, &count, nullptr) || !count)
+        throw Error("Cannot read complete cache data");
+      p += count; bytes -= count;
+    }
+#else
+    while (bytes) {
+      const auto count = pread(file, p, std::min<size_t>(bytes, 1024*1024),
+                               static_cast<off_t>(offset));
+      if (count < 0 && errno == EINTR) continue;
+      if (count <= 0) throw Error("Cannot read complete cache data");
+      p += count; bytes -= static_cast<size_t>(count);
+      offset += static_cast<uint64_t>(count);
+    }
+#endif
+  }
   Header header() const {
     Header h{};
-#ifdef _WIN32
-    DWORD n = 0;
-    if (!ReadFile(file, &h, sizeof(h), &n, nullptr) || n != sizeof(h)) throw Error("Cannot read cache header");
-#else
-    if (pread(file, &h, sizeof(h), 0) != sizeof(h)) throw Error("Cannot read cache header");
-#endif
+    readAt(0, &h, sizeof(h));
     return h;
+  }
+  void verifiedSlice(uint64_t offset, void *dest, size_t bytes,
+                     uint64_t checksumOffset) const {
+    uint64_t expected = 0;
+    readAt(checksumOffset, &expected, sizeof(expected));
+    readAt(offset, dest, bytes);
+    if (sliceChecksum(offset, dest, bytes) != expected)
+      throw Error("Cache slice integrity failed; reimport required");
+  }
+  void verifyPayload(const Header &h, Control *c) const {
+    std::array<char, 65536> buffer{};
+    uint64_t value = hashBytes(nullptr, 0);
+    for (uint64_t offset = sizeof(Header); offset < h.metaOffset;) {
+      check(c);
+      auto n = static_cast<size_t>(std::min<uint64_t>(buffer.size(), h.metaOffset-offset));
+      readAt(offset, buffer.data(), n);
+      value = hashBytes(buffer.data(), n, value);
+      offset += n;
+    }
+    if (value != h.dataChecksum)
+      throw Error("Cache payload integrity failed");
   }
   ~CacheFile() {
 #ifdef _WIN32
@@ -86,24 +134,37 @@ std::shared_ptr<Cache> Cache::open(const fs::path &src, const fs::path &dir,
   while (!targetLock.try_lock_for(std::chrono::milliseconds(50)))
     check(c);
   check(c);
+  // Full source verification is now mandatory for every explicit Cache::open.
+  // The legacy flag is retained for API compatibility.
+  (void)verify;
   auto cache = std::shared_ptr<Cache>(new Cache);
   Metadata m;
   m.source = utf8(source);
   m.sourceSize = fs::file_size(source);
   m.modified = fs::last_write_time(source).time_since_epoch().count();
   m.fingerprint = fingerprint(source);
+  const auto sourceSha = sha256File(source, c);
+  if (fs::file_size(source) != m.sourceSize ||
+      fs::last_write_time(source).time_since_epoch().count() != m.modified ||
+      fingerprint(source) != m.fingerprint)
+    throw Error("Source changed during verification; retry");
   Header h{};
   bool valid = false;
+  // A cache path must not be a special file, a link, or an alias of the source.
+  requireSafeOutput(target, {source});
   if (fs::exists(target)) {
     try {
-      std::ifstream in(target, std::ios::binary);
-      in.read(reinterpret_cast<char *>(&h), sizeof(h));
-      auto size = fs::file_size(target);
-      if (!in || std::memcmp(h.magic, "SICACH7", 7) || h.version != 7 || !h.n ||
-          !h.f || !h.tile || h.n > uint64_t(std::numeric_limits<int>::max()) ||
+      auto candidate = std::make_shared<CacheFile>(target);
+      h = candidate->header();
+      auto size = candidate->size();
+      if (std::memcmp(h.magic, "SICACH8", 7) || h.version != 8 ||
+          cacheHeaderChecksum(h) != h.headerChecksum || !h.n ||
+          !h.f || h.f > m.sourceSize || !h.tile ||
+          h.n > uint64_t(std::numeric_limits<int>::max()) ||
           h.n > std::sqrt(double(std::numeric_limits<uint64_t>::max() / 16)) ||
           h.n*h.n > (512ULL*1024*1024)/sizeof(Complex) ||
-          h.tile > 64 || h.block != h.tile * (8 + 16 * h.n * h.n) ||
+          h.tile > 64 ||
+          h.block != h.tile * (8 + 16 * h.n * h.n) + 8 * (1 + h.n * h.n) ||
           h.metaBytes > 64 * 1024 * 1024 || h.metaOffset > size ||
           h.metaBytes != size - h.metaOffset || h.size != m.sourceSize ||
           h.mtime != m.modified || h.fingerprint != m.fingerprint)
@@ -112,17 +173,17 @@ std::shared_ptr<Cache> Cache::open(const fs::path &src, const fs::path &dir,
               (std::numeric_limits<uint64_t>::max() - 512) / h.block ||
           h.metaOffset != 512 + ((h.f - 1) / h.tile + 1) * h.block)
         throw Error("Truncated cache");
-      in.seekg(static_cast<std::streamoff>(h.metaOffset));
       std::string s(h.metaBytes, '\0');
-      in.read(s.data(), static_cast<std::streamsize>(s.size()));
-      if (!in || hashBytes(s.data(), s.size()) != h.metaChecksum)
-        throw Error("Corrupt cache");
+      candidate->readAt(h.metaOffset, s.data(), s.size());
+      if (hashBytes(s.data(), s.size()) != h.metaChecksum)
+        throw Error("Corrupt cache metadata");
       auto old = decodeMeta(s, h);
-      if (old.source != m.source ||
-          (verify && sha256File(source, c) != old.sha256))
+      if (old.source != m.source || sourceSha != old.sha256)
         throw Error("Hash mismatch");
       parseBasis(old);
-      m = old;
+      candidate->verifyPayload(h, c);
+      m = std::move(old);
+      cache->file_ = std::move(candidate);
       valid = true;
     } catch (const Cancelled &) {
       throw;
@@ -131,16 +192,38 @@ std::shared_ptr<Cache> Cache::open(const fs::path &src, const fs::path &dir,
     }
   }
   if (!valid) {
-    auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
-    Temporary tmp{
-        dir / (keyout.str() + "-" + std::to_string(nonce) + ".sicache.tmp")};
-    h = importFile(source, tmp.path, m, c);
+    // Reuse the 020 exclusive staging ownership, but keep cache-specific
+    // atomic replacement semantics for open previous-generation handles.
+    ExportTransaction tmp(target, {source});
+    h = importFile(source, tmp.path(), m, c);
+    if (m.sha256 != sourceSha || sha256File(source, c) != sourceSha)
+      throw Error("Source changed during import; retry");
+    {
+      CacheFile staged(tmp.path());
+      const auto stagedHeader = staged.header();
+      if (std::memcmp(&stagedHeader, &h, sizeof(h)))
+        throw Error("Staged cache header integrity failed");
+      staged.verifyPayload(h, c);
+      std::string metadata(h.metaBytes, '\0');
+      staged.readAt(h.metaOffset, metadata.data(), metadata.size());
+      if (hashBytes(metadata.data(), metadata.size()) != h.metaChecksum ||
+          staged.size() != h.metaOffset+h.metaBytes)
+        throw Error("Staged cache metadata integrity failed");
+    }
     check(c);
-    atomicReplace(tmp.path, target, true);
+    requireSafeOutput(target, {source});
+    atomicReplace(tmp.path(), target, true);
+    cache->file_ = std::make_shared<CacheFile>(target);
+    const auto opened = cache->file_->header();
+    if (std::memcmp(&opened, &h, sizeof(h)))
+      throw Error("Cache changed while opening; retry");
+    cache->file_->verifyPayload(h, c);
+    std::string metadata(h.metaBytes, '\0');
+    cache->file_->readAt(h.metaOffset, metadata.data(), metadata.size());
+    if (hashBytes(metadata.data(), metadata.size()) != h.metaChecksum ||
+        cache->file_->size() != h.metaOffset+h.metaBytes)
+      throw Error("Published cache metadata integrity failed");
   }
-  cache->file_ = std::make_shared<CacheFile>(target);
-  const auto opened = cache->file_->header();
-  if (std::memcmp(&opened, &h, sizeof(h))) throw Error("Cache changed while opening; retry");
   cache->path_ = target;
   cache->metadata_ = m;
   cache->tileFrames_ = h.tile;
@@ -151,83 +234,17 @@ std::shared_ptr<Cache> Cache::open(const fs::path &src, const fs::path &dir,
     c->update(1, valid ? "Cache opened" : "Import complete");
   return cache;
 }
-// Map just the tile needed for a read, then immediately unmap. Never copy the
-// cache into heap.
-class Mapping {
-#ifdef _WIN32
-  HANDLE handle = nullptr;
-#endif
-  std::shared_ptr<CacheFile> storage;
-  uint64_t fileBytes = 0;
-  void *data = nullptr;
-  size_t length = 0;
-
-public:
-  explicit Mapping(std::shared_ptr<CacheFile> source) : storage(std::move(source)), fileBytes(storage->size()) {
-#ifdef _WIN32
-    handle = CreateFileMappingW(storage->file, nullptr, PAGE_READONLY, 0, 0, nullptr);
-    if (!handle) throw Error("Cannot map cache");
-#endif
-  }
-  const char *map(uint64_t offset, size_t bytes) {
-    unmap();
-    if (!bytes || offset > fileBytes || bytes > fileBytes - offset)
-      throw Error("Truncated cache; remove cache and reimport");
-    uint64_t align;
-#ifdef _WIN32
-    SYSTEM_INFO info;
-    GetSystemInfo(&info);
-    align = info.dwAllocationGranularity;
-#else
-    const long pageSize = sysconf(_SC_PAGE_SIZE);
-    if (pageSize <= 0)
-      throw Error("Cannot determine system page size");
-    align = static_cast<uint64_t>(pageSize);
-#endif
-    auto start = offset - offset % align;
-    length = bytes + static_cast<size_t>(offset - start);
-#ifdef _WIN32
-    data = MapViewOfFile(handle, FILE_MAP_READ, static_cast<DWORD>(start >> 32),
-                         static_cast<DWORD>(start & 0xffffffff), length);
-    if (!data)
-      throw Error("MapViewOfFile failed");
-#else
-    data = mmap(nullptr, length, PROT_READ, MAP_PRIVATE, storage->file,
-                static_cast<off_t>(start));
-    if (data == MAP_FAILED) {
-      data = nullptr;
-      throw Error("mmap failed");
-    }
-#endif
-    return static_cast<char *>(data) + (offset - start);
-  }
-  void unmap() {
-    if (data) {
-#ifdef _WIN32
-      UnmapViewOfFile(data);
-#else
-      munmap(data, length);
-#endif
-      data = nullptr;
-    }
-  }
-  ~Mapping() {
-    unmap();
-#ifdef _WIN32
-    if (handle)
-      CloseHandle(handle);
-#endif
-  }
-};
 std::vector<double> Cache::frequencies(Control *c) const {
   std::vector<double> f(metadata_.points);
-  Mapping map(file_);
+  std::array<double, 64> values{};
+  const auto payloadBytes = tileFrames_ * (8 + 16 * metadata_.ports * metadata_.ports);
   for (uint64_t start = 0; start < metadata_.points; start += tileFrames_) {
     check(c);
-    auto p = map.map(dataOffset_ + (start / tileFrames_) * blockBytes_,
-                     static_cast<size_t>(tileFrames_ * 8));
+    const auto blockOffset = dataOffset_ + (start / tileFrames_) * blockBytes_;
+    file_->verifiedSlice(blockOffset, values.data(),
+                         static_cast<size_t>(tileFrames_ * 8), blockOffset+payloadBytes);
     auto n = std::min(tileFrames_, metadata_.points - start);
-    std::memcpy(f.data() + start, p, static_cast<size_t>(n * 8));
+    std::memcpy(f.data() + start, values.data(), static_cast<size_t>(n * 8));
     for (uint64_t k = start; k < start+n; ++k)
       if (!std::isfinite(f[k]) || f[k] < 0 || (k && f[k] <= f[k-1]))
         throw Error("Corrupt cached frequency order; remove cache and reimport");
@@ -244,6 +261,7 @@ Cache::trace(const std::vector<std::pair<int, double>> &response,
     for (auto [p, w] : weights) {
       if (p < 0 || uint64_t(p) >= metadata_.ports)
         throw Error("Port out of range");
+      if (!std::isfinite(w)) throw Error("Invalid port weight");
       if (basis.empty())
         v[p] += w;
       else
@@ -261,9 +279,12 @@ Cache::trace(const std::vector<std::pair<int, double>> &response,
     }
     return v;
   };
+  if (response.empty() || stimulus.empty())
+    throw Error("Empty port projection");
   auto rw = project(response), sw = project(stimulus);
   std::vector<Complex> result(metadata_.points);
-  Mapping map(file_);
+  std::array<Complex, 64> values{};
+  const auto payloadBytes = tileFrames_ * (8 + 16 * metadata_.ports * metadata_.ports);
   for (uint64_t start = 0; start < metadata_.points; start += tileFrames_) {
     check(c);
     const auto blockOffset = dataOffset_ + (start / tileFrames_) * blockBytes_;
@@ -275,14 +296,17 @@ Cache::trace(const std::vector<std::pair<int, double>> &response,
         auto offset =
             tileFrames_ * 8 +
             (uint64_t(i) * metadata_.ports + uint64_t(j)) * tileFrames_ * 16;
-        const auto p =
-            map.map(blockOffset + offset, static_cast<size_t>(n * 16));
+        const auto index = uint64_t(i) * metadata_.ports + uint64_t(j);
+        file_->verifiedSlice(blockOffset+offset, values.data(),
+                             static_cast<size_t>(tileFrames_*16),
+                             blockOffset+payloadBytes+8*(1+index));
         for (uint64_t k = 0; k < n; ++k) {
-          Complex z;
-          std::memcpy(&z, p + k * 16, 16);
+          const Complex z = values[k];
           if (!std::isfinite(z.real()) || !std::isfinite(z.imag()))
             throw Error("Corrupt cached sample; remove cache and reimport");
           result[start + k] += a * b * z;
+          if (!std::isfinite(result[start+k].real()) || !std::isfinite(result[start+k].imag()))
+            throw Error("Invalid projected trace sample");
         }
       }
   }

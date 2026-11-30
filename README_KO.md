@@ -1,4 +1,4 @@
-# SParamView v1.4.3
+# SParamView v1.4.4
 
 SParamView는 Touchstone S-parameter 데이터를 열고 채널 기준으로 분석하는 C++20 / Qt 6 데스크톱 프로그램입니다.
 
@@ -26,6 +26,13 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 - [개발 이력 (COM 보류)](docs/Channel_Analysis_Development_Plan.md)
 - [v1.4.0 개발 이력 및 012_62 마무리](docs/Development_Plan_012_v1.4.0.md)
 
+### v1.4.4 변경 사항 — 020 / 021
+
+- 원본 Touchstone 및 기존 CSV를 보호하며 잘못된 출력 경로와 저장 실패를 차단합니다.
+- 명시적 파일 열기마다 전체 SHA-256을 검증하고 Cache v8 헤더·메타데이터·Payload·Trace Slice를 검사합니다. 손상 또는 이전 버전 캐시는 재생성합니다.
+- dB 포함 경계의 반올림 오차를 보정하고 분석 실패 시 이전 결과의 정상 Export를 차단합니다. ICN/Eye 별도 수치 감사 후속 항목은 남아 있으며 COM은 보류합니다.
+- [릴리스 노트](docs/Release_1.4.4.md) · [021 검증](docs/021_Source_Cache_Integrity.md).
+
 ### v1.4.3 변경 사항
 
 - Auto Analysis/Auto Preview 성공 시 실제 계산에 사용한 설정값을 Manual 영역에 반영합니다. 다른 항목을 수정해도 수정하지 않은 주파수 및 ICN 수치 설정은 계산 정밀도를 유지합니다. 가정값을 검토한 후 실제 조건을 입력하십시오. PHY Profile은 제거되었으며 Eye overlay 세로축에는 TX incident 전압 범위를 포함합니다. Eye overlay는 전체 주기적 Frame에서 최대 64개의 실제 2 UI 파형을 선택하며, 존재하는 인접 비트 조합 및 Height를 결정하는 두 파형을 포함합니다. 수치 계산은 전체 Frame을 사용합니다. COM은 개발 보류 상태입니다.
@@ -49,9 +56,9 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 
 **적용 범위:** 엔지니어링 참고용입니다. COM은 개발 보류되어 메뉴에 없으며 IEEE/SNIA/MIPI 적합성, 측정 BER, 모든 물리 장치/HiDPI 검증을 보증하지 않습니다.
 
-## 공식 최신 릴리스 — v1.4.3
+## 공식 최신 릴리스 — v1.4.4
 
-[**v1.4.3 다운로드**](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.3) · [릴리스 노트](docs/Final_Release_1.4.3.md) · [공식 CI](https://github.com/july-rust/SParamView-Public/actions)
+[**v1.4.4 다운로드**](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4) · [릴리스 노트](docs/Release_1.4.4.md) · [공식 CI](https://github.com/july-rust/SParamView-Public/actions)
 
 - **v1.3.5:** Mapping CSV v3로 스프레드시트 재저장 시 텍스트 손실을 수정하고 가져오기 성공 안내를 갱신합니다. 별도 프로세스의 시작 오류·치명적 종료·캐시 복구 및 네이티브 GUI 시험을 추가했습니다. v1.3.4의 시작·캐시 보호는 유지합니다.
 - **v1.3.3:** PowerSI 포트 인덱스와 Mixed-Mode 포트 번호를 엄격히 정수 검증하고, Touchstone 포트명과 채널 레이블의 정규식 기반 처리를 선형 파싱으로 변경했습니다. 기존 정상 포트명과 차동 매핑 정책을 유지합니다.
@@ -77,7 +84,7 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 
 - 선택 채널·Aggressor·매핑 등 실제 분석 요청이 일치할 때만 결과를 재사용합니다.
 - Single-ended 선택을 매핑 재검토와 프로젝트 복원 후에도 유지합니다.
-- 프로젝트 복원 시 원본 전체 SHA-256을 검증하고 변경 시 후보를 다시 생성합니다.
+- 명시적 파일 열기 및 프로젝트 복원 시 원본 전체 SHA-256을 검증하고 변경 시 후보를 다시 생성합니다.
 - 저장 대상 설정의 변경 상태와 프로젝트 전환 시 저장·취소 처리를 보강했습니다.
 - Touchstone 2.1의 추가 옵션 줄 무시 규칙과 대칭 mixed-mode 삼각 행렬을 지원합니다.
 - Excel에 분석 시점의 신호·매핑·원본 근거를 기록하고 검증된 패키지만 공식 공개합니다.

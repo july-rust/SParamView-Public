@@ -12,6 +12,30 @@ publisher=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
 
 class ReleaseSafety(unittest.TestCase):
+    def test_021_ci_only_existing_release(self):
+        official = dict(draft=False, prerelease=False, tag_name='v1.4.3',
+                        target_commitish='a'*40)
+        ref = dict(object=dict(type='commit', sha='a'*40))
+        with patch.object(publisher, 'api', side_effect=[official, ref]) as api:
+            self.assertFalse(publisher.publication_needed('owner/repo', '1.4.3'))
+            self.assertEqual(api.call_count, 2)
+            for call in api.call_args_list:
+                self.assertEqual(len(call.args), 1)
+                self.assertEqual(call.kwargs, {'missing': True})
+        for bad_ref in (None, dict(object=dict(type='commit', sha='b'*40))):
+            with patch.object(publisher, 'api', side_effect=[official, bad_ref]):
+                with self.assertRaisesRegex(RuntimeError, 'identity'):
+                    publisher.publication_needed('owner/repo', '1.4.3')
+
+    def test_021_ci_new_or_draft_release_and_api_error(self):
+        for existing in (None, dict(draft=True)):
+            with patch.object(publisher, 'api', return_value=existing):
+                self.assertTrue(publisher.publication_needed('owner/repo', '1.4.4'))
+        with patch.object(publisher, 'api', side_effect=RuntimeError('HTTP 403')):
+            with self.assertRaisesRegex(RuntimeError, '403'):
+                publisher.publication_needed('owner/repo', '1.4.4')
+
+
     def test_gui_and_csv_evidence_survives_release_packaging(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)/'evidence'; root.mkdir()

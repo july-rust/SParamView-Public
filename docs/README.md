@@ -1,12 +1,13 @@
 # SParamView documentation / 문서 색인
 
-**Current official release / 현재 공식 릴리즈:** [v1.4.3](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.3). The tagged source and release assets are immutable. This index and post-release clarifications on main do not replace those assets.
+**Current official release / 현재 공식 릴리즈:** [v1.4.4](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4) after successful publication. The tagged source and release assets are immutable. This index and post-release clarifications on main do not replace those assets.
 
 ## Current user documentation / 현재 사용자 문서
 
 - [English User Guide](USER_GUIDE_EN.md) · [한국어 사용자 설명서](USER_GUIDE_KO.md)
 - [English README](../README_EN.md) · [한국어 README](../README_KO.md)
-- [v1.4.3 release notes](Final_Release_1.4.3.md) · [Revision History](Revision_History.md)
+- [v1.4.4 release notes](Release_1.4.4.md) · [021 qualification](021_Source_Cache_Integrity.md) · [Revision History](Revision_History.md)
+- [v1.4.3 final record](Final_Release_1.4.3.md) (historical)
 - [Temporary cache policy](Temporary_Cache_Cleanup.md) · [Screenshot provenance](images/README.md)
 - [Examples and synthetic fixture provenance](../examples/README.txt)
 - [License](../LICENSE) · [Copyright and third-party notices](../COPYRIGHT.txt)

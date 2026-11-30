@@ -117,8 +117,10 @@ int main(int argc, char **argv) {
       }
       settings.tdrStopSeconds=3e-9;
       auto t=loadTrace(*cache,c,metric,settings,nullptr,nullptr,term);
-      exportRawCsv(outputPath, t, metric, settings, nullptr, {src});
       auto r = analyze(t, metric, settings);
+      if (r.quality == "UNSUITABLE" || r.plotX.empty())
+        throw Error("Analysis has no usable result: " + r.note);
+      exportRawCsv(outputPath, t, metric, settings, nullptr, {src});
       std::cout << std::setprecision(17) << "worst=" << r.worst
                 << "\nworst_x=" << r.worstX << "\nquality=" << r.quality
                 << "\nstatus=" << r.status << "\nreference=" << r.referenceOhm

@@ -1,6 +1,7 @@
 void exportRawCsv(const fs::path &p, const Trace &t, Metric m,
                   const Settings &settings, Control *c,
                   const ProtectedPaths &protectedPaths) {
+  validateTraceInput(t.x, t.s);
   ExportTransaction transaction(p, protectedPaths);
   std::ofstream out(transaction.path(), std::ios::binary);
   if (!out)
@@ -35,7 +36,7 @@ void exportRawCsv(const fs::path &p, const Trace &t, Metric m,
 
 void writeTraceCsv(const fs::path &p, const std::vector<double> &f,
                    const std::vector<Complex> &s, const ProtectedPaths &protectedPaths) {
-  if (f.size() != s.size()) throw Error("Trace size mismatch");
+  validateTraceInput(f, s);
   ExportTransaction transaction(p, protectedPaths);
   std::ofstream out(transaction.path());
   if (!out) throw Error("Cannot create trace CSV");

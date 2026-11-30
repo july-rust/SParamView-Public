@@ -51,8 +51,9 @@ int main(int argc, char **argv) {
       auto p=write("large.s1p",data); auto a=Cache::open(p,dir/"cache"); auto time=fs::last_write_time(p);
       auto pos=data.find(".1",80000); require(pos!=std::string::npos,"fixture missing"); data[pos+1]='2';
       write("large.s1p",data); fs::last_write_time(p,time);
-      auto b=Cache::open(p,dir/"cache",nullptr,true);
-      require(a->meta().sha256!=b->meta().sha256 && b->meta().sha256==sha256File(p),"Full verification missed same-size same-time edit");
+      auto b=Cache::open(p,dir/"cache");
+      require(a->meta().sha256!=b->meta().sha256 && b->meta().sha256==sha256File(p),"Default verification missed same-size same-time edit");
+      require(Cache::open(p,dir/"cache",nullptr,true)->meta().sha256==b->meta().sha256,"Full/default verification differs");
     } else if (test == "numbers") {
       for(const std::string value : {"0","+0","-0",".5","1.","+1.25D-2","-3.4e+1"})
         Cache::open(write("valid.s1p","# Hz S RI R 50\n1 "+value+" 0\n"),dir/"cache",nullptr,true);
