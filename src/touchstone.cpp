@@ -7,6 +7,9 @@ struct Header {
   char reserved[400];
 };
 static_assert(sizeof(Header) == 512);
+// Bump independently of payload layout whenever previously accepted input
+// becomes invalid. Old caches must not bypass the revised parser.
+static constexpr char parserGrammarRevision = 1;
 // v8 checksums detect accidental corruption, not authenticated tampering.
 // Include the byte offset to detect a swapped frequency/trace slice.
 static uint64_t sliceChecksum(uint64_t offset, const void *p, size_t bytes) {
@@ -439,6 +442,7 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
   Header h{};
   std::memcpy(h.magic, "SICACH8", 7);
   h.version = 8;
+  h.reserved[0] = parserGrammarRevision;
   h.dataChecksum = hashBytes(nullptr, 0);
   h.size = m.sourceSize;
   h.mtime = m.modified;
@@ -475,6 +479,7 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
            scalar = 0, frame = 0, row = 0, col = 0;
   double first = 0, lastFrequency = -1;
   unsigned noiseColumns = 0;
+  bool legacyDataOnLine = false;
   double lastNoiseFrequency = -1;
   auto finishNoiseLine = [&] {
     if (noiseColumns && noiseColumns != 5)
@@ -559,6 +564,8 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
         throw Error("Reference impedance must be positive");
     if (m.version[0] != '2' && optionRef.size() > 1)
       m.version = "1.1";
+    if (seen.count("mixed-mode order") && m.mixedOrder.size() != m.ports)
+      throw Error("Mixed-mode descriptor count mismatch");
     parseBasis(m);
     // Touchstone 2.1: triangular data declares a symmetric matrix in the
     // supplied (single-ended or mixed-mode) basis; mirror without conjugation.
@@ -579,6 +586,12 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
       }
       if (t.kind == Scanner::Newline) {
         finishNoiseLine();
+        // Legacy 1/2-port records are single-line, and a pair cannot span
+        // lines. Preserve existing unambiguous wide-row vendor compatibility
+        // for larger legacy matrices pending complete format qualification.
+        if (legacyDataOnLine && scalar && (m.ports <= 2 || scalar == 1 || scalar % 2 == 0))
+          throw Error("Incomplete legacy network data line");
+        legacyDataOnLine = false;
         continue;
       }
       if (t.kind == Scanner::Comment) {
@@ -647,7 +660,7 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
           throw Error("Option line after network data");
         option = true;
         optionRef.clear();
-        bool seenReference = false;
+        bool seenReference = false, seenUnit = false, seenFormat = false, seenParameter = false;
         auto optionToken = [](const std::string &w) {
           return w == "hz" || w == "khz" || w == "mhz" || w == "ghz" ||
                  w == "s" || w == "ri" || w == "ma" || w == "db" ||
@@ -655,6 +668,18 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
         };
         for (size_t i = 0; i < s.size();) {
           auto w = lower(s[i]);
+          if (w == "hz" || w == "khz" || w == "mhz" || w == "ghz") {
+            if (seenUnit) throw Error("Duplicate frequency unit option");
+            seenUnit = true;
+          }
+          if (w == "ri" || w == "ma" || w == "db") {
+            if (seenFormat) throw Error("Duplicate data format option");
+            seenFormat = true;
+          }
+          if (w == "s") {
+            if (seenParameter) throw Error("Duplicate network parameter option");
+            seenParameter = true;
+          }
           if (w == "hz")
             scale = 1;
           else if (w == "khz")
@@ -682,6 +707,8 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
             }
             if (optionRef.size() == firstReference)
               throw Error("Missing R value");
+            if (optionRef.size() > 1 && i != s.size())
+              throw Error("Multi-valued R must be last on the option line");
             continue;
           } else
             throw Error("Unsupported option (S-parameters only): " + s[i]);
@@ -704,7 +731,10 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
         if (!seen.insert(key).second && key != "begin information" &&
             key != "end information")
           throw Error("Duplicate keyword: " + key);
+        if (key != "version" && m.version[0] != '2')
+          throw Error("Bracketed keywords require [Version] 2.0/2.1");
         if (key == "end") {
+          if (!value.empty()) throw Error("Unexpected [End] argument");
           ended = true;
           continue;
         }
@@ -787,6 +817,11 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
         continue;
       }
       init();
+      if (m.version[0] == '1') {
+        if (scalar == 0 && legacyDataOnLine)
+          throw Error("Legacy frequency must start a new data line");
+        legacyDataOnLine = true;
+      }
       if (scalar == 0) {
         double frequency = v * scale;
         if (!std::isfinite(frequency) || frequency < 0)
