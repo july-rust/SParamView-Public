@@ -5,7 +5,7 @@ SParamView is a desktop tool for Touchstone-based S-parameter analysis and visua
 > **Important Notice**
 > SParamView calculates and visualizes the provided Touchstone data as a reference tool. Depending on the input data, frequency range, port/channel mapping, interpolation or approximation, and other analysis conditions, displayed graphs and calculated results may differ from the actual system or measurement results. Do not treat the output as 100% accurate or authoritative. Use it as a reference for engineering review, and independently verify important decisions against the original data and trusted measurement or analysis results.
 
-Current official release: **[v1.4.3](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.3)**. Independent ILD, ICN and Eye Diagram windows, runtime language switching and GUI improvements; COM deferred.
+Current official release: **[v1.4.4](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4)** (after successful publication). File preservation and source/cache integrity maintenance; COM deferred.
 
 Supported release targets:
 - Windows x64
@@ -18,10 +18,17 @@ Documentation:
 - [한국어 README](README_KO.md)
 - [English User Guide](docs/USER_GUIDE_EN.md)
 - [한국어 사용설명서](docs/USER_GUIDE_KO.md)
-- [Release notes](docs/Final_Release_1.4.3.md)
+- [Release notes](docs/Release_1.4.4.md) · [v1.4.3 final record](docs/Final_Release_1.4.3.md)
 - [Revision history](docs/Revision_History.md)
 - [Historical channel-analysis development plan (COM deferred)](docs/Channel_Analysis_Development_Plan.md)
 - [Development history and release closeout (012_62)](docs/Development_Plan_012_v1.4.0.md)
+
+### What's new in v1.4.4 — 020 / 021
+
+- Protect original Touchstone and existing CSV files against unsafe output aliases and failed saves.
+- Full source SHA-256 on each explicit open; cache v8 checks header, metadata, payload and read slices, rebuilding damaged or legacy caches.
+- Inclusive dB margin roundoff correction and fail-closed analysis/export. Known ICN/Eye audit follow-ups remain open; COM deferred.
+- [Release notes](docs/Release_1.4.4.md) · [021 qualification](docs/021_Source_Cache_Integrity.md).
 
 ### What's new in v1.4.3
 
