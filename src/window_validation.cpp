@@ -1,6 +1,9 @@
 bool MainWindow::selftest(const QString &examples, const QString &output) {
   QDir().mkpath(output);
-  loadProject(examples + "/demo.siproject");
+  if (examples == "@packaged")
+    loadDemo();
+  else
+    loadProject(examples + "/demo.siproject");
   QElapsedTimer timer;
   timer.start();
   while (busy && timer.elapsed() < 120000)
