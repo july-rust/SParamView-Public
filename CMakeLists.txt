@@ -581,6 +581,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME cli_strict_port_arguments
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/check_cli_port_arguments.py" "$<TARGET_FILE:si_cli>")
   set_tests_properties(cli_strict_port_arguments PROPERTIES TIMEOUT 120)
+  add_test(NAME audit022_private_input_negative_controls
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/audit022/physical/test_local.py")
+  set_tests_properties(audit022_private_input_negative_controls PROPERTIES TIMEOUT 30)
   add_test(NAME release_publication_safety COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/publish_release_tests.py")
 endif()
 
