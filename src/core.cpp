@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iomanip>
 #include <list>
+#include <deque>
 #include <map>
 #include <mutex>
 #include <numeric>

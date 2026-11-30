@@ -434,6 +434,12 @@ target_link_libraries(si_performance_tests PRIVATE si_core)
 add_test(NAME tdr_cache_invariants COMMAND si_performance_tests)
 install(TARGETS si_performance_tests RUNTIME DESTINATION tests)
 
+add_executable(si_peak_marker_022_tests tests/peak_marker_022_tests.cpp)
+target_link_libraries(si_peak_marker_022_tests PRIVATE si_core)
+add_test(NAME peak_marker_022_equivalence COMMAND si_peak_marker_022_tests)
+set_tests_properties(peak_marker_022_equivalence PROPERTIES TIMEOUT 120)
+install(TARGETS si_peak_marker_022_tests RUNTIME DESTINATION tests)
+
 add_executable(si_mapping_policy_tests tests/mapping_policy_tests.cpp)
 target_link_libraries(si_mapping_policy_tests PRIVATE si_core)
 add_test(NAME mapping_confirmation_policy COMMAND si_mapping_policy_tests)

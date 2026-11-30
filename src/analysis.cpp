@@ -70,7 +70,7 @@ static double severity(Metric metric, double value, double target) {
 static std::vector<Peak> detectPeaks(const std::vector<double> &x,
                                      const std::vector<double> &y, Metric m,
                                      double target, int count,
-                                     double prominence, size_t global) {
+                                     double prominence, size_t global, Control *control) {
   std::vector<Peak> peaks;
   if (count <= 0 || x.empty())
     return peaks;
@@ -80,24 +80,45 @@ static std::vector<Peak> detectPeaks(const std::vector<double> &x,
   std::vector<size_t> candidates;
   size_t radius = std::max<size_t>(2, y.size() / 250),
          separation = std::max<size_t>(1, y.size() / 40);
+  // Sliding minima of the original left/right prominence neighborhoods.
+  // Each sample enters/leaves each monotone queue at most once. Keep NaN
+  // gaps ignored, as in the former std::min(current, sample) loops; retain
+  // infinities (e.g. a zero-magnitude dB sample) and all selection criteria.
+  using Minimum = std::pair<size_t, double>;
+  std::deque<Minimum> leftMin, rightMin;
+  auto add = [&](auto &queue, size_t index) {
+    const double value = severity(m, y[index], target);
+    if (std::isnan(value)) return;
+    while (!queue.empty() && queue.back().second >= value) queue.pop_back();
+    queue.emplace_back(index, value);
+  };
+  size_t nextRight = 2;
   for (size_t i = 1; i + 1 < y.size(); ++i) {
-    double v = severity(m, y[i], target);
+    if ((i & 4095u) == 0u) check(control);
+    add(leftMin, i-1);
+    const size_t first = i > radius ? i-radius : 0;
+    while (!leftMin.empty() && leftMin.front().first < first) leftMin.pop_front();
+    while (!rightMin.empty() && rightMin.front().first <= i) rightMin.pop_front();
+    const size_t last = i + std::min(radius, y.size()-1-i);
+    while (nextRight <= last) add(rightMin, nextRight++);
+    const double v = severity(m, y[i], target);
     if (!std::isfinite(v) || v <= severity(m, y[i - 1], target) ||
         v < severity(m, y[i + 1], target))
       continue;
-    double left = v, right = v;
-    for (size_t j = i > radius ? i - radius : 0; j < i; ++j)
-      left = std::min(left, severity(m, y[j], target));
-    for (size_t j = i + 1; j < std::min(y.size(), i + radius + 1); ++j)
-      right = std::min(right, severity(m, y[j], target));
+    const double left = leftMin.empty() ? v : std::min(v, leftMin.front().second);
+    const double right = rightMin.empty() ? v : std::min(v, rightMin.front().second);
     if (v - std::max(left, right) >= prominence)
       candidates.push_back(i);
   }
+  check(control);
   std::sort(candidates.begin(), candidates.end(), [&](size_t a, size_t b) {
     return severity(m, y[a], target) > severity(m, y[b], target);
   });
+  check(control);
   std::vector<size_t> selected{global};
+  size_t scanned = 0;
   for (size_t i : candidates) {
+    if ((scanned++ & 4095u) == 0u) check(control);
     bool far = true;
     for (size_t j : selected)
       if (std::max(i, j) - std::min(i, j) < separation)
@@ -341,7 +362,7 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
     r.worst = y[worst];
     r.worstX = x[worst];
     r.peaks = detectPeaks(x, y, metric, r.targetOhm, set.markers,
-                          set.prominence, worst);
+                          set.prominence, worst, control);
   } else {
     r.note += " No finite impedance samples.";
     return r;
