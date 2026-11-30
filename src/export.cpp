@@ -1,6 +1,7 @@
 void exportRawCsv(const fs::path &p, const Trace &t, Metric m,
-                  const Settings &settings, Control *c) {
-  ExportTransaction transaction(p);
+                  const Settings &settings, Control *c,
+                  const ProtectedPaths &protectedPaths) {
+  ExportTransaction transaction(p, protectedPaths);
   std::ofstream out(transaction.path(), std::ios::binary);
   if (!out)
     throw Error("Cannot create raw CSV");
@@ -29,5 +30,19 @@ void exportRawCsv(const fs::path &p, const Trace &t, Metric m,
   if (!out)
     throw Error("CSV write failed");
   check(c);
+  transaction.commit();
+}
+
+void writeTraceCsv(const fs::path &p, const std::vector<double> &f,
+                   const std::vector<Complex> &s, const ProtectedPaths &protectedPaths) {
+  if (f.size() != s.size()) throw Error("Trace size mismatch");
+  ExportTransaction transaction(p, protectedPaths);
+  std::ofstream out(transaction.path());
+  if (!out) throw Error("Cannot create trace CSV");
+  out << std::setprecision(17) << "Frequency_Hz,Real,Imaginary\n";
+  for (size_t k = 0; k < f.size(); ++k)
+    out << f[k] << ',' << s[k].real() << ',' << s[k].imag() << '\n';
+  out.close();
+  if (!out) throw Error("CSV write failed");
   transaction.commit();
 }

@@ -119,11 +119,12 @@ void MainWindow::saveProject(bool as) {
                            {"geometry",
                             QString::fromLatin1(saveGeometry().toBase64())}}}};
     const auto projectJsonBytes = QJsonDocument(obj).toJson();
-    QSaveFile file(path);
+    ProtectedSaveFile file(path, protectedOutputPaths(false));
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(projectJsonBytes) != projectJsonBytes.size() || !file.commit())
       throw si::Error("Project save failed");
     projectPath = path;
+    if (analysisWindows) analysisWindows->setProtectedPaths(protectedOutputPaths());
     sparamview::preferences::rememberFile(path);
     dirty = false;
     sparamview::ui_language::message(notice,"Project saved: %1",{QFileInfo(path).fileName()});
@@ -313,9 +314,10 @@ void MainWindow::preset(bool save) {
                        {"targetOhm", obj["targetOhm"]},
                        {"tdrLimit", obj["tdrLimit"]},
                        {"tolerancePercent", obj["tolerancePercent"]}};
-      QSaveFile f(path);
+      const auto bytes = QJsonDocument(only).toJson();
+      ProtectedSaveFile f(path, protectedOutputPaths());
       if (!f.open(QIODevice::WriteOnly) ||
-          f.write(QJsonDocument(only).toJson()) < 0 || !f.commit())
+          f.write(bytes) != bytes.size() || !f.commit())
         throw si::Error("Preset save failed");
     } else {
       QFile f(path);

@@ -13,17 +13,20 @@ bool MainWindow::selftest(const QString &examples, const QString &output) {
   if (busy || results.size() != 144)
     throw si::Error("GUI Quick Analysis result count mismatch: " +
                     std::to_string(results.size()));
+  auto saveProtectedPng = [&](const QString &p, const QImage &image) {
+    savePngFile(p, image, nullptr, protectedOutputPaths());
+  };
   showMetric(si::Metric::RL);
   QApplication::processEvents();
-  savePngFile(output + "/SParamView_screen.png", grab().toImage());
-  savePngFile(output + "/SParamView_graph.png", graphImage(plot->snapshot));
+  saveProtectedPng(output + "/SParamView_screen.png", grab().toImage());
+  saveProtectedPng(output + "/SParamView_graph.png", graphImage(plot->snapshot));
   auto snapshot = plot->snapshot;
   ReportOptions options;
   options.raw = true;
   si::Control c;
   writeReport(output + "/SParamView_sample.xlsx", results, lastRevisions,
               lastSettings, projectName, options, lastJobs, snapshot, &c,
-              cacheSession.path());
+              cacheSession.path(), protectedOutputPaths());
   compareRevisions();
   while (busy && timer.elapsed() < 120000)
     QApplication::processEvents(QEventLoop::AllEvents, 50);
@@ -63,6 +66,9 @@ bool MainWindow::validateProject(const QString &project,
   settle();
   if (revisions.empty())
     throw si::Error("Project did not load");
+  auto saveProtectedPng = [&](const QString &p, const QImage &image) {
+    savePngFile(p, image, nullptr, protectedOutputPaths());
+  };
   run(settings.quick);
   settle();
   if (results.empty())
@@ -101,50 +107,50 @@ bool MainWindow::validateProject(const QString &project,
   for (auto metric : settings.quick) {
     showMetric(metric);
     settle();
-    savePngFile(output + "/" + qs(si::name(metric)) + ".png",
+    saveProtectedPng(output + "/" + qs(si::name(metric)) + ".png",
                 graphImage(plot->snapshot));
   }
   if (qEnvironmentVariableIsSet("SI_VALIDATION_UI")) {
     QTimer::singleShot(100,this,[&]{
       if(auto dialog=qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
-        savePngFile(output+"/Termination_Dialog.png",dialog->grab().toImage());dialog->reject();
+        saveProtectedPng(output+"/Termination_Dialog.png",dialog->grab().toImage());dialog->reject();
       }
     });
     chooseTerminations();
     showMetric(si::Metric::TDR);
     settle();
-    savePngFile(output + "/TDR_Application.png", grab().toImage());
+    saveProtectedPng(output + "/TDR_Application.png", grab().toImage());
     const auto full = graphXRange(plot->snapshot);
     auto y = graphYRange(plot->snapshot);
     plot->setView(0, .8e-9, y.first, y.second);
-    savePngFile(output + "/TDR_Navigation.png", grab().toImage());
+    saveProtectedPng(output + "/TDR_Navigation.png", grab().toImage());
     plot->fitView();
     log["tdr_start_fraction"] = (0-full.first)/(full.second-full.first);
     for (auto tool : findChildren<QToolButton *>())
       if (tool->text().startsWith("Advanced")) tool->setChecked(true);
     QApplication::processEvents();
-    savePngFile(output + "/Advanced_Application.png", grab().toImage());
+    saveProtectedPng(output + "/Advanced_Application.png", grab().toImage());
     revisionBox->showPopup();
     QApplication::processEvents();
-    savePngFile(output + "/Revision_Popup.png", revisionBox->view()->window()->grab().toImage());
+    saveProtectedPng(output + "/Revision_Popup.png", revisionBox->view()->window()->grab().toImage());
     revisionBox->hidePopup();
     auto menu = menuBar()->actions().front()->menu();
     menu->popup(mapToGlobal(QPoint(20,60)));
     QApplication::processEvents();
-    savePngFile(output + "/File_Menu.png", menu->grab().toImage());
+    saveProtectedPng(output + "/File_Menu.png", menu->grab().toImage());
     menu->hide();
     for (auto tool : findChildren<QToolButton *>())
       if (tool->text().startsWith("Advanced")) tool->setChecked(false);
   }
   showMetric(si::Metric::RL);
   settle();
-  savePngFile(output + "/Application.png", grab().toImage());
+  saveProtectedPng(output + "/Application.png", grab().toImage());
   ReportOptions options;
   options.raw = false;
   si::Control c;
   writeReport(output + "/Analysis.xlsx", results, lastRevisions, lastSettings,
               projectName, options, lastJobs, plot->snapshot, &c,
-              cacheSession.path());
+              cacheSession.path(), protectedOutputPaths());
   if (revisions.size() > 1) {
     QJsonObject comparisons;
     for (auto metric :
@@ -175,7 +181,7 @@ bool MainWindow::validateProject(const QString &project,
     const auto trace=si::loadTrace(*job.cache,job.victim,job.metric,selected,
                                   job.aggressor?&*job.aggressor:nullptr,&c,job.termination);
     const auto name=qs(si::name(job.metric))+(reverse?"_reverse":"_forward")+".csv";
-    si::exportRawCsv(fp(output+"/"+name),trace,job.metric,selected,&c);
+    si::exportRawCsv(fp(output+"/"+name),trace,job.metric,selected,&c,protectedOutputPaths());
   }
   log["raw_csv_exports"]=int(exported.size());
   const auto previousChannels=revisions.front().channels.size();
@@ -189,11 +195,13 @@ bool MainWindow::validateProject(const QString &project,
     throw si::Error("Validation project roundtrip mismatch");
   log["project_roundtrip"]=true;
   log["elapsed_seconds"] = total.elapsed() / 1000.0;
-  QSaveFile file(output + "/Validation.json");
+  auto validationProtected = protectedOutputPaths();
+  validationProtected.push_back(fp(project));
+  ProtectedSaveFile file(output + "/Validation.json", validationProtected);
+  const auto logBytes = QJsonDocument(log).toJson();
   if (!file.open(QIODevice::WriteOnly))
     throw si::Error("Validation log open failed");
-  file.write(QJsonDocument(log).toJson());
-  if (!file.commit())
+  if (file.write(logBytes) != logBytes.size() || !file.commit())
     throw si::Error("Validation log commit failed");
   dirty = false;
   return true;

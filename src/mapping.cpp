@@ -571,8 +571,9 @@ std::vector<Channel> readMappingCsv(const fs::path &p) {
   }
   return out;
 }
-void writeMappingCsv(const fs::path &p, const std::vector<Channel> &cs) {
-  ExportTransaction transaction(p);
+void writeMappingCsv(const fs::path &p, const std::vector<Channel> &cs,
+                     const ProtectedPaths &protectedPaths) {
+  ExportTransaction transaction(p, protectedPaths);
   std::ofstream out(transaction.path(), std::ios::binary);
   if (!out)
     throw Error("Cannot create mapping CSV");

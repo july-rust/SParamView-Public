@@ -66,17 +66,12 @@ struct Temporary {
 // filesystem. Never use a caller-owned fixed <destination>.tmp pathname.
 class ExportTransaction {
   fs::path directory_, staged_, destination_;
-  static fs::file_status destinationStatus(const fs::path &p) {
-    const auto status = fs::symlink_status(p);
-    if (status.type() != fs::file_type::not_found &&
-        !fs::is_regular_file(status))
-      throw Error("CSV destination must be a regular file or a new file");
-    return status;
-  }
+  ProtectedPaths protected_;
 public:
-  explicit ExportTransaction(const fs::path &destination)
-      : destination_(destination) {
-    (void)destinationStatus(destination_);
+  explicit ExportTransaction(const fs::path &destination,
+                             const ProtectedPaths &protectedPaths = {})
+      : destination_(fs::absolute(destination)), protected_(protectedPaths) {
+    requireSafeOutput(destination_, protected_);
     const auto parent = destination_.parent_path().empty()
                             ? fs::path(".") : destination_.parent_path();
     const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -116,7 +111,8 @@ public:
   }
   const fs::path &path() const { return staged_; }
   void commit() {
-    [[maybe_unused]] const auto status = destinationStatus(destination_);
+    requireSafeOutput(destination_, protected_);
+    [[maybe_unused]] const auto status = fs::symlink_status(destination_);
 #ifndef _WIN32
     // Retain access permissions when replacing an existing regular CSV.
     if (fs::is_regular_file(status)) {

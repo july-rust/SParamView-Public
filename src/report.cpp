@@ -5,7 +5,7 @@
 #include <set>
 namespace {
 class Zip {
-  QSaveFile file;
+  ProtectedSaveFile file;
   struct Entry {
     QByteArray name;
     quint32 crc, size, offset;
@@ -25,7 +25,7 @@ class Zip {
   }
 
 public:
-  explicit Zip(const QString &path) : file(path) {
+  explicit Zip(const QString &path, const si::ProtectedPaths &sources) : file(path, sources) {
     if (!file.open(QIODevice::WriteOnly))
       throw si::Error(ss(file.errorString()));
   }
@@ -45,7 +45,7 @@ public:
     dword(0);
     word(quint16(n.size()));
     word(0);
-    file.write(n);
+    if (file.write(n) != n.size()) throw si::Error("ZIP filename write failed");
     quint32 crc = 0xffffffff;
     input.seek(0);
     while (!input.atEnd()) {
@@ -99,7 +99,7 @@ public:
       word(0);
       dword(0);
       dword(e.offset);
-      file.write(e.name);
+      if (file.write(e.name) != e.name.size()) throw si::Error("ZIP directory write failed");
     }
     auto bytes = quint32(file.pos()) - start;
     dword(0x06054b50);
@@ -221,13 +221,13 @@ void writeReport(const QString &path, const std::vector<si::Result> &results,
                  const si::Settings &settings, const QString &project,
                  const ReportOptions &options, const std::vector<si::Job> &jobs,
                  const PlotSnapshot &current, si::Control *control,
-                 const QString &stagingDirectory) {
+                 const QString &stagingDirectory,
+                 const si::ProtectedPaths &protectedPaths) {
   if (!path.endsWith(".xlsx", Qt::CaseInsensitive))
     throw si::Error("Report filename must end in .xlsx");
-  for (auto &r : revisions)
-    if (QFileInfo(path).absoluteFilePath() ==
-        QFileInfo(r.source).absoluteFilePath())
-      throw si::Error("Original Touchstone is read-only");
+  auto sources = protectedPaths;
+  for (const auto &r : revisions) sources.push_back(fp(r.source));
+  si::requireSafeOutput(fp(path), sources);
   const auto language=sparamview::ui_language::fromCode(options.displayLanguage);
   auto displayText=[language](const QString &source){return sparamview::ui_language::menuText(source,language);};
   auto displayHeaders=[language](const QVariantList &source) {
@@ -236,7 +236,7 @@ void writeReport(const QString &path, const std::vector<si::Result> &results,
       translated<<sparamview::ui_language::menuText(item.toString(),language);
     return translated;
   };
-  Zip zip(path);
+  Zip zip(path, sources);
   QStringList sheetNames;
   int graphSheet = 0, imageCount = 0;
   auto addSheet = [&](const QString &name, Sheet &sheet, bool drawing = false) {

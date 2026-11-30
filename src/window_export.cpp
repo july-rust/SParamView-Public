@@ -44,10 +44,11 @@ void MainWindow::exportXlsx() {
   auto snap = plot->snapshot;
   auto title = projectName;
   const auto stagingDirectory = cacheSession.path();
+  const auto protectedPaths = protectedOutputPaths();
   task(
-      [path, rs, revs, set, options, jobs, snap, title, stagingDirectory](si::Control *control) {
+      [path, rs, revs, set, options, jobs, snap, title, stagingDirectory, protectedPaths](si::Control *control) {
         writeReport(path, rs, revs, set, title, options, jobs, snap, control,
-                    stagingDirectory);
+                    stagingDirectory, protectedPaths);
       },
       [this, path] {
         sparamview::ui_language::message(notice,"Excel workbook saved: %1",{QFileInfo(path).fileName()});
@@ -64,8 +65,9 @@ void MainWindow::savePng() {
   if (path.isEmpty())
     return;
   auto snap = plot->snapshot;
+  const auto protectedPaths = protectedOutputPaths();
   task(
-      [path, snap](si::Control *c) { savePngFile(path, graphImage(snap), c); },
+      [path, snap, protectedPaths](si::Control *c) { savePngFile(path, graphImage(snap), c, protectedPaths); },
       [path] { sparamview::preferences::rememberFile(path); });
 }
 void MainWindow::saveCsv() {
@@ -90,10 +92,11 @@ void MainWindow::saveCsv() {
       ".csv");
   if (path.isEmpty())
     return;
-  task([job, exportSettings, path](si::Control *c) {
+  const auto protectedPaths = protectedOutputPaths();
+  task([job, exportSettings, path, protectedPaths](si::Control *c) {
     auto t = si::loadTrace(*job.cache, job.victim, job.metric, exportSettings,
                            job.aggressor ? &*job.aggressor : nullptr, c, job.termination);
-    si::exportRawCsv(fp(path), t, job.metric, exportSettings, c);
+    si::exportRawCsv(fp(path), t, job.metric, exportSettings, c, protectedPaths);
   }, [path] { sparamview::preferences::rememberFile(path); });
 }
 void MainWindow::compareRevisions() {

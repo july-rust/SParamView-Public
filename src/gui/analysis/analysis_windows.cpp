@@ -1,6 +1,7 @@
 #include "../window_geometry.hpp"
 #include "../../ui_language.hpp"
 #include "../../user_preferences.hpp"
+#include "../../protected_save_file.hpp"
 #include "gui/analysis/analysis_windows.hpp"
 #include "plot_axis.hpp"
 #include <algorithm>
@@ -1723,6 +1724,16 @@ void AnalysisWindow::showIld(const WorkOutcome &outcome) {
   summaryStatus_=true;
   renderResultPresentation();
 }
+bool AnalysisWindow::safeExport(const QString &name) {
+  try {
+    si::requireSafeOutput(si::pathFromUtf8(name.toUtf8().toStdString()),
+                          context_.protectedPaths);
+    return true;
+  } catch (const std::exception &e) {
+    setStatus(status_, QString::fromUtf8(e.what()));
+    return false;
+  }
+}
 void AnalysisWindow::exportIldCsv() {
   if(!ildResult_) return;
   const QString name=QFileDialog::getSaveFileName(this,sparamview::ui_language::textFor(this,QStringLiteral("Export ILD data")),
@@ -1731,7 +1742,8 @@ void AnalysisWindow::exportIldCsv() {
 }
 bool AnalysisWindow::saveIldCsv(const QString &name) {
   if(!ildResult_ || name.isEmpty()) return false;
-  QSaveFile file(name);
+  if (!safeExport(name)) return false;
+  ProtectedSaveFile file(name, context_.protectedPaths);
   if(!file.open(QIODevice::WriteOnly|QIODevice::Text)) {
     setStatus(si::channel::Status::Error,QStringLiteral("Cannot open CSV output"));return false;
   }
@@ -1788,7 +1800,8 @@ void AnalysisWindow::exportIldPng() {
 }
 bool AnalysisWindow::saveIldPng(const QString &name) {
   if(!ildResult_ || !ildGraph_ || name.isEmpty()) return false;
-  QSaveFile file(name);
+  if (!safeExport(name)) return false;
+  ProtectedSaveFile file(name, context_.protectedPaths);
   auto image=ildGraph_->grab().toImage();
   image.setText(QStringLiteral("AnalysisMode"),QString::fromStdString(ildResult_->analysisMode));
   image.setText(QStringLiteral("ConfigurationReason"),QString::fromStdString(ildResult_->configurationReason));
@@ -2034,7 +2047,8 @@ bool AnalysisWindow::saveIcnCsv(const QString &name) {
   if(!icnResult_ || name.isEmpty() ||
      (status_!=si::channel::Status::Valid &&
       status_!=si::channel::Status::Warning)) return false;
-  QSaveFile file(name);
+  if (!safeExport(name)) return false;
+  ProtectedSaveFile file(name, context_.protectedPaths);
   if(!file.open(QIODevice::WriteOnly|QIODevice::Text)) {
     setStatus(si::channel::Status::Error,QStringLiteral("Cannot open ICN CSV"));
     return false;
@@ -2118,7 +2132,8 @@ bool AnalysisWindow::saveIcnPng(const QString &name) {
   if(!icnResult_ || !icnGraph_ || name.isEmpty() ||
      (status_!=si::channel::Status::Valid &&
       status_!=si::channel::Status::Warning)) return false;
-  QSaveFile file(name);
+  if (!safeExport(name)) return false;
+  ProtectedSaveFile file(name, context_.protectedPaths);
   auto image=icnGraph_->grab().toImage();
   image.setText(QStringLiteral("AnalysisMode"),QString::fromStdString(icnResult_->analysisMode));
   image.setText(QStringLiteral("ConfigurationReason"),QString::fromStdString(icnResult_->configurationReason));
@@ -2385,7 +2400,8 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
   using S=si::channel::Status;
   if(!eyeResult_ || name.isEmpty() ||
     (status_!=S::Warning && status_!=S::Valid))return false;
-  QSaveFile file(name);
+  if (!safeExport(name)) return false;
+  ProtectedSaveFile file(name, context_.protectedPaths);
   if(!file.open(QIODevice::WriteOnly|QIODevice::Text)) {
     setStatus(S::Error,QStringLiteral("Cannot open Eye CSV"));return false;
   }
@@ -2499,6 +2515,7 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
   using S=si::channel::Status;
   if(!eyeResult_ || !eyeGraph_ || name.isEmpty() ||
      (status_!=S::Warning && status_!=S::Valid))return false;
+  if (!safeExport(name)) return false;
   const QImage graph=eyeGraph_->grab().toImage();
   if(graph.isNull()) {
     setStatus(S::Error,QStringLiteral("Eye graph cannot be rendered"));
@@ -2590,7 +2607,7 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
   output.setText(QStringLiteral("PlotView"),QString::number(eyeView_->currentIndex()));
   output.setText(QStringLiteral("SimulationStatus"),
                  QStringLiteral("SIMULATED_ONLY / NOT_PHY_COMPLIANCE"));
-  QSaveFile file(name);
+  ProtectedSaveFile file(name, context_.protectedPaths);
   const bool okay=file.open(QIODevice::WriteOnly) &&
                   output.save(&file,"PNG") && file.commit();
   if(!okay)setStatus(S::Error,QStringLiteral("Eye PNG write/commit failed"));
@@ -2652,6 +2669,11 @@ void AnalysisWindowManager::setContext(AnalysisContext context) {
   scheduler_.invalidate();
   for (auto &window : windows_)
     if (window) window->setContext(context_);
+}
+void AnalysisWindowManager::setProtectedPaths(const si::ProtectedPaths &paths) {
+  context_.protectedPaths = paths;
+  for (auto &window : windows_)
+    if (window) window->setProtectedPaths(paths);
 }
 void AnalysisWindowManager::closeAllWindows() {
   for (auto &window : windows_) {

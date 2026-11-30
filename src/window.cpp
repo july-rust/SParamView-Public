@@ -69,9 +69,21 @@ void applyCompactAnalysisSettings(MainWindow &window) {
   }
 }
 
+si::ProtectedPaths MainWindow::protectedOutputPaths(bool includeProject) const {
+  si::ProtectedPaths paths;
+  for (const auto &revision : revisions)
+    paths.push_back(fp(revision.source));
+  for (const auto &revision : lastRevisions)
+    paths.push_back(fp(revision.source));
+  if (includeProject && !projectPath.isEmpty())
+    paths.push_back(fp(projectPath));
+  return paths;
+}
+
 void MainWindow::refreshAnalysisContext() {
   if (!analysisWindows) return;
   si::gui::AnalysisContext context;
+  context.protectedPaths = protectedOutputPaths();
   context.activeSource = revisionBox ? revisionBox->currentIndex() : -1;
   for (const auto &revision : revisions) {
     si::gui::SourceItem source;

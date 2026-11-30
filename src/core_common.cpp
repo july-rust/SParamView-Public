@@ -7,6 +7,29 @@ fs::path pathFromUtf8(const std::string &s) {
   return fs::path(
       std::u8string(reinterpret_cast<const char8_t *>(s.data()), s.size()));
 }
+void requireSafeOutput(const fs::path &output, const ProtectedPaths &sources) {
+  if (output.empty() || output.filename().empty())
+    throw Error("Invalid output filename");
+  // Reject links at the final component (also dangling links), directories
+  // and devices. Parent links are resolved for identity.
+  const auto target = fs::symlink_status(output);
+  if (target.type() != fs::file_type::not_found && !fs::is_regular_file(target))
+    throw Error("Output destination must be a regular file or a new file");
+  const auto canonical = fs::weakly_canonical(fs::absolute(output));
+  for (const auto &source : sources) {
+    if (source.empty())
+      throw Error("Cannot verify protected source path");
+    const auto original = fs::weakly_canonical(fs::absolute(source));
+    bool same = canonical == original;
+#ifdef _WIN32
+    same = same || CompareStringOrdinal(canonical.c_str(), -1,
+                                        original.c_str(), -1, TRUE) == CSTR_EQUAL;
+#endif
+    if (same || (fs::exists(target) && fs::exists(source) &&
+                 fs::equivalent(output, source)))
+      throw Error("Original Touchstone or protected project is read-only: " + utf8(source));
+  }
+}
 void Control::update(double f, const std::string &s) const {
   check();
   if (progress)

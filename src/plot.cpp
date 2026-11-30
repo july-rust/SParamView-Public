@@ -619,14 +619,15 @@ QImage graphImage(const PlotSnapshot &s, QSize size) {
   return image;
 }
 void savePngFile(const QString &path, const QImage &image,
-                 si::Control *control) {
+                 si::Control *control, const si::ProtectedPaths &protectedPaths) {
   if (control)
     control->check();
+  si::requireSafeOutput(fp(path), protectedPaths);
   QByteArray encoded;
   QBuffer buffer(&encoded);
   if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG"))
     throw si::Error("PNG encoding failed");
-  QSaveFile file(path);
+  ProtectedSaveFile file(path, protectedPaths);
   if (!file.open(QIODevice::WriteOnly) || file.write(encoded) != encoded.size())
     throw si::Error("PNG write failed");
   if (control)

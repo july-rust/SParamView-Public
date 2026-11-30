@@ -29,6 +29,7 @@ struct AnalysisContext {
   quint64 generation = 0;
   QVector<SourceItem> sources;
   int activeSource = -1;
+  si::ProtectedPaths protectedPaths;
 };
 struct WorkOutcome {
   si::channel::Status status = si::channel::Status::NotEvaluated;
@@ -82,6 +83,7 @@ public:
                  QWidget *owner = nullptr);
   Feature feature() const { return feature_; }
   void setContext(const AnalysisContext &context);
+  void setProtectedPaths(const si::ProtectedPaths &paths) { context_.protectedPaths = paths; }
   // Engine adapters call this only after validated input snapshot creation.
   // This does not enable the public Run action without an installed engine.
   bool startWork(AsyncWork work, bool automaticBand = false);
@@ -110,6 +112,7 @@ private:
   void clampToScreen(QScreen *screen);
   QMetaObject::Connection screenGeometryConnection_;
   void invalidateRequest();
+  bool safeExport(const QString &name);
   void setStatus(si::channel::Status status, const QString &details);
   QString selectionIdentity() const;
   // Keep the exact SI values of auto-populated controls until that field is edited.
@@ -187,6 +190,7 @@ public:
   void installMenu();
   void refreshLanguage(const QString &code);
   void setContext(AnalysisContext context);
+  void setProtectedPaths(const si::ProtectedPaths &paths);
   void closeAllWindows();
   // Keep an old project cache directory alive while any cancelled worker
   // may still own a SourceSnapshot backed by its files.

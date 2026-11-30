@@ -36,6 +36,10 @@ struct Control {
 std::string utf8(const fs::path &path);
 fs::path pathFromUtf8(const std::string &text);
 std::string sha256File(const fs::path &, Control * = nullptr);
+using ProtectedPaths = std::vector<fs::path>;
+void requireSafeOutput(const fs::path &, const ProtectedPaths & = {});
+void writeTraceCsv(const fs::path &, const std::vector<double> &,
+                   const std::vector<Complex> &, const ProtectedPaths & = {});
 struct Metadata {
   std::string source, version = "1.0", format = "MA", matrix = "Full",
                       order = "21_12", sha256;
@@ -79,7 +83,8 @@ std::vector<Channel> suggestMapping(const Metadata &,
                                     std::string *diagnostic = nullptr,
                                     bool inferNamedDifferential = true);
 std::vector<Channel> readMappingCsv(const fs::path &);
-void writeMappingCsv(const fs::path &, const std::vector<Channel> &);
+void writeMappingCsv(const fs::path &, const std::vector<Channel> &,
+                     const ProtectedPaths & = {});
 std::vector<int> matchChannels(const std::vector<Channel> &baseline,
                                const std::vector<Channel> &other);
 enum class Metric { RL, IL, NEXT, FEXT, TDR };
@@ -198,5 +203,5 @@ struct Delta {
 Delta compare(const Trace &baseline, const Trace &candidate, Metric);
 std::string overall(const std::vector<std::string> &);
 void exportRawCsv(const fs::path &, const Trace &, Metric, const Settings &,
-                  Control * = nullptr);
+                  Control * = nullptr, const ProtectedPaths & = {});
 } // namespace si
