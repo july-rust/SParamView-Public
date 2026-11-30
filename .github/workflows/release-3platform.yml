@@ -132,7 +132,7 @@ jobs:
           out="$PWD/build-core/audit022/advanced"
           mkdir -p "$out"
           printf '%s\n' '3304e7e8b4f3446dcf074b8c8f6e87de6a4b2479d204d301014d8e52ea8ae8e5  tests/audit022/advanced/driver.cpp' 'a2f805b587a6e9a6805bbf382a8f44f5af500e4ce927d43d8ceb66882c6202dc  tests/audit022/advanced/reference.py' | sha256sum -c -
-          python -m pip install --disable-pip-version-check numpy==2.2.6 scipy==1.15.3
+          python -m pip install --disable-pip-version-check numpy==2.2.6 scipy==1.15.3 scikit-rf==2.2.0
           c++ -std=c++20 -O2 -Iinclude "$src/driver.cpp" build-core/libsi_channel_analysis.a build-core/libsi_core.a -pthread -o "$out/driver"
           cp "$src/reference.py" "$out/"
           ADVANCED_EXE="$out/driver" python "$out/reference.py"
@@ -170,6 +170,27 @@ jobs:
               if failed:
                   raise SystemExit(f'{name}: original independent audit failures: {failed}')
               print(f'PASS: {count} independent Eye rows in {name}')
+          PY
+
+      - name: Replay original 019 parser, mapping, RL IL crosstalk and TDR numerics
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$PWD/build-core/audit022/network"
+          mkdir -p "$out"
+          printf '%s\n' '9b357e18c3a0d2bc8ecdf8e365abca92243f607c552b09baec666aa79fabda0b  tests/audit021/network_probe.cpp' '1e443eb3856cee1223ec83654c5f7c7c82440e5f8dd7dfdb583e688b9b41c543  tests/audit022/network/verify.py' | sha256sum -c -
+          c++ -std=c++20 -O2 -Iinclude tests/audit021/network_probe.cpp build-core/libsi_core.a -pthread -o "$out/probe"
+          cp tests/audit022/network/verify.py "$out/"
+          PROBE="$out/probe" python "$out/verify.py"
+          python - "$out/tests.csv" <<'PY'
+          import csv, pathlib, sys
+          rows=list(csv.DictReader(pathlib.Path(sys.argv[1]).open()))
+          if len(rows)!=107 or len({r['test_id'] for r in rows})!=107:
+              raise SystemExit(f'Expected 107 original network rows, got {len(rows)}')
+          failed=[r['test_id'] for r in rows if r['verdict']!='PASS']
+          if failed:
+              raise SystemExit(f'Original network audit failed: {failed}')
+          print('PASS: all 107 original network numerical assertions')
           PY
 
       # Use an independent Clang ASan/UBSan toolchain. GCC Release remains
@@ -225,6 +246,9 @@ jobs:
             build-core/audit022/eye/*.csv
             build-core/audit022/eye/*.log
             build-core/audit022/eye/*.gz
+            build-core/audit022/network/tests.csv
+            build-core/audit022/network/runlog.jsonl
+            build-core/audit022/network/fixtures/
           if-no-files-found: error
           retention-days: 14
 
