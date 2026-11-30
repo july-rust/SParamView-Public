@@ -89,6 +89,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/verify_release_143_preservation.py
 
+      - name: Verify all 022 predecessor releases and actual publication skip decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify_release_predecessors.py
+
       - name: Summary
         run: echo "SParamView v${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
 
@@ -933,7 +938,13 @@ jobs:
         run: python3 scripts/publish_release.py
 
       - name: Verify immutable v1.4.3 release after publication
-        if: env.SPARAMVIEW_VERSION == '1.4.4'
+        if: env.SPARAMVIEW_VERSION == '1.4.4' || env.SPARAMVIEW_VERSION == '1.4.5'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/verify_release_143_preservation.py
+
+      - name: Verify all predecessor releases after publication or CI-only skip
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify_release_predecessors.py
