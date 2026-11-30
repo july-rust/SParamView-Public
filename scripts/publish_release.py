@@ -321,7 +321,7 @@ def validated_ci_only_v131(endpoint, repo, version, existing, ref, commit):
 # to publish v1.4.5. The receipt excludes its own Git blob from the fingerprint,
 # allowing a separate evidence-only commit without blessing later code changes.
 AUDIT_022_RECEIPT = 'docs/qualification/022_Final_Release_Receipt.json'
-AUDIT_022_DEFECTS = frozenset(('CLI-01','APP-01','APP-02','APP-03','APP-04',
+AUDIT_022_DEFECTS = frozenset(('CLI-01','CLI-02','NET-06','APP-01','APP-02','APP-03','APP-04',
     'NET-01','NET-02','NET-03','NET-04','NET-05','ADV-01','EYE-01',
     'GUI-01','GUI-02','REL-01','REL-02','REL-03','DOC-01','DOC-02'))
 AUDIT_022_LIMITS = frozenset(('EYE-02','EYE-03'))

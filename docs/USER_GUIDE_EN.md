@@ -787,6 +787,7 @@ The v1.2.0 source partitioning is an internal code-structure change and requires
 - Each GUI process creates a private cache directory holding imported `.sicache`, in-progress `.sicache.tmp`, and Excel report staging files. On normal exit, it waits for workers to finish, closes cache handles, and removes its own directory.
 - Other active GUI instances are protected by lock leases. A subsequent launch reclaims only abandoned SParamView-owned session directories verified by ownership markers and locks.
 - CLI commands without an explicit cache path clean their command-private cache at exit. An explicitly supplied CLI cache directory remains user-managed.
+- In the unreleased 022 candidate, CLI port arguments must be complete decimal integers: positive one-based physical ports, or `0` only for absent optional `channel` endpoints (NearN/FarP/FarN). Fractional values, trailing text, signed/overflowed values and unexpected arguments fail with a nonzero exit code; existing CSV files are preserved on these invalid inputs.
 - Original Touchstone files, saved `.siproject` projects, exported XLSX/CSV/PNG reports, mapping presets, and application/UI settings are preserved. **Unleased shared caches from earlier releases are not removed** to avoid disrupting older running applications.
 - Reopening a source after exit entails a new import and may increase first-load time.
 

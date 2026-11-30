@@ -232,6 +232,39 @@ int main() {
                               [](const auto &c) { return c.differential(); }),
              "Irregular multi-character differences are not guessed as differential");
     }
+    {
+      Metadata m; m.ports=2; m.reference={50,50};
+      Channel ch; ch.name=ch.id="strict ports"; ch.nearP=0; ch.farP=1;
+      validateMapping({ch},m);
+      const auto target=dir/"strict-mapping.csv";
+      writeMappingCsv(target,{ch});
+      const auto original=sha256File(target);
+      const auto rejects=[&](const Channel &bad, const Metadata &meta) {
+        bool rejected=false;
+        try { validateMapping({bad},meta); } catch(const Error &) { rejected=true; }
+        expect(rejected,"Invalid mapping index or reference accepted");
+      };
+      for (auto member : {&Channel::nearP,&Channel::nearN,&Channel::farP,&Channel::farN})
+        for(int value : {-2,std::numeric_limits<int>::min(),std::numeric_limits<int>::max()}) {
+          auto bad=ch; bad.*member=value;
+          rejects(bad,m);
+          bool rejected=false;
+          try { writeMappingCsv(target,{bad}); } catch(const Error &) { rejected=true; }
+          expect(rejected && sha256File(target)==original,"Invalid mapping CSV altered previous output");
+        }
+      for (auto reference : {std::vector<double>{50},std::vector<double>{50,0},
+                             std::vector<double>{50,NaN},std::vector<double>{50,-50}}) {
+        auto bad=m; bad.reference=reference; rejects(ch,bad);
+      }
+      auto nearOnly=ch; nearOnly.farP=-1; validateMapping({nearOnly},m);
+      writeMappingCsv(target,{nearOnly});
+      const auto roundtrip=readMappingCsv(target);
+      expect(roundtrip.size()==1 && roundtrip[0].nearP==0 && roundtrip[0].farP==-1 &&
+             roundtrip[0].nearN==-1 && roundtrip[0].farN==-1,"Valid absent endpoints changed");
+      auto max=ch; max.farP=std::numeric_limits<int>::max()-1;
+      writeMappingCsv(target,{max});
+      expect(readMappingCsv(target)[0].farP==max.farP,"Maximum representable one-based index changed");
+    }
     std::cout << "PASS " << checks << " mapping/sign checks\n";
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';
