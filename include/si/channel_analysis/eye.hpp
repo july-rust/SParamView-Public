@@ -72,6 +72,7 @@ struct EyeData {
   // Bounded full-frame selection of two-UI RX traces, including present bit-pair
   // classes and the two traces defining the maximum-height phase.
   std::vector<std::vector<double>> overlayV;
+  std::vector<size_t> overlayBitIndices; // actual source symbol of each overlay
   std::vector<double> overlayPhaseUI;
   double bitRateHz = 0, referenceFrequencyHz = 0, analysisStopHz = 0;
   double unitIntervalSeconds = 0, timeStepSeconds = 0;
@@ -84,7 +85,11 @@ struct EyeData {
   bool acLongModelAvailable = false, acLongModelConverged = false;
   std::array<double,3> acLongStepVPerV{};
   double acLongGridMaxDelta = 0;
+  // Legacy field: circular impulse-peak alignment only, NOT absolute delay.
   double samplingPhaseUI = 0, estimatedDelaySeconds = 0;
+  // Conditional linear-phase delay from measured samples. No independent
+  // between-sample phase bound/reference-plane calibration is available.
+  std::optional<double> phaseSlopeDelaySeconds;
   double eyeHeightV = 0, eyeWidthSeconds = 0, eyeWidthUI = 0;
   double minimumHighV = 0, maximumLowV = 0;
   double minimumReceivedV = 0, maximumReceivedV = 0;
