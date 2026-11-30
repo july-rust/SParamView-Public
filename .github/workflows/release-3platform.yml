@@ -254,6 +254,9 @@ jobs:
       - name: Validate exact original numerical audit IDs
         run: python tests/audit022/verify_ids.py core build-core
 
+      - name: Independent original mutation and concurrency qualification
+        run: python tests/audit022/quality_replay.py . build-core build-core/audit022/quality
+
       - name: Configure sanitizer build
         run: |
           clang++ --version
@@ -287,6 +290,7 @@ jobs:
             build-core/audit022/performance/advanced-performance.csv
             build-core/audit022/022_Source_Audit_Inventory.csv
             build-core/audit022/doc-examples.csv
+            build-core/audit022/quality/
             build-core/021_Original_Audit_Replay.csv
             build-san/021_Original_Audit_Replay.csv
             build-core/audit022/advanced/results.csv
@@ -485,9 +489,13 @@ jobs:
 
       - name: Stage slim user ZIP and separate full QA ZIP
         run: |
+          python tests/audit022/package_docs.py stage . 'dist/SParamView-Windows-${{ matrix.arch }}' '${{ matrix.validation_dir }}/guide-staging.json'
+          if ($LASTEXITCODE -ne 0) { throw 'Offline guide staging failed' }
           python scripts/publish_release.py --stage-windows 'dist/SParamView-Windows-${{ matrix.arch }}' 'candidate' '${{ needs.prepare.outputs.version }}' '${{ matrix.arch }}'
           if ($LASTEXITCODE -ne 0) { throw 'Package staging failed' }
           Copy-Item candidate/inventory.json '${{ matrix.validation_dir }}/package-inventory.json'
+          python tests/audit022/package_docs.py windows-zip . 'candidate/SParamView_Windows_${{ matrix.arch }}_v${{ needs.prepare.outputs.version }}.zip' '${{ matrix.validation_dir }}/runtime-and-guide-inventory.json'
+          if ($LASTEXITCODE -ne 0) { throw 'Actual Windows ZIP documentation/runtime inventory failed' }
 
       - name: Execute exact x64 user ZIP with native Windows GUI
         if: matrix.arch == 'x64'
@@ -927,6 +935,7 @@ jobs:
           cp README_FIRST.txt LICENSE COPYRIGHT.txt "$res/"
           cp docs/USER_GUIDE_*.md docs/Release_${{ needs.prepare.outputs.version }}.md "$res/docs/"
           cp -R docs/images "$res/docs/"
+          python3 tests/audit022/package_docs.py stage . "$res" build-macos/package-qualification/guide-staging.json
           cp -R examples "$res/"
           cp third_party/NOTICE.txt third_party/NanumGothic-OFL.txt assets/fonts/NotoSansJP-OFL.txt "$res/third_party/"
           cp -R third_party/Qt-LICENSES "$res/third_party/"
@@ -985,6 +994,7 @@ jobs:
             for file in LICENSE COPYRIGHT.txt examples/demo.siproject examples/REV_A.s16p examples/REV_B.s16p docs/USER_GUIDE_EN.md docs/USER_GUIDE_KO.md third_party/NOTICE.txt third_party/Qt-LICENSES/LGPL-3.0-only.txt third_party/NanumGothic-OFL.txt third_party/NotoSansJP-OFL.txt; do
               test -s "$res/$file"
             done
+            python3 "$GITHUB_WORKSPACE/tests/audit022/package_docs.py" mac-runtime "$GITHUB_WORKSPACE" "$app" "$evidence/$(basename "$location")-runtime-and-guide-inventory.json"
             diff -qr "$GITHUB_WORKSPACE/examples" "$res/examples"
             diff -qr "$GITHUB_WORKSPACE/docs/images" "$res/docs/images"
             diff -qr "$GITHUB_WORKSPACE/third_party/Qt-LICENSES" "$res/third_party/Qt-LICENSES"
