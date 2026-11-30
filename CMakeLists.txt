@@ -483,8 +483,22 @@ if(SI_BUILD_GUI)
   install(TARGETS si_v124_gui_tests RUNTIME DESTINATION tests)
 endif()
 
+add_executable(si_file_loss_019_probe tests/file_loss_019_probe.cpp)
+target_link_libraries(si_file_loss_019_probe PRIVATE si_core)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_library(si_file_loss_019_rename_fault SHARED tests/file_loss_019_rename_fault.cpp)
+  target_link_libraries(si_file_loss_019_rename_fault PRIVATE ${CMAKE_DL_LIBS})
+endif()
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+  set(FILE_LOSS_019_FAULT_ARG)
+  if(TARGET si_file_loss_019_rename_fault)
+    set(FILE_LOSS_019_FAULT_ARG --fault "$<TARGET_FILE:si_file_loss_019_rename_fault>")
+  endif()
+  add_test(NAME audit_019_file_preservation
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/check_file_loss_019.py"
+            "$<TARGET_FILE:si_cli>" "$<TARGET_FILE:si_file_loss_019_probe>" ${FILE_LOSS_019_FAULT_ARG})
+  set_tests_properties(audit_019_file_preservation PROPERTIES TIMEOUT 120)
   add_test(NAME localization_catalog_source_guard
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/check_localization_catalog.py")
   set_tests_properties(localization_catalog_source_guard PROPERTIES TIMEOUT 30)

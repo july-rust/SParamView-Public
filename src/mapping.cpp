@@ -572,7 +572,8 @@ std::vector<Channel> readMappingCsv(const fs::path &p) {
   return out;
 }
 void writeMappingCsv(const fs::path &p, const std::vector<Channel> &cs) {
-  std::ofstream out(p, std::ios::binary);
+  ExportTransaction transaction(p);
+  std::ofstream out(transaction.path(), std::ios::binary);
   if (!out)
     throw Error("Cannot create mapping CSV");
   out << "\xef\xbb\xbf"
@@ -588,6 +589,7 @@ void writeMappingCsv(const fs::path &p, const std::vector<Channel> &cs) {
   out.close();
   if (!out)
     throw Error("CSV write failed");
+  transaction.commit();
 }
 std::vector<int> matchChannels(const std::vector<Channel> &a,
                                const std::vector<Channel> &b) {
