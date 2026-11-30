@@ -33,6 +33,26 @@ def api(path, payload=None, missing=False):
         raise
 
 
+def publication_needed(repo, version):
+    """Read-only CI decision; never republish an existing official version."""
+    endpoint = f'repos/{repo}'
+    tag = 'v' + version
+    existing = api(f'{endpoint}/releases/tags/{tag}', missing=True)
+    if existing is None or existing.get('draft') is True:
+        # The publisher still validates any pinned tag/draft and all receipts.
+        return True
+    ref = api(f'{endpoint}/git/ref/tags/{tag}', missing=True)
+    obj = (ref or {}).get('object', {})
+    if (existing.get('draft') is not False
+            or existing.get('prerelease') is not False
+            or existing.get('tag_name') != tag
+            or obj.get('type') != 'commit'
+            or not obj.get('sha')
+            or existing.get('target_commitish') != obj['sha']):
+        raise RuntimeError('Published release identity cannot be verified; refusing publication')
+    return False
+
+
 def add_file(archive, path, name):
     # Download/extraction times must not change same-run retry archive bytes.
     entry = zipfile.ZipInfo(str(name).replace('\\', '/'), (2000, 1, 1, 0, 0, 0))
