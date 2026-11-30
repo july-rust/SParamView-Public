@@ -235,6 +235,42 @@ std::vector<double> apply(const std::vector<double> &signal,
   }
   return result;
 }
+// A conditional delay for an approximately linear measured phase model.
+// Even a small principal increment cannot prove that the physical phase
+// has no hidden 2*pi wraps. Never promote this fit to absolute transit time.
+std::optional<double> measuredLinearPhaseDelay(const ComplexTrace &trace,
+    double cap,const std::atomic_bool *cancelled) {
+  const auto &f=trace.frequencyHz;
+  const auto &h=trace.transfer;
+  const size_t n=size_t(std::upper_bound(f.begin(),f.end(),cap)-f.begin());
+  if(n<9) return {};
+  constexpr double twoPi=2*std::numbers::pi;
+  const auto increment=[&](size_t k) {
+    return std::remainder(std::arg(h[k])-std::arg(h[k-1]),twoPi);
+  };
+  double largest=0;
+  for(size_t k=0;k<n;++k) {
+    if(!(k&1023u)) check(cancelled);
+    largest=std::max(largest,std::abs(h[k]));
+  }
+  if(!std::isfinite(largest) || largest==0) return {};
+  long double phase=0;
+  for(size_t k=1;k<n;++k) {
+    if(!(k&1023u)) check(cancelled);
+    if(std::abs(h[k-1])<=largest*1e-9 || std::abs(h[k])<=largest*1e-9) return {};
+    const double p=increment(k);
+    if(std::abs(p)>0.8*std::numbers::pi) return {};
+    phase+=p;
+  }
+  const double delay=-double(phase)/(twoPi*(f[n-1]-f[0]));
+  if(!std::isfinite(delay*1e12) || delay<0) return {};
+  for(size_t k=1;k<n;++k) {
+    if(!(k&1023u)) check(cancelled);
+    const double p=increment(k);
+    if(std::abs(p+twoPi*delay*(f[k]-f[k-1]))>1e-6*(1+std::abs(p))) return {};
+  }
+  return delay;
+}
 } // namespace
 
 std::optional<EyeDcInfo> inspectObservedAcModel(const ComplexTrace &trace) {
@@ -478,6 +514,7 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   data.unitIntervalSeconds=ui;
   data.timeStepSeconds=dt;
   data.estimatedDelaySeconds=double(delay)*dt;
+  data.phaseSlopeDelaySeconds=measuredLinearPhaseDelay(trace,s.analysisStopHz,cancelled);
   data.bandLimited=s.analysisStopHz<0.5*sampleRate;
   data.impulse.stepSeconds=dt;
   data.impulse.binStepHz=sampleRate/double(n);
@@ -574,10 +611,33 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
     const size_t pair=2*size_t(bits[bit])+size_t(bits[(bit+1)%bitCount]);
     if(!pairSeen[pair]) {addBit(bit);pairSeen[pair]=true;}
   }
+  // Start immediately after a transition so circular runs are never split.
+  // Reserve the endpoint of the longest run of each bit value (ties use the
+  // smallest source symbol index). The overlay remains bounded to 64.
+  size_t origin=0;
+  while(origin<bitCount && bits[origin]==bits[(origin+bitCount-1)%bitCount]) ++origin;
+  if(origin<bitCount) {
+    std::array<size_t,2> lengths{}, endpoints{};
+    size_t runLength=0;
+    for(size_t k=0;k<bitCount;++k) {
+      const size_t bit=(origin+k)%bitCount;
+      ++runLength;
+      if(bits[bit]!=bits[(bit+1)%bitCount]) {
+        const size_t value=bits[bit];
+        if(runLength>lengths[value] || (runLength==lengths[value] && bit<endpoints[value])) {
+          lengths[value]=runLength;
+          endpoints[value]=bit;
+        }
+        runLength=0;
+      }
+    }
+    for(size_t value=0;value<2;++value) if(lengths[value]) addBit(endpoints[value]);
+  }
   for(size_t k=0;k<overlayCount;++k) addBit(k*bitCount/overlayCount);
   for(size_t bit=0;bit<bitCount && overlayBits.size()<overlayCount;++bit) addBit(bit);
   std::sort(overlayBits.begin(),overlayBits.end());
   data.overlayV.reserve(overlayCount);
+  data.overlayBitIndices=overlayBits;
   for(size_t bit:overlayBits) {
     if (!(bit&15u)) check(cancelled);
     std::vector<double> segment;
@@ -592,6 +652,11 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   result.status=Status::Warning; // simulated, ideal out-of-band filter, no PHY pass
   result.diagnostics.push_back({Severity::Warning,"SIMULATED_ONLY",
      "Deterministic periodic NRZ modeled waveform, not a measured eye, BER or PHY compliance"});
+  result.diagnostics.push_back({Severity::Warning,"ABSOLUTE_DELAY_NOT_QUALIFIED",
+    "Impulse peak is circular frame alignment only; phase-slope estimate assumes no hidden wraps, not absolute transit time"});
+  if(trace.frequencyHz.front()>0)
+    result.diagnostics.push_back({Severity::Warning,"UNOBSERVED_DC_NOT_QUALIFIED",
+      "Unmeasured DC and below-band poles cannot be identified by local extrapolation"});
   result.diagnostics.push_back({Severity::Info,
     dc.status=="ORIGINAL DC"?"ORIGINAL_DC":
     dc.status=="CORRECTED DC"?"CORRECTED_DC":"EXTRAPOLATED_DC",
