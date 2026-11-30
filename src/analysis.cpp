@@ -238,7 +238,7 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
           const auto b = limit.points[i];
           const auto c = limit.points[i + 1];
           const double alpha = (b.first - a.first) / (c.first - a.first);
-          const double expected = a.second + (c.second - a.second) * alpha;
+          const double expected = std::lerp(a.second, c.second, alpha);
           const double tolerance = 1e-12 * std::max(
               {1.0, std::abs(a.second), std::abs(b.second), std::abs(c.second)});
           if (std::abs(b.second - expected) > tolerance)
@@ -291,6 +291,16 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
   bool hasLimit = metric == Metric::TDR
                       ? set.tdrLimitEnabled && !r.reflection
                       : limit.enabled;
+  double tdrLimit = NaN;
+  if (metric == Metric::TDR && hasLimit) {
+    // Divide the larger factor first to avoid intermediate overflow or
+    // needless underflow in the percentage conversion.
+    const double p = set.tolerancePercent;
+    tdrLimit = r.targetOhm >= p ? (r.targetOhm / 100.0) * p
+                                : r.targetOhm * (p / 100.0);
+    if (!std::isfinite(tdrLimit))
+      throw Error("TDR tolerance exceeds numerical range");
+  }
   for (size_t i = 0; i < y.size(); ++i) {
     if (i % 8192 == 0)
       check(control);
@@ -308,7 +318,7 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
     r.maximum = std::max(r.maximum, y[i]);
     if (hasLimit) {
       double l = metric == Metric::TDR
-                     ? r.targetOhm * set.tolerancePercent / 100
+                     ? tdrLimit
                      : limit.at(x[i]);
       double margin = metric == Metric::TDR
                           ? l - std::abs(y[i] - r.targetOhm)
@@ -413,7 +423,7 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
     std::vector<bool> seen(bins);
     for (size_t i = 0; i < bins; ++i)
       r.heatX[i] =
-          x.front() + (x.back() - x.front()) * (double(i) + 0.5) / double(bins);
+          std::lerp(x.front(), x.back(), (double(i) + 0.5) / double(bins));
     for (size_t i = 0; i < x.size(); ++i) {
       size_t b = x.back() == x.front()
                      ? 0
