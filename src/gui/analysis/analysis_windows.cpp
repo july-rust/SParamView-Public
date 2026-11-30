@@ -834,6 +834,8 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
   setWindowTitle(QStringLiteral("SParamView · ") + labelFor(feature));
   setMinimumSize(300,240);
   auto *frameLayout=new QVBoxLayout(this);
+  // Scrollable children must not impose their content minima on native geometry.
+  frameLayout->setSizeConstraint(QLayout::SetNoConstraint);
   frameLayout->setContentsMargins(8,8,8,8);
   frameLayout->setSpacing(6);
   auto *heading=new QHBoxLayout;
@@ -1105,6 +1107,7 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
   plotScroll->setObjectName(QStringLiteral("analysisPlotScroll"));
   plotScroll->setWidgetResizable(true);
   plotScroll->setMinimumSize(0,0);
+  plotScroll->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Ignored);
   auto *plotPanel=new QWidget;
   auto *plotLayout=new QVBoxLayout(plotPanel);
   plotLayout->setContentsMargins(0,0,0,0);
@@ -1341,6 +1344,13 @@ void AnalysisWindow::showEvent(QShowEvent *event) {
   QWidget::showEvent(event);
   if(auto *handle=windowHandle()) {
     connect(handle,&QWindow::screenChanged,this,&AnalysisWindow::watchScreen,Qt::UniqueConnection);
+    // Cocoa can resolve a different screen/frame or negotiate its initial size
+    // during show. Apply the initial target once with the actual native screen,
+    // after construction/context/localization. Reopening preserves user sizing.
+    if(!initialNativeGeometryApplied_) {
+      initialNativeGeometryApplied_=true;
+      fitToScreen(handle->screen());
+    }
     watchScreen(handle->screen());
   }
 }
@@ -1357,8 +1367,8 @@ void AnalysisWindow::clampToScreen(QScreen *screen) {
   sparamview::geometry::fitWindow(this,screen);
 
 }
-void AnalysisWindow::fitToScreen() {
-  auto *screen=QGuiApplication::screenAt(QCursor::pos());
+void AnalysisWindow::fitToScreen(QScreen *screen) {
+  if(!screen) screen=QGuiApplication::screenAt(QCursor::pos());
   if(!screen) screen=QGuiApplication::primaryScreen();
   if(!screen) return;
   const QRect available=screen->availableGeometry();
@@ -1370,6 +1380,7 @@ void AnalysisWindow::fitToScreen() {
   const QSize bounded=preferred.boundedTo(QSize(std::max(300,available.width()-40),std::max(240,available.height()-80)));
   resize(bounded);
   move(available.x()+(available.width()-width())/2,available.y()+(available.height()-height())/2);
+  if(isVisible()) sparamview::geometry::fitWindow(this,screen,true);
 }
 void AnalysisWindow::setStatus(si::channel::Status status, const QString &details) {
   status_ = status;
