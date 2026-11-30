@@ -14,17 +14,17 @@ void check(const std::atomic_bool *cancel) {
 double sinc(double x) {
   return std::abs(x) < 1e-7 ? 1.0 - x*x/6.0 : std::sin(x)/x;
 }
-double interpolatePower(const ComplexTrace &trace, double f) {
+Complex interpolateTransfer(const ComplexTrace &trace, double f) {
   const auto it = std::lower_bound(trace.frequencyHz.begin(),
                                    trace.frequencyHz.end(), f);
   const size_t i = size_t(it-trace.frequencyHz.begin());
   if (i==0 || (i<trace.frequencyHz.size() && *it==f))
-    return std::norm(trace.transfer[i]);
+    return trace.transfer[i];
   require(i<trace.frequencyHz.size(), "ICN frequency outside measured source");
   const double a = (f-trace.frequencyHz[i-1]) /
                    (trace.frequencyHz[i]-trace.frequencyHz[i-1]);
   const Complex h = (1.0-a)*trace.transfer[i-1]+a*trace.transfer[i];
-  return std::norm(h);
+  return h;
 }
 double oneSidedTxPsd(double f, const IcnSettings &s) {
   // Zero-mean, equiprobable +/- Vpp/2, independent NRZ symbols:
@@ -41,6 +41,61 @@ double oneSidedTxPsd(double f, const IcnSettings &s) {
 double nonnegative(double x) {
   require(std::isfinite(x) && x>=0, "Nonfinite or negative ICN noise power");
   return x;
+}
+// Integrate piecewise-linear complex H, not a linearized PSD.
+// Initial subdivision resolves the sinc/edge/RX scales; compare 4- and
+// 8-point Gauss-Legendre rules, refine or reject. This is a convergence
+// criterion, not a bound on unmeasured transfer-function structure.
+constexpr size_t maxPanels = 4194304;
+template<class F>
+double integratePanel(const F &density, double a, double b, size_t &panels,
+                      unsigned depth, const std::atomic_bool *cancelled) {
+  require(panels < maxPanels, "ICN integration resource budget exceeded");
+  if ((panels++ & 1023u)==0u) check(cancelled);
+  constexpr double x4[]{0.3399810435848563,0.8611363115940526};
+  constexpr double w4[]{0.6521451548625461,0.3478548451374539};
+  constexpr double x8[]{0.1834346424956498,0.5255324099163290,
+                        0.7966664774136267,0.9602898564975363};
+  constexpr double w8[]{0.3626837833783620,0.3137066458778873,
+                        0.2223810344533745,0.1012285362903763};
+  const double mid=a+(b-a)*0.5, half=(b-a)*0.5;
+  double q4=0,q8=0;
+  for(size_t j=0;j<2;++j)
+    q4+=w4[j]*(density(mid-half*x4[j])+density(mid+half*x4[j]));
+  for(size_t j=0;j<4;++j)
+    q8+=w8[j]*(density(mid-half*x8[j])+density(mid+half*x8[j]));
+  q4=nonnegative(q4*half);q8=nonnegative(q8*half);
+  if(std::abs(q8-q4)<=2e-11*std::max(q8,q4)) return q8;
+  require(depth<20 && mid>a && mid<b, "ICN integration did not converge");
+  const double left=integratePanel(density,a,mid,panels,depth+1,cancelled);
+  const double right=integratePanel(density,mid,b,panels,depth+1,cancelled);
+  return nonnegative(left+right);
+}
+double integrateInterval(double f0,double f1,Complex h0,Complex h1,
+                         const IcnSettings &s,size_t &panels,
+                         const std::atomic_bool *cancelled) {
+  const double width=f1-f0;
+  double maxStep=std::min(0.5*s.symbolRateHz,
+                          0.5*std::max(s.rxBandwidthHz,f0));
+  if(s.riseTimeSeconds>0) {
+    const double sigma=s.riseTimeSeconds/2.5631031310892007;
+    const double scale=1.0/(2.0*std::numbers::pi*sigma);
+    maxStep=std::min(maxStep,0.5*scale);
+  }
+  const double count=std::max(1.0,std::ceil(width/maxStep));
+  require(std::isfinite(count) && count<=double(maxPanels-panels),
+          "ICN integration resource budget exceeded");
+  const size_t n=static_cast<size_t>(count);
+  const auto density=[&](double t) {
+    const Complex h=(1.0-t)*h0+t*h1;
+    const double f=std::lerp(f0,f1,t);
+    return nonnegative(std::norm(h)*oneSidedTxPsd(f,s)*width);
+  };
+  double power=0;
+  for(size_t j=0;j<n;++j)
+    power=nonnegative(power+integratePanel(density,double(j)/double(n),
+                  double(j+1)/double(n),panels,0,cancelled));
+  return power;
 }
 } // namespace
 
@@ -112,7 +167,8 @@ Result<IcnData> calculateIcn(const std::vector<IcnAggressorInput> &aggressors,
   d.fextCumulativeRmsV.assign(n,0);
   d.totalCumulativeRmsV.assign(n,0);
   d.aggressors.reserve(aggressors.size());
-  std::vector<double> nextSum(n,0),fextSum(n,0);
+  std::vector<double> nextSum(n,0),fextSum(n,0),nextPowerAt(n,0),fextPowerAt(n,0);
+  size_t panels=0;
   for (const auto &a:aggressors) {
     check(cancelled);
     IcnAggressorData entry;
@@ -121,27 +177,29 @@ Result<IcnData> calculateIcn(const std::vector<IcnAggressorInput> &aggressors,
     entry.parameter=a.transfer.parameter;
     entry.spectralDensityV2Hz.reserve(n);
     entry.cumulativeRmsV.assign(n,0);
+    Complex previousH{};
+    double power=0;
     for (size_t k=0;k<n;++k) {
       if ((k&1023u)==0u) check(cancelled);
       const double f=d.frequencyHz[k];
-      const double h2=nonnegative(interpolatePower(a.transfer,f));
+      const Complex h=interpolateTransfer(a.transfer,f);
+      const double h2=nonnegative(std::norm(h));
       const double density=nonnegative(h2*oneSidedTxPsd(f,s));
       entry.spectralDensityV2Hz.push_back(density);
       (a.end==IcnEnd::Next?nextSum:fextSum)[k]+=h2;
       (a.end==IcnEnd::Next?d.nextDensityV2Hz:d.fextDensityV2Hz)[k]+=density;
       if(k) {
-        const double step=f-d.frequencyHz[k-1];
-        const double incremental=nonnegative(
-          (entry.spectralDensityV2Hz[k-1]+density)*0.5*step);
-        const double power=entry.cumulativeRmsV[k-1]*entry.cumulativeRmsV[k-1]
-                           +incremental;
-        entry.cumulativeRmsV[k]=std::sqrt(nonnegative(power));
+        power=nonnegative(power+integrateInterval(d.frequencyHz[k-1],f,
+                             previousH,h,s,panels,cancelled));
+        entry.cumulativeRmsV[k]=std::sqrt(power);
       }
+      previousH=h;
+      auto &groupPower=(a.end==IcnEnd::Next?nextPowerAt:fextPowerAt)[k];
+      groupPower=nonnegative(groupPower+power);
     }
     entry.rmsV=entry.cumulativeRmsV.back();
     d.aggressors.push_back(std::move(entry));
   }
-  double nextPower=0,fextPower=0;
   for (size_t k=0;k<n;++k) {
     if ((k&1023u)==0u) check(cancelled);
     // -300 dB is a *display floor*, never a nonzero noise-power substitution.
@@ -149,14 +207,9 @@ Result<IcnData> calculateIcn(const std::vector<IcnAggressorInput> &aggressors,
     d.fextPowerDb[k]=10*std::log10(std::max(nonnegative(fextSum[k]),1e-30));
     nonnegative(d.nextDensityV2Hz[k]*1e15); // plotted mV^2/GHz must be finite
     nonnegative(d.fextDensityV2Hz[k]*1e15);
-    if(k) {
-      const double df=d.frequencyHz[k]-d.frequencyHz[k-1];
-      nextPower+=nonnegative((d.nextDensityV2Hz[k-1]+d.nextDensityV2Hz[k])*0.5*df);
-      fextPower+=nonnegative((d.fextDensityV2Hz[k-1]+d.fextDensityV2Hz[k])*0.5*df);
-    }
-    d.nextCumulativeRmsV[k]=std::sqrt(nonnegative(nextPower));
-    d.fextCumulativeRmsV[k]=std::sqrt(nonnegative(fextPower));
-    d.totalCumulativeRmsV[k]=std::sqrt(nonnegative(nextPower+fextPower));
+    d.nextCumulativeRmsV[k]=std::sqrt(nextPowerAt[k]);
+    d.fextCumulativeRmsV[k]=std::sqrt(fextPowerAt[k]);
+    d.totalCumulativeRmsV[k]=std::sqrt(nonnegative(nextPowerAt[k]+fextPowerAt[k]));
   }
   d.nextRmsV=d.nextCumulativeRmsV.back();
   d.fextRmsV=d.fextCumulativeRmsV.back();
@@ -169,6 +222,8 @@ Result<IcnData> calculateIcn(const std::vector<IcnAggressorInput> &aggressors,
   result.status=d.bandLimited?Status::Warning:Status::Valid;
   if(d.bandLimited) result.diagnostics.push_back({Severity::Warning,"MEASURED_BAND_ONLY",
     "Band-limited ICN integral; no DC or outside-band extrapolation and no full-band claim"});
+  result.diagnostics.push_back({Severity::Info,"PIECEWISE_COMPLEX_QUADRATURE",
+    "Integrated piecewise-linear complex transfer with bounded numerical refinement; unmeasured structure is not recovered"});
   result.diagnostics.push_back({Severity::Info,"GENERIC_NRZ",
     "Generic uncorrelated IID NRZ, one-sided Vpp PSD, Gaussian edge and one-pole RX; NOT IEEE/SNIA compliance"});
   result.value=std::move(d);
