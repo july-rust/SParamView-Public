@@ -1725,7 +1725,7 @@ void AnalysisWindow::showIld(const WorkOutcome &outcome) {
   renderResultPresentation();
 }
 void AnalysisWindow::showExportError() {
-  QMessageBox::warning(this, sparamview::ui_language::textFor(this,QStringLiteral("Error")),
+  QMessageBox::warning(this, sparamview::ui_language::textFor(this,QStringLiteral("ERROR")),
       sparamview::ui_language::diagnosticText(exportError_,sparamview::ui_language::current(this)));
 }
 bool AnalysisWindow::safeExport(const QString &name) {
