@@ -1,5 +1,6 @@
 #include "si/channel_analysis/icn.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -47,9 +48,19 @@ double nonnegative(double x) {
 // 8-point Gauss-Legendre rules, refine or reject. This is a convergence
 // criterion, not a bound on unmeasured transfer-function structure.
 constexpr size_t maxPanels = 4194304;
+// Shared PSD samples for the initial, single-panel 4/8-point quadrature.
+// The per-path complex transfer and convergence decision remain independent.
+// Cap the cache at about 7 MiB; larger grids and refined panels use the
+// identical uncached integrator. Never bypass the global panel budget.
+constexpr size_t maxSharedIntervals = 65536;
+struct PanelPsd {
+  std::array<double,12> values{};
+  bool ready=false;
+};
 template<class F>
 double integratePanel(const F &density, double a, double b, size_t &panels,
-                      unsigned depth, const std::atomic_bool *cancelled) {
+                      unsigned depth, const std::atomic_bool *cancelled,
+                      PanelPsd *shared=nullptr) {
   require(panels < maxPanels, "ICN integration resource budget exceeded");
   if ((panels++ & 1023u)==0u) check(cancelled);
   constexpr double x4[]{0.3399810435848563,0.8611363115940526};
@@ -60,10 +71,14 @@ double integratePanel(const F &density, double a, double b, size_t &panels,
                         0.2223810344533745,0.1012285362903763};
   const double mid=a+(b-a)*0.5, half=(b-a)*0.5;
   double q4=0,q8=0;
+  const auto sample=[&](double t,size_t index) {
+    return density(t,shared?&shared->values[index]:nullptr,shared && shared->ready);
+  };
   for(size_t j=0;j<2;++j)
-    q4+=w4[j]*(density(mid-half*x4[j])+density(mid+half*x4[j]));
+    q4+=w4[j]*(sample(mid-half*x4[j],2*j)+sample(mid+half*x4[j],2*j+1));
   for(size_t j=0;j<4;++j)
-    q8+=w8[j]*(density(mid-half*x8[j])+density(mid+half*x8[j]));
+    q8+=w8[j]*(sample(mid-half*x8[j],4+2*j)+sample(mid+half*x8[j],5+2*j));
+  if(shared) shared->ready=true;
   q4=nonnegative(q4*half);q8=nonnegative(q8*half);
   if(std::abs(q8-q4)<=2e-11*std::max(q8,q4)) return q8;
   require(depth<20 && mid>a && mid<b, "ICN integration did not converge");
@@ -73,7 +88,7 @@ double integratePanel(const F &density, double a, double b, size_t &panels,
 }
 double integrateInterval(double f0,double f1,Complex h0,Complex h1,
                          const IcnSettings &s,size_t &panels,
-                         const std::atomic_bool *cancelled) {
+                         const std::atomic_bool *cancelled,PanelPsd *shared) {
   const double width=f1-f0;
   double maxStep=std::min(0.5*s.symbolRateHz,
                           0.5*std::max(s.rxBandwidthHz,f0));
@@ -86,15 +101,20 @@ double integrateInterval(double f0,double f1,Complex h0,Complex h1,
   require(std::isfinite(count) && count<=double(maxPanels-panels),
           "ICN integration resource budget exceeded");
   const size_t n=static_cast<size_t>(count);
-  const auto density=[&](double t) {
+  const auto density=[&](double t,double *cached,bool ready) {
     const Complex h=(1.0-t)*h0+t*h1;
-    const double f=std::lerp(f0,f1,t);
-    return nonnegative(std::norm(h)*oneSidedTxPsd(f,s)*width);
+    double psd;
+    if(ready) psd=*cached;
+    else {
+      psd=oneSidedTxPsd(std::lerp(f0,f1,t),s);
+      if(cached) *cached=psd;
+    }
+    return nonnegative(std::norm(h)*psd*width);
   };
   double power=0;
   for(size_t j=0;j<n;++j)
     power=nonnegative(power+integratePanel(density,double(j)/double(n),
-                  double(j+1)/double(n),panels,0,cancelled));
+                  double(j+1)/double(n),panels,0,cancelled,n==1?shared:nullptr));
   return power;
 }
 } // namespace
@@ -168,6 +188,14 @@ Result<IcnData> calculateIcn(const std::vector<IcnAggressorInput> &aggressors,
   d.totalCumulativeRmsV.assign(n,0);
   d.aggressors.reserve(aggressors.size());
   std::vector<double> nextSum(n,0),fextSum(n,0),nextPowerAt(n,0),fextPowerAt(n,0);
+  std::vector<double> samplePsd(n);
+  for(size_t k=0;k<n;++k) {
+    if((k&1023u)==0u) check(cancelled);
+    samplePsd[k]=oneSidedTxPsd(d.frequencyHz[k],s);
+  }
+  std::vector<PanelPsd> sharedPsd;
+  if(aggressors.size()>1 && n-1<=maxSharedIntervals)
+    sharedPsd.resize(n-1);
   size_t panels=0;
   for (const auto &a:aggressors) {
     check(cancelled);
@@ -184,13 +212,13 @@ Result<IcnData> calculateIcn(const std::vector<IcnAggressorInput> &aggressors,
       const double f=d.frequencyHz[k];
       const Complex h=interpolateTransfer(a.transfer,f);
       const double h2=nonnegative(std::norm(h));
-      const double density=nonnegative(h2*oneSidedTxPsd(f,s));
+      const double density=nonnegative(h2*samplePsd[k]);
       entry.spectralDensityV2Hz.push_back(density);
       (a.end==IcnEnd::Next?nextSum:fextSum)[k]+=h2;
       (a.end==IcnEnd::Next?d.nextDensityV2Hz:d.fextDensityV2Hz)[k]+=density;
       if(k) {
         power=nonnegative(power+integrateInterval(d.frequencyHz[k-1],f,
-                             previousH,h,s,panels,cancelled));
+                             previousH,h,s,panels,cancelled,sharedPsd.empty()?nullptr:&sharedPsd[k-1]));
         entry.cumulativeRmsV[k]=std::sqrt(power);
       }
       previousH=h;

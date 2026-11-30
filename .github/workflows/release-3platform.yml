@@ -327,7 +327,10 @@ jobs:
         run: |
           mkdir -p build-audit-gui/workspace
           set -o pipefail
-          build-audit-gui/si_workspace_tests examples/demo.siproject build-audit-gui/workspace 984 688 2>&1 | tee build-audit-gui/workspace.log
+          # The probe itself always checks 984x688 in all languages, then
+          # restores its original size for the divider-motion qualification.
+          # Request room for both panes in the latter test, as in native CI.
+          build-audit-gui/si_workspace_tests examples/demo.siproject build-audit-gui/workspace 1440 980 2>&1 | tee build-audit-gui/workspace.log
       - name: Upload independent application replay
         if: always()
         uses: actions/upload-artifact@v6
