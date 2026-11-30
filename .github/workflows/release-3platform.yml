@@ -135,7 +135,18 @@ jobs:
           python -m pip install --disable-pip-version-check numpy==2.2.6 scipy==1.15.3 scikit-rf==2.2.0
           c++ -std=c++20 -O2 -Iinclude "$src/driver.cpp" build-core/libsi_channel_analysis.a build-core/libsi_core.a -pthread -o "$out/driver"
           cp "$src/reference.py" "$out/"
-          ADVANCED_EXE="$out/driver" python "$out/reference.py"
+          cp "$src/supplement.py" "$out/"
+          printf '%s\n' 'f0026aeaa500c62009773bdf1ee3f578deeb125722dd3f5f2e5ad42a959f1fd7  tests/audit022/advanced/supplement.py' | sha256sum -c -
+          ADVANCED_EXE="$out/driver" python "$out/supplement.py"
+          python - "$out/grid_convergence.csv" <<'PY'
+          import csv, math, sys
+          rows=list(csv.DictReader(open(sys.argv[1])))
+          assert [int(r['points']) for r in rows]==[2,3,5,9,17,33,65,129,257]
+          for r in rows:
+              ref=float(r['continuous reference V']); actual=float(r['C++ V'])
+              assert math.isfinite(actual) and abs(actual-ref)<=1e-10 and actual<=float(r['physical upper bound V'])
+          print('PASS: original supplemental nine-grid ICN convergence')
+          PY
           python - "$out/results.csv" <<'PY'
           import csv, pathlib, sys
           rows=list(csv.DictReader(pathlib.Path(sys.argv[1]).open()))
@@ -240,6 +251,9 @@ jobs:
           print('PASS: 13 original arithmetic examples (document text review separate)')
           PY
 
+      - name: Validate exact original numerical audit IDs
+        run: python tests/audit022/verify_ids.py core build-core
+
       - name: Configure sanitizer build
         run: |
           clang++ --version
@@ -278,6 +292,8 @@ jobs:
             build-core/audit022/advanced/results.csv
             build-core/audit022/advanced/raw_outputs.json
             build-core/audit022/advanced/*.fixture
+            build-core/audit022/advanced/grid_convergence.csv
+            build-core/022_Original_ID_Traceability.json
             build-core/audit022/eye/*.csv
             build-core/audit022/eye/*.log
             build-core/audit022/eye/*.gz
@@ -307,7 +323,7 @@ jobs:
       - name: Build actual application and compact workspace probe
         run: |
           cmake -S . -B build-audit-gui -DCMAKE_BUILD_TYPE=Release -DSI_BUILD_GUI=ON
-          cmake --build build-audit-gui --target SParamView si_workspace_tests --parallel 2
+          cmake --build build-audit-gui --target SParamView si_workspace_tests si_cli --parallel 2
       - name: Replay original 91 application assertions
         run: |
           set -euo pipefail
@@ -321,6 +337,16 @@ jobs:
           if failed: raise SystemExit(failed)
           print('PASS: 91 original GUI/project/export assertions')
           PY
+      - name: Replay original CLI source preservation and verify original IDs
+        run: |
+          set -euo pipefail
+          root="$PWD/build-audit-gui/replay"
+          mkdir -p "$root/gui"
+          cp "$root/asymmetric.s4p" "$root/gui/asymmetric.s4p"
+          printf '%s\n' '4948c93ac76354cf51834fd10f0cc662a642e4975274335277994c12189be87f  tests/audit022/application/cli_file_check.py' | sha256sum -c -
+          cp tests/audit022/application/cli_file_check.py "$root/"
+          python "$root/cli_file_check.py" "$PWD/build-audit-gui/si_cli"
+          python tests/audit022/verify_ids.py gui build-audit-gui
       - name: Requalify compact multilingual workspace on Linux offscreen
         env:
           QT_QPA_PLATFORM: offscreen
@@ -340,6 +366,7 @@ jobs:
             build-audit-gui/replay/
             build-audit-gui/workspace/
             build-audit-gui/workspace.log
+            build-audit-gui/022_Original_ID_Traceability.json
           if-no-files-found: error
           retention-days: 14
 
