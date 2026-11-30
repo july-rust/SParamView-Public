@@ -410,6 +410,7 @@ int main(int argc, char **argv) {
     channel.id="victim";channel.name="Victim";channel.nearP=0;channel.farP=1;
     AnalysisContext numericContext;
     numericContext.activeSource=0;
+    numericContext.protectedPaths={snp};
     SourceItem numericSource;
     numericSource.sha256=QString::fromStdString(cache->meta().sha256);
     numericSource.mappingDigest=QStringLiteral("confirmed-physical-map");
@@ -517,6 +518,19 @@ int main(int argc, char **argv) {
     auto *png=ild->findChild<QPushButton *>(QStringLiteral("analysisPng"));
     check(csv && csv->isEnabled() && png && png->isEnabled(),
           "Verified ILD exports not enabled");
+    {
+      const auto before=si::sha256File(snp);
+      const auto path=QString::fromStdString(si::utf8(snp));
+      const auto *label=ild->findChild<QLabel *>("analysisStatus");
+      check(label!=nullptr,"020 result label missing");
+      const auto summary=label->text();
+      const auto status=ild->status();
+      check(!ild->saveIldCsv(path),"Ild attempted CSV source overwrite");
+      check(!ild->saveIldPng(path),"Ild attempted PNG source overwrite");
+      check(label->text()==summary && ild->status()==status,"020 export failure mutated accepted analysis");
+      check(si::sha256File(snp)==before,"Ild source bytes changed");
+      std::cout<<"020 Ild source SHA-256 before/after "<<before<<std::endl;
+    }
     const QString csvPath=ildDir.filePath(QStringLiteral("ild-result.csv"));
     const QString pngPath=ildDir.filePath(QStringLiteral("ild-result.png"));
     check(ild->saveIldCsv(csvPath),"Actual ILD CSV file export failed");
@@ -686,6 +700,7 @@ int main(int argc, char **argv) {
     icnAggressor.nearP=2;icnAggressor.farP=3;
     AnalysisContext icnContext;
     icnContext.activeSource=0;
+    icnContext.protectedPaths={icnPath,snp};
     SourceItem icnSource;
     icnSource.revision=QStringLiteral("ICN s4p fixture");
     icnSource.sha256=QString::fromStdString(icnCache->meta().sha256);
@@ -792,6 +807,26 @@ int main(int argc, char **argv) {
     auto *icnPng=icn->findChild<QPushButton *>(QStringLiteral("analysisPng"));
     check(icnCsv && icnCsv->isEnabled() && icnPng && icnPng->isEnabled(),
           "ICN CSV/PNG exports unavailable");
+    {
+      const auto before=si::sha256File(icnPath);
+      const auto path=QString::fromStdString(si::utf8(icnPath));
+      const auto *label=icn->findChild<QLabel *>("analysisStatus");
+      check(label!=nullptr,"020 result label missing");
+      const auto summary=label->text();
+      const auto status=icn->status();
+      check(!icn->saveIcnCsv(path),"Icn attempted CSV source overwrite");
+      check(!icn->saveIcnPng(path),"Icn attempted PNG source overwrite");
+      check(label->text()==summary && icn->status()==status,"020 export failure mutated accepted analysis");
+      check(si::sha256File(icnPath)==before,"Icn source bytes changed");
+      std::cout<<"020 Icn source SHA-256 before/after "<<before<<std::endl;
+    }
+    {
+      const auto before=si::sha256File(snp);
+      const auto path=QString::fromStdString(si::utf8(snp));
+      check(!icn->saveIcnCsv(path) && !icn->saveIcnPng(path),
+            "ICN attempted non-active source overwrite");
+      check(si::sha256File(snp)==before,"Non-active source bytes changed");
+    }
     const QString icnCsvPath=ildDir.filePath(QStringLiteral("icn-result.csv"));
     const QString icnPngPath=ildDir.filePath(QStringLiteral("icn-result.png"));
     check(icn->saveIcnCsv(icnCsvPath) && icn->saveIcnPng(icnPngPath),
@@ -1056,6 +1091,19 @@ int main(int argc, char **argv) {
     auto *eyePng=eye->findChild<QPushButton *>(QStringLiteral("analysisPng"));
     check(eyeCsv && eyeCsv->isEnabled() && eyePng && eyePng->isEnabled(),
           "Verified simulated Eye exports unavailable");
+    {
+      const auto before=si::sha256File(snp);
+      const auto path=QString::fromStdString(si::utf8(snp));
+      const auto *label=eye->findChild<QLabel *>("analysisStatus");
+      check(label!=nullptr,"020 result label missing");
+      const auto summary=label->text();
+      const auto status=eye->status();
+      check(!eye->saveEyeCsv(path),"Eye attempted CSV source overwrite");
+      check(!eye->saveEyePng(path),"Eye attempted PNG source overwrite");
+      check(label->text()==summary && eye->status()==status,"020 export failure mutated accepted analysis");
+      check(si::sha256File(snp)==before,"Eye source bytes changed");
+      std::cout<<"020 Eye source SHA-256 before/after "<<before<<std::endl;
+    }
     const QString eyeCsvPath=ildDir.filePath(QStringLiteral("eye-result.csv"));
     const QString eyePngPath=ildDir.filePath(QStringLiteral("eye-result.png"));
     check(eye->saveEyeCsv(eyeCsvPath) && eye->saveEyePng(eyePngPath),

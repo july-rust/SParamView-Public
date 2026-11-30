@@ -7,6 +7,49 @@ fs::path pathFromUtf8(const std::string &s) {
   return fs::path(
       std::u8string(reinterpret_cast<const char8_t *>(s.data()), s.size()));
 }
+static void verifyOutputIdentity(const fs::path &output, const ProtectedPaths &sources) {
+  if (output.empty() || output.filename().empty())
+    throw Error("Invalid output filename");
+  // Reject links at the final component (also dangling links), directories
+  // and devices. Parent links are resolved for identity.
+  const auto target = fs::symlink_status(output);
+  if (target.type() != fs::file_type::not_found && !fs::is_regular_file(target))
+    throw Error("Output destination must be a regular file or a new file");
+  const auto canonical = fs::weakly_canonical(fs::absolute(output));
+  for (const auto &source : sources) {
+    if (source.empty())
+      throw Error("Cannot verify protected source path");
+    const auto original = fs::weakly_canonical(fs::absolute(source));
+    bool same = canonical == original;
+#ifdef _WIN32
+    same = same || CompareStringOrdinal(canonical.c_str(), -1,
+                                        original.c_str(), -1, TRUE) == CSTR_EQUAL;
+#endif
+    if (same || (fs::exists(target) && fs::exists(source) &&
+                 fs::equivalent(output, source)))
+      throw Error("Original Touchstone or protected project is read-only: " + utf8(source));
+  }
+}
+void requireSafeOutput(const fs::path &output, const ProtectedPaths &sources) {
+#ifdef _WIN32
+  for (int attempt = 0; ; ++attempt) {
+    try { verifyOutputIdentity(output, sources); return; }
+    catch (const fs::filesystem_error &e) {
+      const auto code = e.code();
+      const bool transient = code == std::errc::permission_denied ||
+          code == std::errc::no_such_file_or_directory ||
+          (code.category() == std::system_category() &&
+           (code.value() == ERROR_SHARING_VIOLATION ||
+            code.value() == ERROR_LOCK_VIOLATION ||
+            code.value() == ERROR_ACCESS_DENIED));
+      if (!transient || attempt == 19) throw;
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+  }
+#else
+  verifyOutputIdentity(output, sources);
+#endif
+}
 void Control::update(double f, const std::string &s) const {
   check();
   if (progress)

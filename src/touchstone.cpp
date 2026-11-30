@@ -7,12 +7,26 @@ struct Header {
 };
 static_assert(sizeof(Header) == 512);
 static void atomicReplace(const fs::path &tmp, const fs::path &dest,
-                          [[maybe_unused]] bool preserveOpenCache = false) {
+                          [[maybe_unused]] bool preserveOpenCache = false,
+                          [[maybe_unused]] bool retryExportSharing = false) {
 #ifdef _WIN32
-  if (!MoveFileExW(tmp.c_str(), dest.c_str(),
-                   MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-    // Preserve this thread's failure code before formatting or any other API call.
-    const DWORD moveError = GetLastError();
+  // Exporters may temporarily contend for delete sharing. Retry boundedly
+  // without ever deleting the original or falling back to direct writing.
+  DWORD moveError = ERROR_SUCCESS;
+  for (int attempt = 0; ; ++attempt) {
+    if (MoveFileExW(tmp.c_str(), dest.c_str(),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+      return;
+    moveError = GetLastError();
+    if (!retryExportSharing || attempt == 19 ||
+        (moveError != ERROR_SHARING_VIOLATION &&
+         moveError != ERROR_LOCK_VIOLATION &&
+         moveError != ERROR_ACCESS_DENIED))
+      break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+  }
+  {
+    // Preserve the actual error from the final attempt.
     DWORD error = moveError;
     const char *operation = "MoveFileExW";
     // An open CacheFile denies MoveFileExW replacement on Windows. ReplaceFileW
@@ -66,17 +80,12 @@ struct Temporary {
 // filesystem. Never use a caller-owned fixed <destination>.tmp pathname.
 class ExportTransaction {
   fs::path directory_, staged_, destination_;
-  static fs::file_status destinationStatus(const fs::path &p) {
-    const auto status = fs::symlink_status(p);
-    if (status.type() != fs::file_type::not_found &&
-        !fs::is_regular_file(status))
-      throw Error("CSV destination must be a regular file or a new file");
-    return status;
-  }
+  ProtectedPaths protected_;
 public:
-  explicit ExportTransaction(const fs::path &destination)
-      : destination_(destination) {
-    (void)destinationStatus(destination_);
+  explicit ExportTransaction(const fs::path &destination,
+                             const ProtectedPaths &protectedPaths = {})
+      : destination_(fs::absolute(destination)), protected_(protectedPaths) {
+    requireSafeOutput(destination_, protected_);
     const auto parent = destination_.parent_path().empty()
                             ? fs::path(".") : destination_.parent_path();
     const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -116,7 +125,8 @@ public:
   }
   const fs::path &path() const { return staged_; }
   void commit() {
-    [[maybe_unused]] const auto status = destinationStatus(destination_);
+    requireSafeOutput(destination_, protected_);
+    [[maybe_unused]] const auto status = fs::symlink_status(destination_);
 #ifndef _WIN32
     // Retain access permissions when replacing an existing regular CSV.
     if (fs::is_regular_file(status)) {
@@ -126,7 +136,7 @@ public:
     }
 #endif
     // No remove/truncate of destination and no non-atomic copy fallback.
-    atomicReplace(staged_, destination_);
+    atomicReplace(staged_, destination_, false, true);
   }
 };
 static std::string encodeMeta(const Metadata &m) {

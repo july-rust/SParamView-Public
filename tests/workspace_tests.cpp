@@ -791,6 +791,39 @@ struct WorkspaceProbe {
    check(w.revisions.size()==2 && w.revisions[0].confirmed && w.revisions[1].confirmed,
          "Integration project did not restore two confirmed mappings");
    auto &manager=*w.analysisWindows;
+   const auto protectedInputs=w.protectedOutputPaths();
+   check(std::find(protectedInputs.begin(),protectedInputs.end(),fp(project))!=protectedInputs.end(),
+         "020 project not protected");
+   for(const auto &rev:w.revisions)
+     check(std::find(manager.context().protectedPaths.begin(),manager.context().protectedPaths.end(),fp(rev.source))
+           !=manager.context().protectedPaths.end(),"020 revision missing from analysis context");
+   {
+     const auto src=fp(w.revisions.front().source);
+     const auto hash=si::sha256File(src);
+     const QString alias=QDir(fixture.path()).filePath("source-alias.xlsx");
+     si::fs::create_hard_link(src,fp(alias));
+     ProtectedSaveFile blocked(alias,protectedInputs);
+     check(!blocked.open(QIODevice::WriteOnly),"020 Qt hardlink output accepted");
+     check(si::fs::equivalent(src,fp(alias)) && si::sha256File(src)==hash,
+           "020 Qt hardlink source changed");
+     QImage image(8,8,QImage::Format_ARGB32);image.fill(Qt::red);
+     bool pngDenied=false;
+     try {savePngFile(alias,image,nullptr,protectedInputs);} catch(const std::exception &){pngDenied=true;}
+     check(pngDenied && si::sha256File(src)==hash,"020 PNG source alias accepted");
+     bool reportDenied=false;
+     try {writeReport(alias,{},w.revisions,si::Settings{},"020",ReportOptions{}, {},PlotSnapshot{},nullptr);}
+     catch(const std::exception &){reportDenied=true;}
+     check(reportDenied && si::sha256File(src)==hash,"020 Excel source alias accepted");
+     const auto dest=QDir(fixture.path()).filePath("020-output.json");
+     {ProtectedSaveFile good(dest,protectedInputs);
+      check(good.open(QIODevice::WriteOnly) && good.write("old")==3 && good.commit(),"020 Qt normal save");}
+     const auto before=si::sha256File(fp(dest));
+     {ProtectedSaveFile cancelled(dest,protectedInputs);
+      check(cancelled.open(QIODevice::WriteOnly) && cancelled.write("new")==3,"020 Qt stage");
+      cancelled.cancelWriting();check(!cancelled.commit(),"020 cancelled Qt commit accepted");}
+     check(si::sha256File(fp(dest))==before,"020 Qt cancellation changed old file");
+     std::cout<<"020 Qt original and cancellation hashes "<<hash<<" "<<before<<std::endl;
+   }
    check(manager.context().sources.size()==2 && !manager.action(Feature::Com) &&
          !manager.openWindow(Feature::Com),"MainWindow release menu/context contract");
    auto open=[&](Feature feature) {
@@ -862,6 +895,15 @@ struct WorkspaceProbe {
      check(usable(ild->status()) && usable(icn->status()) && usable(eye->status()),
            "Integrated numerical worker failed");
      const QString prefix=QDir(fixture.path()).filePath(QString("rev%1-").arg(rev));
+     for(const auto &protectedRev:w.revisions) {
+       const auto source=protectedRev.source;
+       const auto before=si::sha256File(fp(source));
+       check(!ild->saveIldCsv(source) && !ild->saveIldPng(source) &&
+             !icn->saveIcnCsv(source) && !icn->saveIcnPng(source) &&
+             !eye->saveEyeCsv(source) && !eye->saveEyePng(source),
+             "020 extended export overwrote protected revision");
+       check(si::sha256File(fp(source))==before,"020 source bytes changed");
+     }
      check(ild->saveIldCsv(prefix+"ild.csv") && icn->saveIcnCsv(prefix+"icn.csv") &&
            eye->saveEyeCsv(prefix+"eye.csv"),"Integrated CSV export failed");
      const auto expectedSha=qs(w.revisions[size_t(rev)].cache->meta().sha256).toUtf8();
@@ -965,6 +1007,8 @@ struct WorkspaceProbe {
    w.findChild<QAction *>("uiLanguage_ko")->trigger();
    w.projectPath=saved;w.saveProject();
    check(QFileInfo(saved).isFile() && !w.dirty,"Integrated project save failed");
+   check(std::find(manager.context().protectedPaths.begin(),manager.context().protectedPaths.end(),fp(saved))
+         !=manager.context().protectedPaths.end(),"020 Save As did not refresh protected project");
    const auto savedUi=QJsonDocument::fromJson(read(saved)).object()["ui"].toObject();
    check(savedUi["group"].toString()=="All groups" && savedUi["aggressor"].toString()=="AUTO (same group)",
          "Localized project persisted translated sentinel");

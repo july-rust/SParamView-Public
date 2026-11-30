@@ -571,23 +571,52 @@ std::vector<Channel> readMappingCsv(const fs::path &p) {
   }
   return out;
 }
-void writeMappingCsv(const fs::path &p, const std::vector<Channel> &cs) {
-  ExportTransaction transaction(p);
+void writeMappingCsv(const fs::path &p, const std::vector<Channel> &cs,
+                     const ProtectedPaths &protectedPaths) {
+  ExportTransaction transaction(p, protectedPaths);
   std::ofstream out(transaction.path(), std::ios::binary);
   if (!out)
     throw Error("Cannot create mapping CSV");
-  out << "\xef\xbb\xbf"
+#ifdef SI_020_MAPPING_SHORT_WRITE_TEST
+  // A separate qualification-only core simulates a stream accepting 28 bytes
+  // then failing. Production builds never contain this branch.
+  struct LimitedBuffer : std::streambuf {
+    std::streambuf *target;
+    std::streamsize remaining = 28;
+    explicit LimitedBuffer(std::streambuf *p) : target(p) {}
+    std::streamsize xsputn(const char *p, std::streamsize n) override {
+      const auto written = target->sputn(p, std::min(n,remaining));
+      remaining -= written;
+      return written;
+    }
+    int_type overflow(int_type ch) override {
+      if (traits_type::eq_int_type(ch,traits_type::eof())) return traits_type::not_eof(ch);
+      if (!remaining) return traits_type::eof();
+      const auto result = target->sputc(traits_type::to_char_type(ch));
+      if (!traits_type::eq_int_type(result,traits_type::eof())) --remaining;
+      return result;
+    }
+    int sync() override { return target->pubsync(); }
+  } limitedBuffer(out.rdbuf());
+  std::ostream limited(&limitedBuffer);
+  std::ostream &csv = limited;
+#else
+  std::ostream &csv = out;
+#endif
+  csv << "\xef\xbb\xbf"
       << "Channel,NearP,NearN,FarP,FarN,Group,Alias,ID,SParamViewCSV\r\n";
   for (const auto &c : cs) {
-    out << csvText(c.name);
+    csv << csvText(c.name);
     for (auto i : {c.nearP, c.nearN, c.farP, c.farN})
-      out << ',' << (i < 0 ? "" : std::to_string(i + 1));
-    out << ',' << csvText(c.group) << ',' << csvText(c.alias) << ','
+      csv << ',' << (i < 0 ? "" : std::to_string(i + 1));
+    csv << ',' << csvText(c.group) << ',' << csvText(c.alias) << ','
         << csvText(c.id) << ",v3-text-percent\r\n";
   }
+  csv.flush();
+  const bool serialized = bool(csv);
   // close() flushes buffered bytes and reports delayed write failures.
   out.close();
-  if (!out)
+  if (!serialized || !out)
     throw Error("CSV write failed");
   transaction.commit();
 }

@@ -84,20 +84,16 @@ int main(int argc, char **argv) {
       auto f = cache->frequencies();
       auto s = cache->trace({{i, 1}}, {{j, 1}});
       auto outputPath = pathFromUtf8(argv[5]);
-      if (outputPath.extension() != ".csv" ||
-          (fs::exists(outputPath) && fs::equivalent(src, outputPath)))
+      if (outputPath.extension() != ".csv")
         throw Error("Trace output must be a separate .csv file");
-      std::ofstream out(outputPath);
-      out << std::setprecision(17) << "Frequency_Hz,Real,Imaginary\n";
-      for (size_t k = 0; k < f.size(); ++k)
-        out << f[k] << ',' << s[k].real() << ',' << s[k].imag() << '\n';
-      return out ? 0 : 1;
+      writeTraceCsv(outputPath, f, s, {src});
+      return 0;
     }
     if (command == "channel" && argc >= 9) {
       const auto outputPath = pathFromUtf8(argv[8]);
-      if (outputPath.extension() != ".csv" ||
-          (fs::exists(outputPath) && fs::equivalent(src, outputPath)))
+      if (outputPath.extension() != ".csv")
         throw Error("Channel output must be a separate .csv file");
+      requireSafeOutput(outputPath, {src});
       Channel c;
       c.id = c.name = "Test";
       c.nearP = std::stoi(argv[3]) - 1;
@@ -121,7 +117,7 @@ int main(int argc, char **argv) {
       }
       settings.tdrStopSeconds=3e-9;
       auto t=loadTrace(*cache,c,metric,settings,nullptr,nullptr,term);
-      exportRawCsv(outputPath, t, metric, settings);
+      exportRawCsv(outputPath, t, metric, settings, nullptr, {src});
       auto r = analyze(t, metric, settings);
       std::cout << std::setprecision(17) << "worst=" << r.worst
                 << "\nworst_x=" << r.worstX << "\nquality=" << r.quality

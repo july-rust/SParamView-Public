@@ -1,5 +1,6 @@
 #pragma once
 #include "si/core.hpp"
+#include "protected_save_file.hpp"
 #include "workers.hpp"
 #include "cache_session.hpp"
 #include "user_preferences.hpp"
@@ -61,7 +62,8 @@ std::vector<QPolygonF> tdrDisplaySegments(const std::vector<double> &,
                                          double, double, double, QRectF,
                                          double tolerancePixels = .12);
 QImage graphImage(const PlotSnapshot &, QSize size = QSize(2400, 1400));
-void savePngFile(const QString &, const QImage &, si::Control * = nullptr);
+void savePngFile(const QString &, const QImage &, si::Control * = nullptr,
+                 const si::ProtectedPaths & = {});
 class PlotWidget : public QWidget {
 public:
   PlotSnapshot snapshot;
@@ -120,7 +122,8 @@ void writeReport(const QString &path, const std::vector<si::Result> &,
                  const std::vector<Revision> &, const si::Settings &,
                  const QString &project, const ReportOptions &,
                  const std::vector<si::Job> &, const PlotSnapshot &current,
-                 si::Control *, const QString &stagingDirectory = {});
+                 si::Control *, const QString &stagingDirectory = {},
+                 const si::ProtectedPaths & = {});
 
 class MainWindow : public QMainWindow {
   friend struct NavigationProbe;
@@ -223,6 +226,7 @@ private:
   void newWorkspace();
   void markDirty();
   void invalidateRevisionResults(const QString &);
+  si::ProtectedPaths protectedOutputPaths(bool includeProject = true) const;
   void refreshAnalysisContext();
   void refreshResults();
   void refreshResultLanguage();

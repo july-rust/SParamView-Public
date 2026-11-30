@@ -853,7 +853,7 @@ void MainWindow::exportMapping() {
   if (path.isEmpty())
     return;
   try {
-    si::writeMappingCsv(fp(path), revisions[size_t(i)].channels);
+    si::writeMappingCsv(fp(path), revisions[size_t(i)].channels, protectedOutputPaths());
     sparamview::preferences::rememberFile(path);
   } catch (const std::exception &e) {
     error(qs(e.what()));
