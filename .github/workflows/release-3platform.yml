@@ -83,6 +83,12 @@ jobs:
       - name: Verify release documentation and internal links
         run: python3 tests/publish_release_tests.py ReleaseSafety.test_documentation_current_release_links_and_artifacts
 
+      - name: Verify immutable v1.4.3 release
+        if: steps.version.outputs.version == '1.4.4'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify_release_143_preservation.py
+
       - name: Summary
         run: echo "SParamView v${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
 
@@ -110,7 +116,7 @@ jobs:
       # -Wmaybe-uninitialized diagnostic in optimized GCC sanitizer builds.
       # Preserve RelWithDebInfo optimization and ALL existing sanitizer tests.
       - name: Paired baseline and 021 cache performance
-        if: github.event_name == 'pull_request' && github.head_ref == 'fix/021-source-cache-integrity'
+        if: needs.prepare.outputs.version == '1.4.4' && (github.ref == 'refs/heads/main' || github.head_ref == 'fix/021-source-cache-integrity')
         shell: bash
         run: |
           set -euo pipefail
@@ -871,3 +877,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/publish_release.py
+
+      - name: Verify immutable v1.4.3 release after publication
+        if: env.SPARAMVIEW_VERSION == '1.4.4'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify_release_143_preservation.py
