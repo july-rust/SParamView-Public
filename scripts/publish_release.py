@@ -323,7 +323,7 @@ def validated_ci_only_v131(endpoint, repo, version, existing, ref, commit):
 AUDIT_022_RECEIPT = 'docs/qualification/022_Final_Release_Receipt.json'
 AUDIT_022_DEFECTS = frozenset(('CLI-01','APP-01','APP-02','APP-03','APP-04',
     'NET-01','NET-02','NET-03','NET-04','NET-05','ADV-01','EYE-01',
-    'GUI-01','REL-01','REL-02','REL-03','DOC-01','DOC-02'))
+    'GUI-01','GUI-02','REL-01','REL-02','REL-03','DOC-01','DOC-02'))
 AUDIT_022_LIMITS = frozenset(('EYE-02','EYE-03'))
 AUDIT_022_GATES = frozenset(('original_019_full_replay','private_s36p_replay',
     'full_source_audit','paired_performance','native_three_platforms',

@@ -37,8 +37,11 @@ elif a.mode=='windows-zip':
             modules.append(dict(path=name,machine=hex(pe.FILE_HEADER.Machine),sha256=digest(data),
                                 bundled_imports=[x for x in imports if x in names],external_imports=[x for x in imports if x not in names]))
             pe.close()
-        for name in ('qt6core.dll','qt6gui.dll','qt6widgets.dll','qt6concurrent.dll','msvcp140.dll','vcruntime140.dll'):
+        for name in ('qt6core.dll','qt6gui.dll','qt6widgets.dll','qt6network.dll','qt6svg.dll','msvcp140.dll','vcruntime140.dll'):
             if name not in names:raise SystemExit('Missing actual runtime '+name)
+        missing=[(m['path'],x) for m in modules for x in m['external_imports']
+                 if x.startswith(('qt6','msvcp140','vcruntime140','concrt140','vccorlib140'))]
+        if missing:raise SystemExit('Unbundled Qt/MSVC runtime imports: '+str(missing))
         if names.intersection({'libstdc++-6.dll','libgcc_s_seh-1.dll','libwinpthread-1.dll','libssp-0.dll'}):
             raise SystemExit('Unexpected MinGW runtime in MSVC package')
         for name in ('LICENSE','COPYRIGHT.txt','third_party/NOTICE.txt','third_party/Qt-LICENSES/LGPL-3.0-only.txt','third_party/NanumGothic-OFL.txt','fonts/NotoSansJP-OFL.txt'):

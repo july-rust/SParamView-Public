@@ -2,11 +2,14 @@ SI Analyzer third-party notices
 
 SI Analyzer application source: MIT, see ../LICENSE.
 
-Qt 6.8.3 (QtCore, QtGui, QtWidgets, QtConcurrent, platforms):
+Qt 6.8.3 (QtCore, QtGui, QtWidgets, QtNetwork, QtSvg, Qt platform/image/style plugins; QtConcurrent used by the build):
 Copyright The Qt Company Ltd. and other contributors.
 Distributed as replaceable shared libraries under LGPL-3.0 with applicable
 third-party notices. License texts are in Qt-LICENSES. The corresponding Qt Base source is available from the official source archive.
-It is not embedded in every binary package. Official source: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz
+The archives are not embedded in the binary packages. Official corresponding upstream source archives:
+Qt Base: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz
+Qt SVG: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtsvg-everywhere-src-6.8.3.tar.xz
+The exact module set depends on platform deployment and is recorded by the package runtime inventory.
 This application's license does not prohibit modification, relinking, or
 reverse engineering for debugging modifications of LGPL components.
 
@@ -21,3 +24,4 @@ See NanumGothic-OFL.txt.
 
 Noto Sans JP font: SIL Open Font License 1.1, see NotoSansJP-OFL.txt in the macOS third_party directory or the fonts directory.
 Current Windows builds use MSVC; runtime redistribution terms are those of the applicable Microsoft Visual C++ Redistributable.
+Windows x64 and ARM64 candidate ZIP inventory (CI 732): Qt6Core, Qt6Gui, Qt6Widgets, Qt6Network, Qt6Svg, Qt plugins, msvcp140 family, vcruntime140 family, concrt140 and vccorlib140. Windows x64 additionally includes the deployed D3D compiler/software OpenGL DLLs; do not infer ARM64 availability from x64. QtConcurrent does not appear as a separate DLL in these inventories. See the exact package inventory for the delivered build.

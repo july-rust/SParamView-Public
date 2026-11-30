@@ -1,0 +1,107 @@
+name: Audit 022 exact Qt and source inspection evidence
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'include/**'
+      - 'tests/**'
+      - 'CMakeLists.txt'
+      - 'docs/**'
+      - '.github/workflows/audit-022-source-and-qt.yml'
+permissions:
+  contents: read
+concurrency:
+  group: audit022-source-qt-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source:
+    if: github.head_ref == 'fix/022-audit-remediation'
+    name: Original source and static diagnostic evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Archive exact public tracked source only
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/audit022-source"
+          out="$RUNNER_TEMP/audit022-source"
+          git rev-parse HEAD > "$out/commit.txt"
+          git archive --format=zip HEAD > "$out/source.zip"
+          sha256sum "$out/source.zip" > "$out/source.sha256"
+          git ls-files '*.cpp' '*.cc' | sort > "$out/static-input.txt"
+      - name: Install independent static analyzer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cppcheck
+      - name: Run full tracked C++ input static diagnostic scan
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/audit022-source"
+          cppcheck --version > "$out/cppcheck-version.txt"
+          cppcheck --std=c++20 --enable=warning,performance,portability --platform=unix64 --library=qt -j2 -Iinclude -Isrc --file-list="$out/static-input.txt" --xml --xml-version=2 > "$out/cppcheck-progress.log" 2> "$out/cppcheck.xml"
+          python3 - "$out" <<'PY'
+          import json, pathlib, sys, xml.etree.ElementTree as ET
+          out=pathlib.Path(sys.argv[1])
+          errors=ET.parse(out/'cppcheck.xml').findall('.//error')
+          summary={'inputs':len((out/'static-input.txt').read_text().splitlines()),'diagnostics':len(errors),'status':'TRIAGE_REQUIRED','scope':'static scan completed; semantic audit and diagnostic adjudication not established'}
+          print(json.dumps(summary,indent=2))
+          (out/'summary.json').write_text(json.dumps(summary,indent=2))
+          PY
+      - name: Upload source and static evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit022-public-source-static
+          path: ${{ runner.temp }}/audit022-source/
+          if-no-files-found: error
+          retention-days: 14
+  qt682:
+    if: github.head_ref == 'fix/022-audit-remediation'
+    name: Exact Qt 6.8.2 original Linux offscreen replay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install Qt 6.8.2 and original Linux font environment
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 fonts-nanum fonts-noto-cjk
+          python -m pip install --disable-pip-version-check aqtinstall==3.3.0
+          python -m aqt install-qt linux desktop 6.8.2 linux_gcc_64 -O "$RUNNER_TEMP/qt"
+      - name: Build exact candidate with Qt 6.8.2
+        run: |
+          set -euo pipefail
+          kit="$RUNNER_TEMP/qt/6.8.2/gcc_64"
+          test "$("$kit/bin/qmake" -query QT_VERSION)" = '6.8.2'
+          cmake -S . -B build-qt682 -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$kit"
+          cmake --build build-qt682 --target si_workspace_tests si_channel_gui_tests si_audit022_physical --parallel 2
+      - name: Replay original compact geometry and advanced PNG export
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -euo pipefail
+          mkdir -p build-qt682/audit-evidence/workspace
+          out="$PWD/build-qt682/audit-evidence"
+          git rev-parse HEAD > "$out/commit.txt"
+          "$RUNNER_TEMP/qt/6.8.2/gcc_64/bin/qmake" -query QT_VERSION > "$out/qt-version.txt"
+          build-qt682/si_workspace_tests examples/demo.siproject "$out/workspace" 1440 980 2>&1 | tee "$out/workspace.log"
+          SPARAMVIEW_ANALYSIS_CAPTURE_DIR="$out/analysis-screenshots" SPARAMVIEW_ANALYSIS_CAPTURE_FONT="$PWD/build-qt682/fonts/NanumGothic-Regular.ttf" build-qt682/si_channel_gui_tests 2>&1 | tee "$out/channel-gui.log"
+      - name: Upload exact original Qt and GUI evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit022-qt682-original-replay
+          path: build-qt682/audit-evidence/
+          if-no-files-found: warn
+          retention-days: 14
