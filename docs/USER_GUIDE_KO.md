@@ -716,7 +716,7 @@ Analysis Cap은 Reference Frequency와 독립적이며 측정 데이터 및 시�
 
 $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k])\}.$$
 
-입력 $x$는 $N/M$ Bit의 유한 NRZ Frame을 반복합니다. Unit Pulse는 첫 $M$개 샘플이 1, 이후가 0인 신호를 동일 전달 함수에 통과시킵니다. Impulse 에너지 최대 샘플 Index $d$에 대한 $d\Delta t$는 원형 Frame 정렬 지연입니다. 022 미릴리즈 후보는 충분한 원본 위상 샘플과 선형 위상 조건에서 별도의 조건부 위상 기울기 지연을 표시하되 절대 전파 지연을 인증하지 않습니다. 미측정 DC 및 저주파 Pole은 확인할 수 없습니다. 원형 지연이나 수치 조건이 유효하지 않으면 차단합니다. 이는 유한 주기 Convolution이며 긴 무작위 패턴이나 측정 Jitter 분포가 아닙니다.
+입력 $x$는 $N/M$ Bit의 유한 NRZ Frame을 반복합니다. Unit Pulse는 첫 $M$개 샘플이 1, 이후가 0인 신호를 동일 전달 함수에 통과시킵니다. Impulse 에너지 최대 샘플 Index $d$에 대한 $d\Delta t$는 원형 Frame 정렬 지연입니다. 022 미릴리즈 후보는 충분한 원본 위상 샘플과 선형 위상 조건에서 별도의 조건부 위상 기울기 지연을 표시하되 절대 전파 지연을 인증하지 않습니다. 미측정 DC 및 저주파 Pole은 확인할 수 없습니다. 식별 가능한 선형 위상 지연이 Frame 길이의 1/4을 초과하면 차단합니다. 표본 사이 위상 랩으로 절대 지연을 식별할 수 없는 경우에는 인증하지 않습니다. 이는 유한 주기 Convolution이며 긴 무작위 패턴이나 측정 Jitter 분포가 아닙니다.
 
 각 위상 $p=0,\ldots,M-1$에서 High Bit의 최소 수신값 $H_{\min}(p)=\min_{b_i=1}y[(iM+d+p)\bmod N]$, Low Bit의 최대 수신값 $L_{\max}(p)=\max_{b_i=0}y[(iM+d+p)\bmod N]$를 계산합니다.
 

@@ -714,7 +714,7 @@ The selected analysis cap is independent of $f_{\rm ref}$ and must be supported 
 
 $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k])\}.$$
 
-The input $x$ repeats a finite deterministic NRZ frame of $N/M$ bits. The unit pulse is 1 for the first $M$ samples and 0 thereafter, passed through the same transfer. The delay index $d$ gives circular frame alignment $d\Delta t$, not absolute propagation delay. The unreleased 022 candidate additionally reports a conditional phase-slope delay when adequate original samples and linear-phase checks permit; absolute propagation delay is not qualified. Unmeasured DC and below-band poles remain unknown. Unresolved/circular delay or invalid input blocks the result. This is a periodic convolution, not a long random data stream or measured jitter distribution.
+The input $x$ repeats a finite deterministic NRZ frame of $N/M$ bits. The unit pulse is 1 for the first $M$ samples and 0 thereafter, passed through the same transfer. The delay index $d$ gives circular frame alignment $d\Delta t$, not absolute propagation delay. The unreleased 022 candidate additionally reports a conditional phase-slope delay when adequate original samples and linear-phase checks permit; absolute propagation delay is not qualified. Unmeasured DC and below-band poles remain unknown. Identifiable linear-phase delay exceeding one quarter of the frame is rejected. An unidentifiable absolute delay due to between-sample phase wraps is not certified. This is a periodic convolution, not a long random data stream or measured jitter distribution.
 
 For each sampled phase $p=0,\ldots,M-1$, define $H_{\min}(p)=\min_{b_i=1}y[(iM+d+p)\bmod N]$ and $L_{\max}(p)=\max_{b_i=0}y[(iM+d+p)\bmod N]$. The implemented metrics are
 
