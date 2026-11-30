@@ -465,8 +465,9 @@ MainWindow::MainWindow() {
   body = new QWidget;
   setCentralWidget(body);
   auto root = new QVBoxLayout(body);
-  root->setContentsMargins(12, 6, 12, 6);
-  root->setSpacing(4);
+  // Compact workspace: reclaim decorative spacing, never font/control/plot minima.
+  root->setContentsMargins(12, 4, 12, 4);
+  root->setSpacing(2);
   auto banner = new QHBoxLayout;
   banner->setSpacing(8);
   auto brand = new QLabel(
@@ -566,8 +567,8 @@ MainWindow::MainWindow() {
   split->addWidget(channelContainer);
   auto content = new QWidget;
   auto right = new QVBoxLayout(content);
-  right->setContentsMargins(12, 4, 8, 4);
-  right->setSpacing(4);
+  right->setContentsMargins(12, 2, 8, 2);
+  right->setSpacing(2);
   auto workspaceBar = new QHBoxLayout;
   workspaceBar->setSpacing(5);
   int viewIndex = 0;
