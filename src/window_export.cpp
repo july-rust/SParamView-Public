@@ -232,6 +232,8 @@ void MainWindow::loadDemo() {
   QString base =
       QCoreApplication::applicationDirPath() + "/examples/demo.siproject";
   if (!QFileInfo::exists(base))
+    base = QCoreApplication::applicationDirPath() + "/../Resources/examples/demo.siproject";
+  if (!QFileInfo::exists(base))
     base = QDir::currentPath() + "/examples/demo.siproject";
   if (!QFileInfo::exists(base)) {
     error("Cannot find examples/demo.siproject.");
