@@ -2,6 +2,16 @@
 #include <fstream>
 #include <iostream>
 #include <chrono>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <csignal>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#endif
 using namespace si;
 static void check(bool condition, const char *why) { if (!condition) throw Error(why); }
 static void put(const fs::path &p, const std::string &s) {
@@ -51,6 +61,42 @@ int main() {
     const auto old=sha256File(dst);Control cancelled;cancelled.cancelled=true;
     denied([&]{exportRawCsv(dst,t,Metric::IL,Settings{},&cancelled,sources);});
     check(sha256File(dst)==old,"cancel changed previous output");
+#ifndef _WIN32
+    // True OS short-write failure in a disposable process (Linux/macOS).
+    rlimit saved{}; check(getrlimit(RLIMIT_FSIZE,&saved)==0,"getrlimit");
+    const auto handler=std::signal(SIGXFSZ,SIG_IGN);
+    auto limited=saved; limited.rlim_cur=28;
+    check(setrlimit(RLIMIT_FSIZE,&limited)==0,"setrlimit");
+    bool mappingFailed=false, traceFailed=false;
+    try { writeMappingCsv(dst,{c},sources); } catch(const std::exception &) { mappingFailed=true; }
+    try { writeTraceCsv(dst,t.x,t.s,sources); } catch(const std::exception &) { traceFailed=true; }
+    check(setrlimit(RLIMIT_FSIZE,&saved)==0,"restore rlimit");
+    std::signal(SIGXFSZ,handler);
+    check(mappingFailed && traceFailed && sha256File(dst)==old,"OS short write changed prior file");
+    std::cout<<"020 OS short-write Mapping/Trace before/after "<<old<<std::endl;
+#endif
+#ifdef _WIN32
+    // Real MoveFileExW replacement failure: existing file disallows deletion.
+    HANDLE locked=CreateFileW(dst.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,
+                               nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    check(locked!=INVALID_HANDLE_VALUE,"open destination without FILE_SHARE_DELETE");
+    bool failed=false;
+    try {writeMappingCsv(dst,{c},sources);} catch(const std::exception &e) {
+      failed=std::string(e.what()).find("MoveFileExW")!=std::string::npos;
+    }
+    CloseHandle(locked);
+    check(failed && sha256File(dst)==old,"Windows replacement failure changed old file");
+    std::cout<<"020 Windows MoveFileExW sharing failure before/after "<<old<<std::endl;
+#elif defined(__APPLE__)
+    // Native filesystem blocks rename of a user-immutable existing file.
+    struct stat info{}; check(::stat(dst.c_str(),&info)==0,"stat mapping");
+    check(::chflags(dst.c_str(),info.st_flags|UF_IMMUTABLE)==0,"set immutable test flag");
+    bool failed=false;
+    try {writeMappingCsv(dst,{c},sources);} catch(const std::exception &) {failed=true;}
+    check(::chflags(dst.c_str(),info.st_flags)==0,"clear immutable test flag");
+    check(failed && sha256File(dst)==old,"macOS replacement failure changed old file");
+    std::cout<<"020 macOS immutable destination rename failure before/after "<<old<<std::endl;
+#endif
     check(sha256File(a)==ha && sha256File(b)==hb,"source hash changed");
     for(const auto &entry:fs::directory_iterator(root))
       check(!utf8(entry.path().filename()).starts_with(".sparamview-export-"),"staging leak");

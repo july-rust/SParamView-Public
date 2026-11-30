@@ -38,6 +38,7 @@ bool MainWindow::selftest(const QString &examples, const QString &output) {
     QApplication::processEvents(QEventLoop::AllEvents, 50);
   if (compareTable->rowCount() != 12)
     throw si::Error("Crosstalk revision matching workflow failed");
+  si::requireSafeOutput(fp(output + "/roundtrip.siproject"), protectedOutputPaths());
   projectPath = output + "/roundtrip.siproject";
   saveProject();
   loadProject(projectPath);
@@ -186,6 +187,7 @@ bool MainWindow::validateProject(const QString &project,
   log["raw_csv_exports"]=int(exported.size());
   const auto previousChannels=revisions.front().channels.size();
   const auto previousHash=revisions.front().cache->meta().sha256;
+  si::requireSafeOutput(fp(output+"/roundtrip.siproject"), protectedOutputPaths());
   projectPath=output+"/roundtrip.siproject";saveProject();
   if(dirty)throw si::Error("Validation project save failed");
   loadProject(projectPath);settle();
