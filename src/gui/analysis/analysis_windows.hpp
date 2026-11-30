@@ -113,6 +113,8 @@ private:
   QMetaObject::Connection screenGeometryConnection_;
   void invalidateRequest();
   bool safeExport(const QString &name);
+  QString exportError_;
+  void showExportError();
   void setStatus(si::channel::Status status, const QString &details);
   QString selectionIdentity() const;
   // Keep the exact SI values of auto-populated controls until that field is edited.

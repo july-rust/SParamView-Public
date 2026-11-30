@@ -521,8 +521,13 @@ int main(int argc, char **argv) {
     {
       const auto before=si::sha256File(snp);
       const auto path=QString::fromStdString(si::utf8(snp));
-      check(!ild->saveIldCsv(path) && !ild->saveIldPng(path),
-            "Ild attempted source overwrite");
+      const auto *label=ild->findChild<QLabel *>("analysisStatus");
+      check(label!=nullptr,"020 result label missing");
+      const auto summary=label->text();
+      const auto status=ild->status();
+      check(!ild->saveIldCsv(path),"Ild attempted CSV source overwrite");
+      check(!ild->saveIldPng(path),"Ild attempted PNG source overwrite");
+      check(label->text()==summary && ild->status()==status,"020 export failure mutated accepted analysis");
       check(si::sha256File(snp)==before,"Ild source bytes changed");
       std::cout<<"020 Ild source SHA-256 before/after "<<before<<std::endl;
     }
@@ -805,8 +810,13 @@ int main(int argc, char **argv) {
     {
       const auto before=si::sha256File(icnPath);
       const auto path=QString::fromStdString(si::utf8(icnPath));
-      check(!icn->saveIcnCsv(path) && !icn->saveIcnPng(path),
-            "Icn attempted source overwrite");
+      const auto *label=icn->findChild<QLabel *>("analysisStatus");
+      check(label!=nullptr,"020 result label missing");
+      const auto summary=label->text();
+      const auto status=icn->status();
+      check(!icn->saveIcnCsv(path),"Icn attempted CSV source overwrite");
+      check(!icn->saveIcnPng(path),"Icn attempted PNG source overwrite");
+      check(label->text()==summary && icn->status()==status,"020 export failure mutated accepted analysis");
       check(si::sha256File(icnPath)==before,"Icn source bytes changed");
       std::cout<<"020 Icn source SHA-256 before/after "<<before<<std::endl;
     }
@@ -1084,8 +1094,13 @@ int main(int argc, char **argv) {
     {
       const auto before=si::sha256File(snp);
       const auto path=QString::fromStdString(si::utf8(snp));
-      check(!eye->saveEyeCsv(path) && !eye->saveEyePng(path),
-            "Eye attempted source overwrite");
+      const auto *label=eye->findChild<QLabel *>("analysisStatus");
+      check(label!=nullptr,"020 result label missing");
+      const auto summary=label->text();
+      const auto status=eye->status();
+      check(!eye->saveEyeCsv(path),"Eye attempted CSV source overwrite");
+      check(!eye->saveEyePng(path),"Eye attempted PNG source overwrite");
+      check(label->text()==summary && eye->status()==status,"020 export failure mutated accepted analysis");
       check(si::sha256File(snp)==before,"Eye source bytes changed");
       std::cout<<"020 Eye source SHA-256 before/after "<<before<<std::endl;
     }
