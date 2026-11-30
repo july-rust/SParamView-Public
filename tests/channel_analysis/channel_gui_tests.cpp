@@ -1152,8 +1152,9 @@ int main(int argc, char **argv) {
           eyeContent.contains("SIMULATED_ONLY"),
           "Eye CSV missing numerical/provenance data");
     QImage eyeImage(eyePngPath);
-    check(!eyeImage.isNull() && eyeImage.width()>200 && eyeImage.height()>200,
-          "Eye PNG does not contain a real plot");
+    check(!eyeImage.isNull() && eyeImage.width()==1200 && eyeImage.height()>=628 &&
+          eyeImage.text("AbsoluteDelayStatus")=="NOT_QUALIFIED",
+          "Eye PNG readable canvas or delay qualification missing");
     check(eyeImage.text(QStringLiteral("SourceSHA256")) ==
           QString::fromStdString(cache->meta().sha256) &&
           eyeImage.text(QStringLiteral("SettingsIdentity")).startsWith(QStringLiteral("victim_hex=")) &&
@@ -1188,7 +1189,8 @@ int main(int argc, char **argv) {
           paintedAxes(response,2)==responseAxes,
           "Multi-view numerical axes differ from single-view");
     QImage multiImage(multiPngPath);
-    check(!multiImage.isNull() && multiImage.text("PlotView")=="3" &&
+    check(!multiImage.isNull() && multiImage.width()==1200 && multiImage.height()>=1476 &&
+          multiImage.text("PlotView")=="3" &&
           multiImage.text("SourceSHA256")==eyeImage.text("SourceSHA256"),
           "Multi-view export lost plot mode or source identity");
     QFile multiCsv(multiCsvPath);
@@ -1200,6 +1202,15 @@ int main(int argc, char **argv) {
           paintedAxes(eyeGraph,0)==eyeOverlayAxes &&
           paintedAxes(response,2)==responseAxes,
           "Multi-view zoom changed another panel");
+    const auto zoomedAxes=paintedAxes(waveform,1);
+    const auto livePanelSize=multiPanel->size();
+    const auto liveWindowSize=eye->size();
+    const auto liveStatus=eye->status();
+    check(eye->saveEyePng(ildDir.filePath("eye-multi-zoom.png")) &&
+          multiPanel->size()==livePanelSize && eye->size()==liveWindowSize &&
+          eye->status()==liveStatus && paintedAxes(waveform,1)==zoomedAxes &&
+          paintedAxes(eyeGraph,0)==eyeOverlayAxes && paintedAxes(response,2)==responseAxes,
+          "High-resolution export changed live window, axes or accepted result");
     for(int i=0;i<100;++i) {
       eyeView->setCurrentIndex(i%3);
       eyeView->setCurrentIndex(3);

@@ -5,6 +5,8 @@
 #include "gui/analysis/analysis_windows.hpp"
 #include "plot_axis.hpp"
 #include <algorithm>
+#include <array>
+#include <QFontMetrics>
 #include <cmath>
 #include <QPainter>
 #include <QPainterPath>
@@ -465,6 +467,27 @@ public:
     setMinimumHeight(multi?220:330); updateGeometry(); update();
   }
   void releaseLayer() { staticLayer_=QPixmap(); }
+  // Export from the accepted data and current axis transform, never from
+  // the constrained viewport. A disposable hidden widget uses the same
+  // renderer without changing the live layout, cursor, cache or zoom.
+  QImage exportImage(const QSize &size) const {
+    EyePlotWidget copy(parentWidget());
+    copy.setFont(font());
+    copy.setPalette(palette());
+    copy.setMulti(multi_);
+    copy.setView(view_);
+    copy.setData(data_,thresholdV_);
+    copy.zoom_=zoom_; copy.shift_=shift_;
+    copy.resize(size);
+    QImage result(size,QImage::Format_ARGB32_Premultiplied);
+    if(result.isNull()) return {};
+    result.fill(palette().base().color());
+    QPainter painter(&result);
+    painter.setFont(font());
+    copy.drawStaticPlot(painter);
+    painter.end();
+    return result;
+  }
 
 protected:
   void wheelEvent(QWheelEvent *e) override {
@@ -694,6 +717,22 @@ public:
   }
   void refreshPlots() {
     for(auto *plot:{primary_,waveform_,response_})plot->update();
+  }
+  QImage exportImage() const {
+    constexpr int width=1200, panelHeight=420, gap=4;
+    const int count=multi_?3:1;
+    QImage result(width,count*panelHeight+(count-1)*gap,QImage::Format_ARGB32_Premultiplied);
+    if(result.isNull())return {};
+    result.fill(palette().base().color());
+    QPainter painter(&result);
+    const std::array<const EyePlotWidget *,3> plots{primary_,waveform_,response_};
+    for(int i=0;i<count;++i) {
+      const QImage panel=plots[i]->exportImage(QSize(width,panelHeight));
+      if(panel.isNull())return {};
+      painter.drawImage(0,i*(panelHeight+gap),panel);
+    }
+    painter.end();
+    return result;
   }
 protected:
   void resizeEvent(QResizeEvent *e) override {
@@ -2571,22 +2610,14 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
   if(!eyeResult_ || !eyeGraph_ || name.isEmpty() ||
      (status_!=S::Warning && status_!=S::Valid))return false;
   if (!safeExport(name)) return false;
-  const QImage graph=eyeGraph_->grab().toImage();
+  const QImage graph=static_cast<EyePlotPanel *>(eyeGraph_)->exportImage();
   if(graph.isNull()) {
     exportError_=QStringLiteral("Eye graph cannot be rendered");
     return false;
   }
-  // Visible footer plus PNG tEXt metadata make standalone exports auditable.
-  constexpr int footerHeight=208;
-  QImage output(graph.width(),graph.height()+footerHeight,
-                QImage::Format_ARGB32_Premultiplied);
-  output.fill(palette().base().color());
-  QPainter p(&output);
-  p.drawImage(0,0,graph);
-  p.setPen(palette().text().color());
-  QFont font=p.font();
-  font.setPointSizeF(8);
-  p.setFont(font);
+  // Size the visible provenance footer before allocating the image.
+  QFont font=eyeGraph_->font();
+  font.setPointSizeF(10);
   const QString caption=sparamview::ui_language::textFor(this,QStringLiteral(
     "Simulated Channel Eye — Not Measured / Not PHY Compliance\n"
     "File: %1 | Revision: %2 | Channel: %3 | %4\n"
@@ -2605,10 +2636,32 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
     sparamview::ui_language::textFor(this,QStringLiteral("\nDC: %1 | Original %2 Hz | Effective %3 Hz | %4"))
       .arg(sparamview::ui_language::textFor(this,QString::fromStdString(eyeResult_->dc.status)))
       .arg(eyeResult_->dc.originalStartHz,0,'g',12).arg(eyeResult_->dc.effectiveStartHz,0,'g',12)
-      .arg(sparamview::ui_language::textFor(this,eyeResult_->dc.limited?QStringLiteral("LIMITED"):QStringLiteral("LOCAL CHECKS PASSED")));
-  p.drawText(QRect(10,graph.height()+4,output.width()-20,footerHeight-8),
-             Qt::AlignLeft|Qt::TextWordWrap,labeled);
+      .arg(sparamview::ui_language::textFor(this,eyeResult_->dc.limited?QStringLiteral("LIMITED"):QStringLiteral("LOCAL CHECKS PASSED")))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nAbsolute transit delay: NOT QUALIFIED; frame alignment is circular."))+
+    (eyeResult_->dc.originalStartHz>0?sparamview::ui_language::textFor(this,QStringLiteral("\nUnmeasured DC: below-band poles cannot be excluded.")):QString());
+  const int flags=Qt::AlignLeft|Qt::AlignTop|Qt::TextWrapAnywhere;
+  const int footerHeight=std::max(208,QFontMetrics(font,&graph)
+      .boundingRect(QRect(0,0,graph.width()-20,16000),flags,labeled).height()+16);
+  if(footerHeight>2048) {
+    exportError_=QStringLiteral("Eye PNG provenance exceeds export size budget");
+    return false;
+  }
+  QImage output(graph.width(),graph.height()+footerHeight,
+                QImage::Format_ARGB32_Premultiplied);
+  if(output.isNull()) {
+    exportError_=QStringLiteral("Eye graph cannot be rendered");
+    return false;
+  }
+  output.fill(palette().base().color());
+  QPainter p(&output);
+  p.drawImage(0,0,graph);
+  p.setPen(palette().text().color());
+  p.setFont(font);
+  p.drawText(QRect(10,graph.height()+4,output.width()-20,footerHeight-8),flags,labeled);
   p.end();
+  output.setText(QStringLiteral("AbsoluteDelayStatus"),QStringLiteral("NOT_QUALIFIED"));
+  output.setText(QStringLiteral("FrameAlignmentPs"),QString::number(eyeResult_->estimatedDelaySeconds*1e12,'g',17));
+  output.setText(QStringLiteral("UnmeasuredDCStatus"),eyeResult_->dc.originalStartHz>0?QStringLiteral("BELOW_BAND_UNIDENTIFIABLE"):QStringLiteral("MEASURED_DC_PRESENT"));
   output.setText(QStringLiteral("SourceSHA256"),
                  QString::fromStdString(eyeProvenance_.sourceSha256));
   output.setText(QStringLiteral("SourceFile"),eyeSourceFilename_);
