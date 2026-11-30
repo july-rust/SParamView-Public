@@ -45,6 +45,19 @@ jobs:
               assert a[k] == b[k], (k,a[k],b[k])
               print(k,b[k],"IDENTICAL")
           PY
+      - name: Replay original 019 audit scripts and exact fixture bytes
+        run: |
+          c++ -std=c++20 -Ibaseline/include candidate/tests/audit_019_original/core_probe.cpp baseline-build/libsi_core.a -pthread -o original-baseline-probe
+          c++ -std=c++20 -Icandidate/include candidate/tests/audit_019_original/core_probe.cpp candidate-build/libsi_core.a -pthread -o original-candidate-probe
+          python3 candidate/tests/check_019_original_evidence.py baseline-build/si_cli original-baseline-probe original-baseline candidate-build/libsi_file_loss_019_rename_fault.so baseline
+          python3 candidate/tests/check_019_original_evidence.py candidate-build/si_cli original-candidate-probe original-candidate candidate-build/libsi_file_loss_019_rename_fault.so candidate
+          python3 - <<'PY'
+          import json
+          a=json.load(open("original-baseline/sha256-summary.json"))
+          b=json.load(open("original-candidate/sha256-summary.json"))
+          assert a["normal"]==b["normal"], (a["normal"],b["normal"])
+          print("Original normal output hashes identical:",b["normal"])
+          PY
       - name: Run Qt-free regression suite
         run: ctest --test-dir candidate-build --output-on-failure
       - uses: actions/upload-artifact@v4
@@ -54,4 +67,6 @@ jobs:
           path: |
             baseline.json
             candidate.json
+            original-baseline/
+            original-candidate/
             candidate-build/Testing/Temporary/LastTest.log
