@@ -139,12 +139,37 @@ jobs:
           python - "$out/results.csv" <<'PY'
           import csv, pathlib, sys
           rows=list(csv.DictReader(pathlib.Path(sys.argv[1]).open()))
-          if not rows or len({r['test_id'] for r in rows}) != len(rows):
+          if len(rows) != 108 or len({r['test_id'] for r in rows}) != len(rows):
               raise SystemExit('Missing or duplicate independent audit result IDs')
           failed=[r['test_id'] for r in rows if r['verdict']!='PASS']
           if failed:
               raise SystemExit(f'Original audit failures: {failed}')
           print(f'PASS: all {len(rows)} original advanced numerical audit rows')
+          PY
+
+      - name: Replay original 019 Eye Diagram and mapped directional numerics
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=tests/audit022/eye
+          out="$PWD/build-core/audit022/eye"
+          mkdir -p "$out"
+          printf '%s\n' '2c6be1540d8b461b15ca8512993b3119c8a19679829c53a3d741523470a2eb37  tests/audit022/eye/probe.cpp' '1a7d863bac1c2cf9a8fb814bb0afbdb418e96242b5ae25a781865be51de39791  tests/audit022/eye/reference.py' '477a2eb896bfeb2013fb7874020086eb6af7a70c360d00f00e75cf557cb9a86e  tests/audit022/eye/mapping.py' 'd82753e5236cdb8904eec6f5fd7c4f4c00bb4756a980586d39ae3c3b269dcc63  tests/audit022/eye/mapping_probe.cpp' | sha256sum -c -
+          c++ -std=c++20 -O2 -Iinclude "$src/probe.cpp" build-core/libsi_channel_analysis.a build-core/libsi_core.a -pthread -o "$out/probe"
+          c++ -std=c++20 -O2 -Iinclude "$src/mapping_probe.cpp" build-core/libsi_channel_analysis.a build-core/libsi_core.a -pthread -o "$out/mapping_probe"
+          python "$src/extra_022.py" "$out/probe" "$out"
+          python "$src/mapping.py" "$out/mapping_probe" "$out"
+          python - "$out" <<'PY'
+          import csv, pathlib, sys
+          out=pathlib.Path(sys.argv[1])
+          for name,count in [('results.csv',140),('extra-results.csv',4),('mapping-results.csv',13)]:
+              rows=list(csv.DictReader((out/name).open()))
+              if len(rows)!=count or len({r['Test ID'] for r in rows})!=count:
+                  raise SystemExit(f'{name}: expected {count} distinct rows, found {len(rows)}')
+              failed=[r['Test ID'] for r in rows if r['Verdict']!='PASS']
+              if failed:
+                  raise SystemExit(f'{name}: original independent audit failures: {failed}')
+              print(f'PASS: {count} independent Eye rows in {name}')
           PY
 
       # Use an independent Clang ASan/UBSan toolchain. GCC Release remains
@@ -197,6 +222,9 @@ jobs:
             build-core/audit022/advanced/results.csv
             build-core/audit022/advanced/raw_outputs.json
             build-core/audit022/advanced/*.fixture
+            build-core/audit022/eye/*.csv
+            build-core/audit022/eye/*.log
+            build-core/audit022/eye/*.gz
           if-no-files-found: error
           retention-days: 14
 

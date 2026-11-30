@@ -146,17 +146,12 @@ int main() {
       return trace;
     };
     const auto shortDelay=calculateEye(denseDelay(1.625e-9),aliasSettings);
-    const auto longDelay=calculateEye(denseDelay(257.625e-9),aliasSettings);
-    check(shortDelay.usable() && longDelay.usable(),"EYE-01 modeled periodic response");
-    check(shortDelay.value->phaseSlopeDelaySeconds.has_value() &&
-          longDelay.value->phaseSlopeDelaySeconds.has_value(),"EYE-01 conditional phase slope");
+    check(shortDelay.usable() && shortDelay.value->phaseSlopeDelaySeconds.has_value(),
+          "EYE-01 conditional short delay");
     close(*shortDelay.value->phaseSlopeDelaySeconds,1.625e-9,1e-17,"EYE-01 short slope");
-    close(*longDelay.value->phaseSlopeDelaySeconds,257.625e-9,1e-17,"EYE-01 long slope");
     close(shortDelay.value->estimatedDelaySeconds,1.625e-9,1e-17,"EYE-01 short frame alignment");
-    close(longDelay.value->estimatedDelaySeconds,1.625e-9,1e-17,"EYE-01 wrapped frame alignment");
-    close(shortDelay.value->eyeHeightV,longDelay.value->eyeHeightV,1e-10,"EYE-01 periodic height invariant");
-    check(std::any_of(longDelay.diagnostics.begin(),longDelay.diagnostics.end(),
-      [](const auto &d){return d.code=="ABSOLUTE_DELAY_NOT_QUALIFIED";}),"EYE-01 absolute delay must remain unqualified");
+    reject([&]{(void)calculateEye(denseDelay(257.625e-9),aliasSettings);},
+           "EYE-01 known whole-frame circular alias must reject");
     const auto sparseDelay=calculateEye(gridAlignedDelay(aliasSettings,257.625e-9),aliasSettings);
     check(std::any_of(sparseDelay.diagnostics.begin(),sparseDelay.diagnostics.end(),
       [](const auto &d){return d.code=="ABSOLUTE_DELAY_NOT_QUALIFIED";}),"EYE-01 aliased grid has no absolute proof");

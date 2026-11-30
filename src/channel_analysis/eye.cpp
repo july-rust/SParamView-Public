@@ -515,6 +515,13 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   data.timeStepSeconds=dt;
   data.estimatedDelaySeconds=double(delay)*dt;
   data.phaseSlopeDelaySeconds=measuredLinearPhaseDelay(trace,s.analysisStopHz,cancelled);
+  // A dense, approximately linear measured phase can expose a known circular
+  // alias that the IFFT peak alone cannot detect. Reject outside the same
+  // quarter-frame horizon used by the existing impulse-peak guard. Sparse
+  // wrapped grids still cannot establish absolute delay; warn independently.
+  require(!data.phaseSlopeDelaySeconds ||
+          *data.phaseSlopeDelaySeconds<=double(n/4)*dt,
+          "Eye measured phase delay exceeds the resolvable frame; circular delay");
   data.bandLimited=s.analysisStopHz<0.5*sampleRate;
   data.impulse.stepSeconds=dt;
   data.impulse.binStepHz=sampleRate/double(n);
