@@ -708,22 +708,31 @@ jobs:
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
 
+      - name: Include release documentation and examples in macOS bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          app='package/SParamView.app'
+          res="$app/Contents/Resources"
+          mkdir -p "$res/docs" "$res/third_party"
+          cp README_FIRST.txt LICENSE COPYRIGHT.txt "$res/"
+          cp docs/USER_GUIDE_*.md docs/Release_${{ needs.prepare.outputs.version }}.md "$res/docs/"
+          cp -R docs/images "$res/docs/"
+          cp -R examples "$res/"
+          cp third_party/NOTICE.txt third_party/NanumGothic-OFL.txt assets/fonts/NotoSansJP-OFL.txt "$res/third_party/"
+          cp -R third_party/Qt-LICENSES "$res/third_party/"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+
       - name: Run packaged application self-test
         shell: bash
-        env:
-          QT_QPA_PLATFORM: cocoa
         run: |
           set -euo pipefail
           mkdir -p package/selftest
-          env -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH -u DYLD_FALLBACK_LIBRARY_PATH -u DYLD_FALLBACK_FRAMEWORK_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin package/SParamView.app/Contents/MacOS/SParamView --selftest examples package/selftest
-
-      - name: Include release documentation in macOS bundle
-        run: |
-          mkdir -p package/SParamView.app/Contents/Resources/docs
-          cp README_FIRST.txt package/SParamView.app/Contents/Resources/
-          cp docs/USER_GUIDE_*.md docs/Release_${{ needs.prepare.outputs.version }}.md package/SParamView.app/Contents/Resources/docs/
-          codesign --force --deep --sign - package/SParamView.app
-          codesign --verify --deep --strict package/SParamView.app
+          app="$PWD/package/SParamView.app"
+          out="$PWD/package/selftest"
+          cd "$out"
+          env -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH -u DYLD_FALLBACK_LIBRARY_PATH -u DYLD_FALLBACK_FRAMEWORK_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin QT_QPA_PLATFORM=cocoa "$app/Contents/MacOS/SParamView" --selftest @packaged "$out"
 
       - name: Package Apple Silicon ZIP and DMG
         env:
@@ -763,7 +772,13 @@ jobs:
             app="$location/SParamView.app"
             codesign --verify --deep --strict "$app"
             out="$(mktemp -d "$qa/selftest.XXXXXX")"
-            env -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH -u DYLD_FALLBACK_LIBRARY_PATH -u DYLD_FALLBACK_FRAMEWORK_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin QT_QPA_PLATFORM=cocoa "$app/Contents/MacOS/SParamView" --selftest "$GITHUB_WORKSPACE/examples" "$out" 2>&1 | tee "$evidence/$(basename "$location").log"
+            res="$app/Contents/Resources"
+            for file in LICENSE COPYRIGHT.txt examples/demo.siproject examples/REV_A.s16p examples/REV_B.s16p docs/USER_GUIDE_EN.md docs/USER_GUIDE_KO.md third_party/NOTICE.txt third_party/Qt-LICENSES/LGPL-3.0-only.txt third_party/NanumGothic-OFL.txt third_party/NotoSansJP-OFL.txt; do
+              test -s "$res/$file"
+            done
+            diff -qr "$GITHUB_WORKSPACE/examples" "$res/examples"
+            diff -qr "$GITHUB_WORKSPACE/docs/images" "$res/docs/images"
+            (cd "$out" && env -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH -u DYLD_FALLBACK_LIBRARY_PATH -u DYLD_FALLBACK_FRAMEWORK_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin QT_QPA_PLATFORM=cocoa "$app/Contents/MacOS/SParamView" --selftest @packaged "$out") 2>&1 | tee "$evidence/$(basename "$location").log"
             cp -R "$out" "$evidence/$(basename "$location")-selftest"
           done
           python3 - "$evidence" "$zipname" "$dmgname" <<'PYTHON'
