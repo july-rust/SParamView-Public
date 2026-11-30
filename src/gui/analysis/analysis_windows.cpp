@@ -2398,7 +2398,7 @@ void AnalysisWindow::renderEyeMetrics() {
   }
   eyeMetrics_->setText(assumption+dcText+sparamview::ui_language::textFor(this,QStringLiteral("Coupling model: %1 (not physical topology proof)\n")).arg(sparamview::ui_language::textFor(this,QString::fromStdString(d.dc.couplingModel)))+acText+longText+sparamview::ui_language::textFor(this,QStringLiteral(
     "Simulated Channel Eye — Not Measured / Not PHY Compliance\n"
-    "Height %1 mV | Width %2 ps (%3 UI) | Max-height phase %4 UI | Delay %5 ps\n"
+    "Height %1 mV | Width %2 ps (%3 UI) | Max-height phase %4 UI | Frame alignment %5 ps\n"
     "Low maximum %6 mV | High minimum %7 mV | Received [%8, %9] mV\n"
     "Bit rate %10 Gbps | Reference %11 GHz | Analysis cap %12 GHz"))
     .arg(d.eyeHeightV*1000,0,'g',7).arg(d.eyeWidthSeconds*1e12,0,'g',7)
@@ -2408,6 +2408,11 @@ void AnalysisWindow::renderEyeMetrics() {
     .arg(d.minimumReceivedV*1000,0,'g',7).arg(d.maximumReceivedV*1000,0,'g',7)
     .arg(d.bitRateHz/1e9,0,'g',7).arg(d.referenceFrequencyHz/1e9,0,'g',7)
     .arg(d.analysisStopHz/1e9,0,'g',7)+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nAbsolute transit delay: NOT QUALIFIED; frame alignment is circular."))+
+    (d.phaseSlopeDelaySeconds?sparamview::ui_language::textFor(this,QStringLiteral("\nLinear phase-slope delay %1 ps (assumes no hidden phase wraps)."))
+      .arg(*d.phaseSlopeDelaySeconds*1e12,0,'g',12):
+      sparamview::ui_language::textFor(this,QStringLiteral("\nLinear phase-slope delay: NOT AVAILABLE.")))+
+    (d.dc.originalStartHz>0?sparamview::ui_language::textFor(this,QStringLiteral("\nUnmeasured DC: below-band poles cannot be excluded.")):QString())+
     sparamview::ui_language::textFor(this,QStringLiteral("\n%1 | %2 | Frame %3 bits | Overlay %4 traces | Width grid 1/%5 UI | Phase threshold: %6"))
       .arg(QString::fromStdString(d.transferParameter))
       .arg(d.reverse?sparamview::ui_language::textFor(this,QStringLiteral("Reverse")):sparamview::ui_language::textFor(this,QStringLiteral("Forward")))
@@ -2515,6 +2520,11 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
      <<"# eye_width_ps,"<<n(d.eyeWidthSeconds*1e12)<<"\n"
      <<"# sampling_phase_ui,"<<n(d.samplingPhaseUI)<<"\n"
      <<"# estimated_delay_ps,"<<n(d.estimatedDelaySeconds*1e12)<<"\n"
+     <<"# estimated_delay_definition,CIRCULAR_IMPULSE_PEAK_ALIGNMENT\n"
+     <<"# absolute_delay_status,NOT_QUALIFIED\n"
+     <<"# phase_slope_delay_ps,"<<(d.phaseSlopeDelaySeconds?n(*d.phaseSlopeDelaySeconds*1e12):QStringLiteral("NOT_AVAILABLE"))<<"\n"
+     <<"# phase_slope_assumption,LINEAR_MEASURED_PHASE_NO_HIDDEN_WRAPS\n"
+     <<"# unmeasured_dc_status,"<<(d.dc.originalStartHz>0?"BELOW_BAND_UNIDENTIFIABLE":"MEASURED_DC_PRESENT")<<"\n"
      <<"# high_min_mv,"<<n(d.minimumHighV*1000)<<"\n"
      <<"# low_max_mv,"<<n(d.maximumLowV*1000)<<"\n"
      <<"# min_received_mv,"<<n(d.minimumReceivedV*1000)<<"\n"
