@@ -14,8 +14,11 @@ spec.loader.exec_module(publisher)
 
 class ReleaseSafety(unittest.TestCase):
     def test_022_missing_receipt_blocks_new_version_before_remote_write(self):
-        self.stopped([], '022 final qualification receipt missing',
-                     {'SPARAMVIEW_VERSION':'1.4.5'})
+        with tempfile.TemporaryDirectory() as folder:
+            missing = str(Path(folder)/'absent-receipt.json')
+            with patch.object(publisher,'AUDIT_022_RECEIPT',missing):
+                self.stopped([], '022 final qualification receipt missing',
+                             {'SPARAMVIEW_VERSION':'1.4.5'})
 
     def test_022_qualification_requires_exact_ids_verdicts_and_tree(self):
         with tempfile.TemporaryDirectory() as folder:
