@@ -1,0 +1,57 @@
+name: Audit 019 file preservation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/cli.cpp'
+      - 'src/core.cpp'
+      - 'src/touchstone.cpp'
+      - 'src/export.cpp'
+      - 'src/mapping.cpp'
+      - 'tests/*019*'
+      - 'CMakeLists.txt'
+      - '.github/workflows/audit-019-file-preservation.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@v5
+        with:
+          ref: a12b8b2007b01db12b2ab8e6afbce3dd2423f98d
+          persist-credentials: false
+          path: baseline
+      - name: Build baseline and candidate (real core, Qt-free)
+        run: |
+          cmake -S baseline -B baseline-build -DSI_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build baseline-build --target si_cli -j2
+          c++ -std=c++20 -Ibaseline/include candidate/tests/file_loss_019_probe.cpp baseline-build/libsi_core.a -pthread -o baseline-probe
+          cmake -S candidate -B candidate-build -DSI_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build candidate-build -j2
+      - name: Reproduce before and qualify after, with SHA-256
+        run: |
+          python3 candidate/tests/check_file_loss_019.py baseline-build/si_cli baseline-probe --baseline --fault candidate-build/libsi_file_loss_019_rename_fault.so --summary baseline.json
+          python3 candidate/tests/check_file_loss_019.py candidate-build/si_cli candidate-build/si_file_loss_019_probe --fault candidate-build/libsi_file_loss_019_rename_fault.so --summary candidate.json
+          python3 - <<'PY'
+          import json
+          a=json.load(open("baseline.json")); b=json.load(open("candidate.json"))
+          for k in ("normal_cli","normal_raw","normal_mapping","normal_mapping_overwrite"):
+              assert a[k] == b[k], (k,a[k],b[k])
+              print(k,b[k],"IDENTICAL")
+          PY
+      - name: Run Qt-free regression suite
+        run: ctest --test-dir candidate-build --output-on-failure
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-019-file-preservation
+          path: |
+            baseline.json
+            candidate.json
+            candidate-build/Testing/Temporary/LastTest.log

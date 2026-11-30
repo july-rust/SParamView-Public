@@ -62,6 +62,73 @@ struct Temporary {
     fs::remove(path, ec);
   }
 };
+// A private, exclusively created staging directory on the destination
+// filesystem. Never use a caller-owned fixed <destination>.tmp pathname.
+class ExportTransaction {
+  fs::path directory_, staged_, destination_;
+  static fs::file_status destinationStatus(const fs::path &p) {
+    const auto status = fs::symlink_status(p);
+    if (status.type() != fs::file_type::not_found &&
+        !fs::is_regular_file(status))
+      throw Error("CSV destination must be a regular file or a new file");
+    return status;
+  }
+public:
+  explicit ExportTransaction(const fs::path &destination)
+      : destination_(destination) {
+    (void)destinationStatus(destination_);
+    const auto parent = destination_.parent_path().empty()
+                            ? fs::path(".") : destination_.parent_path();
+    const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+    for (int i = 0; i < 128; ++i) {
+      const auto candidate = parent / (".sparamview-export-" +
+          std::to_string(nonce) + "-" + std::to_string(i));
+#ifdef _WIN32
+      std::error_code ec;
+      const bool created = fs::create_directory(candidate, ec);
+      if (!created && ec && ec != std::errc::file_exists)
+        throw Error("Cannot create private CSV staging directory: " + ec.message());
+#else
+      const bool created = ::mkdir(candidate.c_str(), 0700) == 0;
+      if (!created && errno != EEXIST)
+        throw Error("Cannot create private CSV staging directory");
+#endif
+      if (created) {
+        directory_ = candidate;
+        try {
+          staged_ = directory_ / "data.csv";
+        } catch (...) {
+          std::error_code ec;
+          fs::remove(directory_, ec);
+          throw;
+        }
+        return;
+      }
+    }
+    throw Error("Cannot allocate unique CSV staging directory");
+  }
+  ExportTransaction(const ExportTransaction &) = delete;
+  ExportTransaction &operator=(const ExportTransaction &) = delete;
+  ~ExportTransaction() {
+    std::error_code ec;
+    fs::remove(staged_, ec);
+    fs::remove(directory_, ec);
+  }
+  const fs::path &path() const { return staged_; }
+  void commit() {
+    [[maybe_unused]] const auto status = destinationStatus(destination_);
+#ifndef _WIN32
+    // Retain access permissions when replacing an existing regular CSV.
+    if (fs::is_regular_file(status)) {
+      constexpr auto access = fs::perms::owner_all | fs::perms::group_all |
+                              fs::perms::others_all;
+      fs::permissions(staged_, status.permissions() & access);
+    }
+#endif
+    // No remove/truncate of destination and no non-atomic copy fallback.
+    atomicReplace(staged_, destination_);
+  }
+};
 static std::string encodeMeta(const Metadata &m) {
   std::ostringstream out;
   out << std::quoted(m.source) << '\n'

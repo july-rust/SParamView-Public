@@ -3,8 +3,8 @@
 #include <bit>
 #include <charconv>
 #include <chrono>
-#ifdef __APPLE__
 #include <cerrno>
+#ifdef __APPLE__
 #include <locale.h>
 #include <stdlib.h>
 #endif

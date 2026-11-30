@@ -1,9 +1,7 @@
 void exportRawCsv(const fs::path &p, const Trace &t, Metric m,
                   const Settings &settings, Control *c) {
-  auto tmpPath = p;
-  tmpPath += ".tmp";
-  Temporary tmp{tmpPath};
-  std::ofstream out(tmp.path, std::ios::binary);
+  ExportTransaction transaction(p);
+  std::ofstream out(transaction.path(), std::ios::binary);
   if (!out)
     throw Error("Cannot create raw CSV");
   out << std::setprecision(17) << "\xef\xbb\xbf";
@@ -31,5 +29,5 @@ void exportRawCsv(const fs::path &p, const Trace &t, Metric m,
   if (!out)
     throw Error("CSV write failed");
   check(c);
-  atomicReplace(tmp.path, p);
+  transaction.commit();
 }

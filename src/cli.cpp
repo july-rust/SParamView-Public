@@ -94,6 +94,10 @@ int main(int argc, char **argv) {
       return out ? 0 : 1;
     }
     if (command == "channel" && argc >= 9) {
+      const auto outputPath = pathFromUtf8(argv[8]);
+      if (outputPath.extension() != ".csv" ||
+          (fs::exists(outputPath) && fs::equivalent(src, outputPath)))
+        throw Error("Channel output must be a separate .csv file");
       Channel c;
       c.id = c.name = "Test";
       c.nearP = std::stoi(argv[3]) - 1;
@@ -117,7 +121,7 @@ int main(int argc, char **argv) {
       }
       settings.tdrStopSeconds=3e-9;
       auto t=loadTrace(*cache,c,metric,settings,nullptr,nullptr,term);
-      exportRawCsv(pathFromUtf8(argv[8]), t, metric, settings);
+      exportRawCsv(outputPath, t, metric, settings);
       auto r = analyze(t, metric, settings);
       std::cout << std::setprecision(17) << "worst=" << r.worst
                 << "\nworst_x=" << r.worstX << "\nquality=" << r.quality
