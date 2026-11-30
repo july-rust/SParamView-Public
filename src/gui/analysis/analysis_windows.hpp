@@ -107,7 +107,8 @@ protected:
   void showEvent(QShowEvent *event) override;
 
 private:
-  void fitToScreen();
+  void fitToScreen(QScreen *screen = nullptr);
+  bool initialNativeGeometryApplied_ = false;
   void watchScreen(QScreen *screen);
   void clampToScreen(QScreen *screen);
   QMetaObject::Connection screenGeometryConnection_;
