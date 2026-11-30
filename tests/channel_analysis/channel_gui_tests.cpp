@@ -861,20 +861,29 @@ int main(int argc, char **argv) {
       check(offset>=0,"ICN numeric CSV header");
       const auto rows=bytes.mid(offset).split('\n');
       check(rows.size()==11 && rows.back().isEmpty(),"ICN exact CSV row count");
-      double integral=0,previous=0;
+      double integral=0;
       const double pi=std::acos(-1.);
+      const auto psd=[&](double f) {
+        const double x=pi*f/4e9;
+        const double sinc=f==0?1:std::sin(x)/x;
+        const double edge=2*pi*f*30e-12/2.5631031310892007;
+        return .32/4e9*sinc*sinc*std::exp(-edge*edge)/(1+std::pow(f/10e9,2));
+      };
       for(int i=0;i<=8;++i) {
         const auto fields=rows[i+1].split(',');
         check(fields.size()==12,"ICN CSV numeric columns");
         double v[12]{};
         for(int k=0;k<12;++k) {bool ok=false;v[k]=fields[k].toDouble(&ok);
           check(ok&&std::isfinite(v[k]),"ICN finite CSV value");}
-        const double f=i*1e9,x=pi*f/4e9;
-        const double sinc=i?std::sin(x)/x:1;
-        const double edge=2*pi*f*30e-12/2.5631031310892007;
-        const double density=.32/4e9*sinc*sinc*std::exp(-edge*edge)/(1+std::pow(f/10e9,2));
-        if(i)integral+=(previous+density)*.5e9;
-        previous=density;
+        const double f=i*1e9;
+        const double density=psd(f);
+        if(i) {
+          constexpr int n=4096;
+          const double lo=f-1e9,step=1e9/n;
+          double sum=psd(lo)+density;
+          for(int j=1;j<n;++j) sum+=(j%2?4:2)*psd(lo+j*step);
+          integral+=sum*step/3;
+        }
         check(std::abs(v[0]-i)<1e-10 &&
           std::abs(v[1]-20*std::log10(next))<1e-9 &&
           std::abs(v[2]-20*std::log10(fext))<1e-9 &&
