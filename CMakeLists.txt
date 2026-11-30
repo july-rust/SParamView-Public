@@ -512,6 +512,12 @@ endif()
 add_executable(si_file_loss_019_probe tests/file_loss_019_probe.cpp)
 target_link_libraries(si_file_loss_019_probe PRIVATE si_core)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # Original 019 disposable application and network audit probes, linked
+  # against this candidate rather than the released binary.
+  add_executable(si_021_audit_application tests/audit021/application_probe.cpp)
+  target_link_libraries(si_021_audit_application PRIVATE si_core)
+  add_executable(si_021_audit_network tests/audit021/network_probe.cpp)
+  target_link_libraries(si_021_audit_network PRIVATE si_core)
   add_library(si_file_loss_019_rename_fault SHARED tests/file_loss_019_rename_fault.cpp)
   target_link_libraries(si_file_loss_019_rename_fault PRIVATE ${CMAKE_DL_LIBS})
 endif()
@@ -529,6 +535,13 @@ if(Python3_Interpreter_FOUND)
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/check_source_cache_021.py"
             "$<TARGET_FILE:si_cli>")
   set_tests_properties(audit_021_source_cache_independent PROPERTIES TIMEOUT 120)
+  if(TARGET si_021_audit_application)
+    add_test(NAME audit_021_original_019_replay
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/audit021/replay.py"
+              "$<TARGET_FILE:si_021_audit_application>" "$<TARGET_FILE:si_021_audit_network>"
+              "${CMAKE_BINARY_DIR}/021_Original_Audit_Replay.csv")
+    set_tests_properties(audit_021_original_019_replay PROPERTIES TIMEOUT 120)
+  endif()
   add_test(NAME localization_catalog_source_guard
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/check_localization_catalog.py")
   set_tests_properties(localization_catalog_source_guard PROPERTIES TIMEOUT 30)

@@ -150,6 +150,8 @@ jobs:
             build-core/Testing/Temporary/*.log
             build-san/Testing/Temporary/*.log
             build-core/021_Performance_Comparison.csv
+            build-core/021_Original_Audit_Replay.csv
+            build-san/021_Original_Audit_Replay.csv
           if-no-files-found: error
           retention-days: 14
 
