@@ -14,6 +14,25 @@ static void expect(bool ok, const char *message) {
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   try {
+    {
+      QTemporaryDir temp;
+      expect(temp.isValid(),"020 Qt temporary directory");
+      const auto src=temp.filePath("source.s2p"), dst=temp.filePath("output.png");
+      {QFile file(src);expect(file.open(QIODevice::WriteOnly) && file.write("synthetic original")==18,"020 original fixture");}
+      const auto before=si::sha256File(fp(src));
+      const si::ProtectedPaths sources{fp(src)};
+      QImage image(8,8,QImage::Format_ARGB32);image.fill(Qt::red);
+      bool refused=false;
+      try {savePngFile(src,image,nullptr,sources);} catch(const std::exception &){refused=true;}
+      expect(refused && si::sha256File(fp(src))==before,"020 Qt PNG must preserve source");
+      savePngFile(dst,image,nullptr,sources);
+      const auto previous=si::sha256File(fp(dst));
+      {ProtectedSaveFile staged(dst,sources);
+       expect(staged.open(QIODevice::WriteOnly) && staged.write("partial")==7,"020 staging");
+       staged.cancelWriting();expect(!staged.commit(),"020 cancelled Qt commit");}
+      expect(si::sha256File(fp(dst))==previous,"020 Qt cancellation must preserve old PNG");
+      std::cout<<"020 Qt SHA-256 source="<<before<<" old-output="<<previous<<std::endl;
+    }
     QtWorkerPool pool;
     QThread *first = nullptr, *second = nullptr;
     pool.run(1, [&] { first = QThread::currentThread(); });

@@ -87,7 +87,8 @@ with tempfile.TemporaryDirectory(prefix="sparamview-019-") as tmp:
         require(r.returncode!=0 and record("APP-01 cancellation",raw,old,r,"cancel and preserve")==old and digest(sibling)==before,"raw cancellation")
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
             results=list(pool.map(lambda _:run(probe,"raw",raw),range(8)))
-        require(all(r.returncode==0 for r in results) and digest(raw)==old and digest(sibling)==before,"concurrent export")
+        require(all(r.returncode==0 for r in results) and digest(raw)==old and digest(sibling)==before,
+                "concurrent export: "+repr([(r.returncode,r.stderr) for r in results]))
         print(json.dumps(dict(case="APP-01 8 concurrent saves",before=before,after=digest(sibling),preserved=True,returncodes=[r.returncode for r in results])),flush=True)
     mapping = root/"mapping.csv"
     r = run(probe,"mapping",mapping)

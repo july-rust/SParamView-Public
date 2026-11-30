@@ -7,12 +7,26 @@ struct Header {
 };
 static_assert(sizeof(Header) == 512);
 static void atomicReplace(const fs::path &tmp, const fs::path &dest,
-                          [[maybe_unused]] bool preserveOpenCache = false) {
+                          [[maybe_unused]] bool preserveOpenCache = false,
+                          [[maybe_unused]] bool retryExportSharing = false) {
 #ifdef _WIN32
-  if (!MoveFileExW(tmp.c_str(), dest.c_str(),
-                   MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-    // Preserve this thread's failure code before formatting or any other API call.
-    const DWORD moveError = GetLastError();
+  // Exporters may temporarily contend for delete sharing. Retry boundedly
+  // without ever deleting the original or falling back to direct writing.
+  DWORD moveError = ERROR_SUCCESS;
+  for (int attempt = 0; ; ++attempt) {
+    if (MoveFileExW(tmp.c_str(), dest.c_str(),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+      return;
+    moveError = GetLastError();
+    if (!retryExportSharing || attempt == 19 ||
+        (moveError != ERROR_SHARING_VIOLATION &&
+         moveError != ERROR_LOCK_VIOLATION &&
+         moveError != ERROR_ACCESS_DENIED))
+      break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+  }
+  {
+    // Preserve the actual error from the final attempt.
     DWORD error = moveError;
     const char *operation = "MoveFileExW";
     // An open CacheFile denies MoveFileExW replacement on Windows. ReplaceFileW
@@ -122,7 +136,7 @@ public:
     }
 #endif
     // No remove/truncate of destination and no non-atomic copy fallback.
-    atomicReplace(staged_, destination_);
+    atomicReplace(staged_, destination_, false, true);
   }
 };
 static std::string encodeMeta(const Metadata &m) {

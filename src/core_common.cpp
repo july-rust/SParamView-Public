@@ -7,7 +7,7 @@ fs::path pathFromUtf8(const std::string &s) {
   return fs::path(
       std::u8string(reinterpret_cast<const char8_t *>(s.data()), s.size()));
 }
-void requireSafeOutput(const fs::path &output, const ProtectedPaths &sources) {
+static void verifyOutputIdentity(const fs::path &output, const ProtectedPaths &sources) {
   if (output.empty() || output.filename().empty())
     throw Error("Invalid output filename");
   // Reject links at the final component (also dangling links), directories
@@ -29,6 +29,26 @@ void requireSafeOutput(const fs::path &output, const ProtectedPaths &sources) {
                  fs::equivalent(output, source)))
       throw Error("Original Touchstone or protected project is read-only: " + utf8(source));
   }
+}
+void requireSafeOutput(const fs::path &output, const ProtectedPaths &sources) {
+#ifdef _WIN32
+  for (int attempt = 0; ; ++attempt) {
+    try { verifyOutputIdentity(output, sources); return; }
+    catch (const fs::filesystem_error &e) {
+      const auto code = e.code();
+      const bool transient = code == std::errc::permission_denied ||
+          code == std::errc::no_such_file_or_directory ||
+          (code.category() == std::system_category() &&
+           (code.value() == ERROR_SHARING_VIOLATION ||
+            code.value() == ERROR_LOCK_VIOLATION ||
+            code.value() == ERROR_ACCESS_DENIED));
+      if (!transient || attempt == 19) throw;
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+  }
+#else
+  verifyOutputIdentity(output, sources);
+#endif
 }
 void Control::update(double f, const std::string &s) const {
   check();
