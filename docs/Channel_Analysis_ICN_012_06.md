@@ -26,6 +26,8 @@ Generic illustrative IID NRZ bit stream, equiprobable symbols of ±Vpp/2 across 
   - `|H_RX(f)|² = 1 / [1 + (f/f_3dB)²]`.
 - Each path's voltage-noise density: `D_k(f)=S_TX(f) |H_RX(f)|² |S_path,k(f)|²` in V²/Hz.
 - Integrate *only measured frequencies in the requested intersection* using trapezoidal quadrature, with complex linear interpolation for exact band endpoints.
+
+  **Historical 012_06 contract.** For the unreleased 022 candidate, this particular quadrature rule is superseded: integrate the continuous weighted PSD of the piecewise-linear complex response over the measured intersection using adaptive 4/8-point Gauss–Legendre comparison; fail closed on nonconvergence/resource limits. PSD sample reuse across identical frequency grids does not change per-path transfer, refinement or the error criterion. See [022 qualification checkpoint](qualification/022_Qualification_Checkpoint.md) and the current user guide for the candidate implementation. The original 012_06 evidence is retained as history.
 - Individual RMS: `σ_k = sqrt(∫D_k df)`; NEXT/FEXT squared sums by group; Total `σ = sqrt(Σ σ_k²)`.
 - Contribution is `100 σ_k²/σ_total²` percent.
 - One-sided PSD integrates **positive frequencies only**. No duplicate factor of 2, no amplitude/power-sum confusion.

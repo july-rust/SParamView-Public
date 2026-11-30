@@ -61,6 +61,10 @@ add_library(si_channel_analysis src/channel_analysis/common.cpp
                                 src/channel_analysis/com_cursor_tail_ratio.cpp)
 target_include_directories(si_channel_analysis PUBLIC include)
 target_link_libraries(si_channel_analysis PUBLIC si_core)
+# Opt-in private physical audit driver. Never included in normal builds,
+# installations, package manifests or public CI input data.
+add_executable(si_audit022_physical EXCLUDE_FROM_ALL tests/audit022/physical/probe.cpp)
+target_link_libraries(si_audit022_physical PRIVATE si_channel_analysis)
 if(MSVC)
   target_compile_options(si_channel_analysis PRIVATE /utf-8 /W4)
 else()
