@@ -45,6 +45,18 @@ std::vector<si::Job> MainWindow::requestedJobs(const std::vector<si::Metric> &me
 void MainWindow::run(std::vector<si::Metric> metrics) {
   if (busy)
     return;
+  // A newly requested analysis must not leave the old verdict or exports
+  // looking current if preflight, computation or cancellation fails.
+  auto clearPrevious = [this] {
+    results.clear();
+    lastJobs.clear();
+    lastRevisions.clear();
+    compareTable->clear();
+    compareTable->setRowCount(0);
+    compareTable->setColumnCount(0);
+    refreshResults();
+    refreshPlot();
+  };
   try {
     syncSettings();
     if (metrics.empty())
@@ -55,6 +67,7 @@ void MainWindow::run(std::vector<si::Metric> metrics) {
       sparamview::ui_language::message(notice,"Using completed results for the identical analysis request.");
       return;
     }
+    clearPrevious();
     auto jobs = std::make_shared<std::vector<si::Job>>(requestedJobs(metrics));
     auto set = settings;
     auto output = std::make_shared<std::vector<si::Result>>();
@@ -106,6 +119,7 @@ void MainWindow::run(std::vector<si::Metric> metrics) {
           sparamview::ui_language::message(notice,"Analysis complete. Frequency/time and margin values use full-resolution data. TDR starts from the lowest source frequency; check the preview quality notes.");
         });
   } catch (const std::exception &e) {
+    clearPrevious();
     error(qs(e.what()));
   }
 }

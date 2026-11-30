@@ -26,4 +26,8 @@ ctest --test-dir build --output-on-failure
 
 The Python CLI oracle independently computes source SHA-256 and verifies CSV samples after injected corruption. C++ regression additionally checks old revision isolation, both dB limit directions and malformed input. The native Windows ARM64 packaged-binary gate includes the C++ regression.
 
-Outstanding qualification: performance comparison against baseline, all GUI/CLI/export lifecycle paths including stale result invalidation, native platform logs, concurrency and fault injection breadth, original 019 evidence rerun, multilingual diagnostic review, and documentation updates. ADV-01, EYE-01 and NET-02–05 remain out of scope.
+CI #696 on candidate 23262fab89219c167679e44cf7b37c322061d89a passed Linux Release 74/74, Linux ASan/UBSan 74/74, Windows x64 94/94, macOS ARM64 89/89 plus native GUI tests, and native Windows ARM64 packaged regression (including 021). CodeQL #51 and audit 019 file preservation #7 passed. The publication job was skipped on PR, so the actual main-push routing remains to be verified.
+
+The next candidate adds paired same-runner baseline measurements (CSV), all quick-metric boundary cases, invalid reference/settings and a live cache mutation test (POSIX; Windows share-mode protection is checked instead). Explicit new GUI analysis attempts retire old results before calculation; advanced analysis error states clear prior outputs and ILD exports require Valid/Warning status. Failed quick-metric rows are not eligible for normal raw export or result reuse.
+
+Outstanding qualification: review results of the new candidate, actual main-push publication routing, performance/resource measurements and interpretation, remaining original 019 evidence rerun (archive not accessible in current context), full fault-injection matrix and multilingual diagnostics. ADV-01, EYE-01 and NET-02–05 remain out of scope.

@@ -419,9 +419,10 @@ int main(int argc, char **argv) {
     numericSource.channels={QStringLiteral("Victim")};
     numericSource.channelIds={QStringLiteral("victim")};
     numericContext.sources.append(numericSource);
-    manager.setIldSourceProvider([cache,channel](int index)
+    bool rejectIldSource=false;
+    manager.setIldSourceProvider([cache,channel,&rejectIldSource](int index)
       -> std::optional<IldSourceInput> {
-      if(index!=0)return std::nullopt;
+      if(index!=0 || rejectIldSource)return std::nullopt;
       return IldSourceInput{cache,{channel},"ILD fixture revision",
                             cache->meta().sha256,1,1};
     });
@@ -609,6 +610,16 @@ int main(int argc, char **argv) {
     ildStart->setValue(0);seDirection->setCurrentIndex(0);
     ild->runButton()->click();drain(manager.scheduler());
     check(ild->status()==S::Valid,"ILD did not recover after invalid band");
+    // No UI selection change: provider failure alone must retire a valid result.
+    rejectIldSource=true;
+    ild->runButton()->click();drain(manager.scheduler());
+    check(ild->status()==S::InvalidSource && !csv->isEnabled() && !png->isEnabled() &&
+          !ild->saveIldCsv(ildDir.filePath("021-invalid-source.csv")) &&
+          !ild->saveIldPng(ildDir.filePath("021-invalid-source.png")),
+          "021 invalid provider retained a previous successful result");
+    rejectIldSource=false;
+    ild->runButton()->click();drain(manager.scheduler());
+    check(ild->status()==S::Valid,"021 valid source did not recover");
     numericContext.sources[0].sha256=QStringLiteral("stale-sha");
     manager.setContext(numericContext);
     check(ild->status()==S::Stale,"Context replacement failed to mark ILD STALE");

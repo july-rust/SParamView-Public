@@ -133,6 +133,9 @@ static double dbMargin(double value, double limit, Metric metric) {
 Result analyze(const Trace &input, Metric metric, const Settings &set,
                Control *control) {
   validateTraceInput(input.x, input.s);
+  if (!(input.referenceOhm>0) || !std::isfinite(input.referenceOhm) ||
+      !(input.responseReferenceOhm>0) || !std::isfinite(input.responseReferenceOhm))
+    throw Error("Invalid analysis reference impedance");
   Result r;
   r.metric = metric;
   r.termination = input.termination;

@@ -109,6 +109,18 @@ jobs:
       # mandatory above; GCC 13's libstdc++ regex NFA move has a false
       # -Wmaybe-uninitialized diagnostic in optimized GCC sanitizer builds.
       # Preserve RelWithDebInfo optimization and ALL existing sanitizer tests.
+      - name: Paired baseline and 021 cache performance
+        if: github.event_name == 'pull_request' && github.head_ref == 'fix/021-source-cache-integrity'
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=aa7d2de3a0443ca6f5ec9caa0e9d29a8988d1e61
+          git fetch --no-tags --depth=1 origin "$baseline"
+          git worktree add --detach "$RUNNER_TEMP/baseline021" "$baseline"
+          cmake -S "$RUNNER_TEMP/baseline021" -B "$RUNNER_TEMP/build021" -DSI_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/build021" --target si_cli --parallel 2
+          python3 tests/benchmark_cache_021.py "$RUNNER_TEMP/build021/si_cli" build-core/si_cli build-core/021_Performance_Comparison.csv
+
       - name: Configure sanitizer build
         run: |
           clang++ --version
@@ -137,6 +149,7 @@ jobs:
           path: |
             build-core/Testing/Temporary/*.log
             build-san/Testing/Temporary/*.log
+            build-core/021_Performance_Comparison.csv
           if-no-files-found: error
           retention-days: 14
 

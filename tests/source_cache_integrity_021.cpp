@@ -60,6 +60,18 @@ int main() {
     c.reset();fs::resize_file(file,512);
     c=Cache::open(src,dir);
     need(!c->reused() && c->frequencies().size()==50000,"truncation");
+#ifndef _WIN32
+    // A POSIX process can mutate an open file object. The next read must
+    // verify the actual bytes, not trust the successful open-time check.
+    corrupt(512+64*8,.125);
+    rejected([&]{(void)c->trace({{0,1}},{{0,1}});});
+    c.reset();c=Cache::open(src,dir);
+    need(!c->reused(),"live corruption was not repaired at explicit reopen");
+#else
+    // Windows denies writes to an open cache by its share mode.
+    std::fstream live(file,std::ios::binary|std::ios::in|std::ios::out);
+    need(!live,"Windows cache handle did not prevent live write");
+#endif
     c.reset();corrupt(512+64*8,.125);fs::remove(src);
     rejected([&]{(void)Cache::open(src,dir);});
     auto db=root/"boundary.s2p";
@@ -79,12 +91,37 @@ int main() {
         }
       }
     }
+    // Direct independent expected comparisons, all quick dB metrics.
+    for(auto m:{Metric::RL,Metric::IL,Metric::NEXT,Metric::FEXT}) {
+      const double limit=-20.;
+      for(double delta:{-1e-8,0.,1e-8}) {
+        Trace t;t.x={1,2};
+        const double magnitude=std::pow(10.,(limit+delta)/20.);
+        t.s={std::polar(magnitude,.37),std::polar(magnitude,-1.19)};
+        Settings s;s.rl=s.il=s.next=s.fext=Limit{true,limit,{}};
+        auto r=analyze(t,m,s);
+        need(r.status==((m==Metric::IL?delta>=0:delta<=0)?"OK":"NG"),
+             "all-metric boundary comparison");
+        if(delta==0)need(r.margin==0,"all-metric exact margin");
+      }
+    }
+    Trace zero;zero.x={1,2};zero.s={Complex{},Complex{}};
+    Settings zeroSettings;zeroSettings.rl={true,-20,{}};zeroSettings.il={true,-20,{}};
+    need(analyze(zero,Metric::RL,zeroSettings).status=="OK","zero RL rejected");
+    need(analyze(zero,Metric::IL,zeroSettings).status=="NG","zero IL accepted");
     Trace bad;bad.x={1,2};bad.s={{.1,0},{NaN,0}};
     rejected([&]{(void)analyze(bad,Metric::RL,Settings{});});
     rejected([&]{exportRawCsv(root/"invalid.csv",bad,Metric::RL,Settings{});});
     need(!fs::exists(root/"invalid.csv"),"invalid export created");
     bad.s={{.1,0},{.1,0}};bad.x={2,1};
     rejected([&]{(void)analyze(bad,Metric::RL,Settings{});});
+    bad.x={1,2};bad.referenceOhm=0;
+    rejected([&]{(void)analyze(bad,Metric::RL,Settings{});});
+    bad.referenceOhm=50;
+    Settings invalid;invalid.rl={true,NaN,{}};
+    rejected([&]{(void)analyze(bad,Metric::RL,invalid);});
+    invalid=Settings{};invalid.startHz=2;invalid.stopHz=1;
+    rejected([&]{(void)analyze(bad,Metric::RL,invalid);});
     std::cout<<"PASS 021 source/cache and dB boundary checks\n";return 0;
   }catch(const std::exception &e){std::cerr<<e.what()<<'\n';return 1;}
 }
