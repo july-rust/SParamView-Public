@@ -19,6 +19,7 @@
 #include <QImage>
 #include <QFontDatabase>
 #include <QFontMetrics>
+#include <QScrollBar>
 #include <QVariant>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -58,8 +59,12 @@ bool pumpUntil(const std::function<bool()> &predicate, int timeoutMs = 6000) {
 // itself force painting and can mask a native window update regression.
 QVariantList paintedAxes(QWidget *plot,int panel) {
   const QByteArray key=QByteArray("paintedAxes")+QByteArray::number(panel);
-  check(pumpUntil([&]{return plot->property(key.constData()).toList().size()==4;}),
-        "Analysis result did not reach normal paint event");
+  const bool painted=pumpUntil([&]{return plot->property(key.constData()).toList().size()==4;});
+  if(!painted)
+    std::cerr<<"022 PAINT DIAGNOSTIC: widget="<<plot->objectName().toStdString()
+             <<" panel="<<panel<<" size="<<plot->width()<<"x"<<plot->height()
+             <<" visible="<<plot->isVisible()<<" exposedRegion="<<!plot->visibleRegion().isEmpty()<<std::endl;
+  check(painted,"Analysis result did not reach normal paint event");
   const auto axes=plot->property(key.constData()).toList();
   for(const auto &v:axes) check(std::isfinite(v.toDouble()),"Nonfinite painted axis");
   check(axes[1].toDouble()>axes[0].toDouble() &&
@@ -1180,13 +1185,25 @@ int main(int argc, char **argv) {
     check(waveform->isVisible() && response->isVisible() &&
           manager.scheduler().inFlight()==0 && metrics->text()==metricsBeforeMulti,
           "Multi-view restarted analysis or lost accepted metrics");
+    auto *eyeScroll=eye->findChild<QScrollArea *>("analysisPlotScroll");
+    check(eyeScroll,"Eye plot scroll viewport unavailable");
+    // A hidden/occluded lower plot need not receive a normal paint. The
+    // independent export must not force live painting or move the scrollbar.
+    const auto visibleAxes=[&](QWidget *plot,int view) {
+      eyeScroll->ensureWidgetVisible(plot,0,0);
+      check(pumpUntil([&]{return !plot->visibleRegion().isEmpty();}),
+            "Multi-view plot cannot be reached by scrolling");
+      return paintedAxes(plot,view);
+    };
     const QString multiPngPath=ildDir.filePath("eye-multi.png");
     const QString multiCsvPath=ildDir.filePath("eye-multi.csv");
-    check(eye->saveEyePng(multiPngPath) && eye->saveEyeCsv(multiCsvPath),
-          "Eye multi-view export failed");
-    check(paintedAxes(eyeGraph,0)==eyeOverlayAxes &&
-          paintedAxes(waveform,1)==eyeFull &&
-          paintedAxes(response,2)==responseAxes,
+    const auto scrollBeforeExport=eyeScroll->verticalScrollBar()->value();
+    check(eye->saveEyePng(multiPngPath) && eye->saveEyeCsv(multiCsvPath) &&
+          eyeScroll->verticalScrollBar()->value()==scrollBeforeExport,
+          "Eye multi-view export failed or changed live scroll position");
+    check(visibleAxes(eyeGraph,0)==eyeOverlayAxes &&
+          visibleAxes(waveform,1)==eyeFull &&
+          visibleAxes(response,2)==responseAxes,
           "Multi-view numerical axes differ from single-view");
     QImage multiImage(multiPngPath);
     check(!multiImage.isNull() && multiImage.width()==1200 && multiImage.height()>=1476 &&
@@ -1196,20 +1213,24 @@ int main(int argc, char **argv) {
     QFile multiCsv(multiCsvPath);
     check(multiCsv.open(QIODevice::ReadOnly) && multiCsv.readAll()==eyeContent,
           "Display mode changed original Eye CSV");
+    check(visibleAxes(waveform,1)==eyeFull,"Waveform baseline axes changed");
     sendPlotWheel(waveform,QPoint(),QPoint(0,120));
-    multiPanel->grab(); // also renders panels below the scroll viewport
-    check(paintedAxes(waveform,1)!=eyeFull &&
-          paintedAxes(eyeGraph,0)==eyeOverlayAxes &&
-          paintedAxes(response,2)==responseAxes,
+    check(pumpUntil([&]{return waveform->property("paintedAxes1").toList()!=eyeFull;}),
+          "Visible waveform zoom did not produce normal paint");
+    const auto zoomedAxes=visibleAxes(waveform,1);
+    check(zoomedAxes!=eyeFull &&
+          visibleAxes(eyeGraph,0)==eyeOverlayAxes &&
+          visibleAxes(response,2)==responseAxes,
           "Multi-view zoom changed another panel");
-    const auto zoomedAxes=paintedAxes(waveform,1);
     const auto livePanelSize=multiPanel->size();
     const auto liveWindowSize=eye->size();
     const auto liveStatus=eye->status();
+    const auto liveScroll=eyeScroll->verticalScrollBar()->value();
     check(eye->saveEyePng(ildDir.filePath("eye-multi-zoom.png")) &&
           multiPanel->size()==livePanelSize && eye->size()==liveWindowSize &&
-          eye->status()==liveStatus && paintedAxes(waveform,1)==zoomedAxes &&
-          paintedAxes(eyeGraph,0)==eyeOverlayAxes && paintedAxes(response,2)==responseAxes,
+          eye->status()==liveStatus && eyeScroll->verticalScrollBar()->value()==liveScroll &&
+          visibleAxes(waveform,1)==zoomedAxes &&
+          visibleAxes(eyeGraph,0)==eyeOverlayAxes && visibleAxes(response,2)==responseAxes,
           "High-resolution export changed live window, axes or accepted result");
     for(int i=0;i<100;++i) {
       eyeView->setCurrentIndex(i%3);
