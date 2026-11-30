@@ -483,6 +483,12 @@ if(SI_BUILD_GUI)
   install(TARGETS si_v124_gui_tests RUNTIME DESTINATION tests)
 endif()
 
+add_executable(si_source_cache_integrity_021 tests/source_cache_integrity_021.cpp)
+target_link_libraries(si_source_cache_integrity_021 PRIVATE si_core)
+add_test(NAME source_cache_integrity_021 COMMAND si_source_cache_integrity_021)
+set_tests_properties(source_cache_integrity_021 PROPERTIES TIMEOUT 90)
+install(TARGETS si_source_cache_integrity_021 RUNTIME DESTINATION tests)
+
 add_executable(si_file_preservation_020 tests/file_preservation_020.cpp)
 target_link_libraries(si_file_preservation_020 PRIVATE si_core)
 add_test(NAME file_preservation_020_core COMMAND si_file_preservation_020)

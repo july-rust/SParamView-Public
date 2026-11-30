@@ -119,10 +119,20 @@ std::string metricDirection(Metric metric, bool reverse) {
            (metric == Metric::NEXT ? from : opposite);
   return from + " -> " + (metric == Metric::IL ? opposite : from);
 }
+// Roundoff only: bounded scale-aware comparison for finite dB values.
+// Preserve raw dB samples and the meaning of a zero-magnitude (-Inf) trace.
+static double dbMargin(double value, double limit, Metric metric) {
+  const double margin = metric == Metric::IL ? value-limit : limit-value;
+  if (std::isfinite(value) && std::isfinite(limit)) {
+    const double tolerance = 8 * std::numeric_limits<double>::epsilon() *
+                             std::max({1.0, std::abs(value), std::abs(limit)});
+    if (std::abs(margin) <= tolerance) return 0.0;
+  }
+  return margin;
+}
 Result analyze(const Trace &input, Metric metric, const Settings &set,
                Control *control) {
-  if (input.x.empty() || input.x.size() != input.s.size())
-    throw Error("Empty or inconsistent analysis trace");
+  validateTraceInput(input.x, input.s);
   Result r;
   r.metric = metric;
   r.termination = input.termination;
@@ -256,8 +266,12 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
                  "collinear limit points do not alter the evaluation grid.");
     x = t.x;
     y.reserve(t.s.size());
-    for (auto z : t.s)
-      y.push_back(logMagnitude(z));
+    for (auto z : t.s) {
+      const auto db = logMagnitude(z);
+      if (!std::isfinite(db) && z != Complex{})
+        throw Error("Invalid non-finite dB analysis value");
+      y.push_back(db);
+    }
   }
   if (x.empty()) {
     r.note = r.note.empty() ? "No analysis data" : r.note;
@@ -295,8 +309,7 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
                      : limit.at(x[i]);
       double margin = metric == Metric::TDR
                           ? l - std::abs(y[i] - r.targetOhm)
-                      : metric == Metric::IL ? y[i] - l
-                                             : l - y[i];
+                      : dbMargin(y[i], l, metric);
       if (std::isnan(margin)) {
         unknown = true;
         continue;
@@ -407,7 +420,7 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
       r.heatRaw[b] = metric == Metric::IL ? std::min(r.heatRaw[b], y[i])
                                           : std::max(r.heatRaw[b], y[i]);
       double l = limit.at(x[i]);
-      double ma = metric == Metric::IL ? y[i] - l : l - y[i];
+      double ma = dbMargin(y[i], l, metric);
       if (!std::isnan(ma))
         r.heatMargin[b] =
             std::isnan(r.heatMargin[b]) ? ma : std::min(r.heatMargin[b], ma);
@@ -426,6 +439,8 @@ Delta compare(const Trace &a, const Trace &b, Metric m) {
   if (a.x.empty() || b.x.empty() || a.x.size() != a.s.size() ||
       b.x.size() != b.s.size())
     throw Error("Empty or inconsistent comparison trace");
+  validateTraceInput(a.x, a.s);
+  validateTraceInput(b.x, b.s);
   if (!(a.referenceOhm > 0) || !(b.referenceOhm > 0) ||
       !(a.responseReferenceOhm > 0) || !(b.responseReferenceOhm > 0) ||
       !std::isfinite(a.referenceOhm) || !std::isfinite(b.referenceOhm) ||

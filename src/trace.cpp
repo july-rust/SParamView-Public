@@ -115,22 +115,34 @@ DirectionDelta directionDelta(const Cache &cache, const Channel &channel, Metric
 }
 Complex interpolate(const std::vector<double> &f, const std::vector<Complex> &s,
                     double x) {
-  if (f.empty() || f.size() != s.size() || x < f.front() || x > f.back())
+  if (f.empty() || f.size() != s.size() || !std::isfinite(x) || x < f.front() || x > f.back())
     throw Error("Interpolation outside available frequency range");
   auto it = std::lower_bound(f.begin(), f.end(), x);
   size_t i = static_cast<size_t>(it - f.begin());
   if (i == 0 || *it == x)
     return s[i];
   double t = (x - f[i - 1]) / (f[i] - f[i - 1]);
-  return s[i - 1] + t * (s[i] - s[i - 1]);
+  const auto z = s[i - 1] + t * (s[i] - s[i - 1]);
+  if (!std::isfinite(z.real()) || !std::isfinite(z.imag()))
+    throw Error("Non-finite interpolated trace sample");
+  return z;
 }
 double logMagnitude(Complex z) {
   double a = std::abs(z);
   return a == 0 ? -std::numeric_limits<double>::infinity() : 20 * std::log10(a);
 }
-Trace crop(const Trace &t, double start, double stop) {
-  if (t.x.empty() || t.x.size() != t.s.size())
+static void validateTraceInput(const std::vector<double> &x,
+                               const std::vector<Complex> &s) {
+  if (x.empty() || x.size() != s.size())
     throw Error("Empty/invalid trace");
+  for (size_t i = 0; i < x.size(); ++i) {
+    if (!std::isfinite(x[i]) || x[i] < 0 || (i && x[i] <= x[i-1]) ||
+        !std::isfinite(s[i].real()) || !std::isfinite(s[i].imag()))
+      throw Error("Invalid trace frequency or non-finite sample");
+  }
+}
+Trace crop(const Trace &t, double start, double stop) {
+  validateTraceInput(t.x, t.s);
   if (!std::isfinite(start) || start < 0 || std::isnan(stop) || stop < start)
     throw Error("Invalid frequency range");
   start = std::max(start, t.x.front());

@@ -54,7 +54,7 @@ public:
   static std::shared_ptr<Cache> open(const fs::path &source,
                                      const fs::path &cacheDirectory,
                                      Control *control = nullptr,
-                                     bool fullVerify = false);
+                                     bool fullVerify = false); // Both modes verify source and cache fully.
   const Metadata &meta() const { return metadata_; }
   const fs::path &path() const { return path_; }
   bool reused() const { return reused_; }
