@@ -104,6 +104,22 @@ int main() {
           "overlay includes 00/01/10/11 including circular transition");
     check(ld.overlayV==calculateEye(thru(),longRun).value->overlayV,
           "deterministic full-frame overlay selection");
+    auto circular=longRun;
+    circular.customBits.assign(128,0);
+    std::fill(circular.customBits.begin()+20,circular.customBits.begin()+80,uint8_t{1});
+    std::fill(circular.customBits.begin()+88,circular.customBits.begin()+98,uint8_t{1});
+    const auto circularEye=calculateEye(thru(),circular);
+    const auto &cd=*circularEye.value;
+    // The longest zero run crosses the frame boundary (98..127,0..19).
+    // The longest one run ends at symbol 79.
+    for(size_t endpoint : {size_t(19),size_t(79)}) {
+      const auto it=std::find(cd.overlayBitIndices.begin(),cd.overlayBitIndices.end(),endpoint);
+      check(it!=cd.overlayBitIndices.end(),"EYE-02 longest run endpoint retained");
+      const auto &segment=cd.overlayV[size_t(it-cd.overlayBitIndices.begin())];
+      for(size_t j=0;j<segment.size();++j)
+        close(segment[j],cd.receivedV[(endpoint*circular.samplesPerUI+j)%cd.receivedV.size()],
+              1e-12,"EYE-02 exact circular RX segment");
+    }
     // Exact integer-sample phase delay is an independent analytic DFT golden.
     const double dt=1.0/(s.bitRateHz*double(s.samplesPerUI));
     auto delayed=calculateEye(gridAlignedDelay(s,4*dt),s);
@@ -114,6 +130,36 @@ int main() {
       close(delayed.value->receivedV[delayedIndex],
             ideal.value->transmittedV[i],1e-10,"phase preserved (not |H|)");
     }
+    // Audit 019 EYE-01: a whole frame of pure delay is invisible to
+    // periodic FFT alignment. Dense measured phase distinguishes the model
+    // under the explicitly conditional no-hidden-wrap assumption.
+    auto aliasSettings=s;
+    aliasSettings.bitRateHz=1e9; aliasSettings.referenceFrequencyHz=.5e9;
+    aliasSettings.analysisStopHz=4e9;
+    const auto denseDelay=[&](double delay) {
+      ComplexTrace trace;trace.parameter="Sdd21";trace.stimulusOhm=trace.responseOhm=100;
+      for(size_t k=0;k<=16384;++k) {
+        const double hz=4e9*double(k)/16384.;
+        trace.frequencyHz.push_back(hz);
+        trace.transfer.push_back(std::polar(1.,-2*std::acos(-1.)*hz*delay));
+      }
+      return trace;
+    };
+    const auto shortDelay=calculateEye(denseDelay(1.625e-9),aliasSettings);
+    const auto longDelay=calculateEye(denseDelay(257.625e-9),aliasSettings);
+    check(shortDelay.usable() && longDelay.usable(),"EYE-01 modeled periodic response");
+    check(shortDelay.value->phaseSlopeDelaySeconds.has_value() &&
+          longDelay.value->phaseSlopeDelaySeconds.has_value(),"EYE-01 conditional phase slope");
+    close(*shortDelay.value->phaseSlopeDelaySeconds,1.625e-9,1e-17,"EYE-01 short slope");
+    close(*longDelay.value->phaseSlopeDelaySeconds,257.625e-9,1e-17,"EYE-01 long slope");
+    close(shortDelay.value->estimatedDelaySeconds,1.625e-9,1e-17,"EYE-01 short frame alignment");
+    close(longDelay.value->estimatedDelaySeconds,1.625e-9,1e-17,"EYE-01 wrapped frame alignment");
+    close(shortDelay.value->eyeHeightV,longDelay.value->eyeHeightV,1e-10,"EYE-01 periodic height invariant");
+    check(std::any_of(longDelay.diagnostics.begin(),longDelay.diagnostics.end(),
+      [](const auto &d){return d.code=="ABSOLUTE_DELAY_NOT_QUALIFIED";}),"EYE-01 absolute delay must remain unqualified");
+    const auto sparseDelay=calculateEye(gridAlignedDelay(aliasSettings,257.625e-9),aliasSettings);
+    check(std::any_of(sparseDelay.diagnostics.begin(),sparseDelay.diagnostics.end(),
+      [](const auto &d){return d.code=="ABSOLUTE_DELAY_NOT_QUALIFIED";}),"EYE-01 aliased grid has no absolute proof");
     auto attenuation=calculateEye(thru(16e9,0,0.5),s);
     close(attenuation.value->eyeHeightV,0.2,1e-10,"half-gain eye voltage");
     auto higher=s; higher.electrical.txLowV=-0.4;
