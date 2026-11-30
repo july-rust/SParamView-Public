@@ -209,6 +209,37 @@ jobs:
           cmake --build "$RUNNER_TEMP/build021" --target si_cli --parallel 2
           python3 tests/benchmark_cache_021.py "$RUNNER_TEMP/build021/si_cli" build-core/si_cli build-core/021_Performance_Comparison.csv
 
+      - name: Compare v1.4.4 and candidate on identical Linux runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=7c67adf4dd8e124ae27b109a91ba4338c111be7f
+          git fetch --no-tags --depth=1 origin "$baseline"
+          git worktree add --detach "$RUNNER_TEMP/baseline022" "$baseline"
+          cmake -S "$RUNNER_TEMP/baseline022" -B "$RUNNER_TEMP/build022" -DSI_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/build022" --target si_cli si_channel_analysis --parallel 2
+          python tests/benchmark_cache_021.py "$RUNNER_TEMP/build022/si_cli" build-core/si_cli build-core/022_Performance_Comparison.csv
+          out="$PWD/build-core/audit022/performance"
+          mkdir -p "$out/base" "$out/head"
+          for kind in eye icn; do
+            c++ -std=c++20 -O2 -I"$RUNNER_TEMP/baseline022/include" "tests/audit022/perf_${kind}.cpp" "$RUNNER_TEMP/build022/libsi_channel_analysis.a" "$RUNNER_TEMP/build022/libsi_core.a" -pthread -o "$out/base/perf-$kind"
+            c++ -std=c++20 -O2 -Iinclude "tests/audit022/perf_${kind}.cpp" build-core/libsi_channel_analysis.a build-core/libsi_core.a -pthread -o "$out/head/perf-$kind"
+          done
+          python tests/audit022/benchmark_advanced.py "$out/base" "$out/head" "$out"
+          python tests/audit022/inventory.py . build-core/audit022/022_Source_Audit_Inventory.csv "$baseline"
+
+      - name: Replay original documentation arithmetic
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/audit022/doc_examples.py > build-core/audit022/doc-examples.csv
+          python - <<'PY'
+          import csv
+          rows=list(csv.DictReader(open('build-core/audit022/doc-examples.csv')))
+          assert len(rows)==13 and all(r['verdict']=='PASS' for r in rows)
+          print('PASS: 13 original arithmetic examples (document text review separate)')
+          PY
+
       - name: Configure sanitizer build
         run: |
           clang++ --version
@@ -238,6 +269,10 @@ jobs:
             build-core/Testing/Temporary/*.log
             build-san/Testing/Temporary/*.log
             build-core/021_Performance_Comparison.csv
+            build-core/022_Performance_Comparison.csv
+            build-core/audit022/performance/advanced-performance.csv
+            build-core/audit022/022_Source_Audit_Inventory.csv
+            build-core/audit022/doc-examples.csv
             build-core/021_Original_Audit_Replay.csv
             build-san/021_Original_Audit_Replay.csv
             build-core/audit022/advanced/results.csv
@@ -249,6 +284,59 @@ jobs:
             build-core/audit022/network/tests.csv
             build-core/audit022/network/runlog.jsonl
             build-core/audit022/network/fixtures/
+          if-no-files-found: error
+          retention-days: 14
+
+  audit022-linux-gui:
+    name: Original 019 Linux GUI and export replay
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install Qt and independent Python readers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev fonts-nanum fonts-noto-cjk
+          python -m pip install --disable-pip-version-check openpyxl==3.1.5 pillow==11.3.0
+      - name: Build actual application and compact workspace probe
+        run: |
+          cmake -S . -B build-audit-gui -DCMAKE_BUILD_TYPE=Release -DSI_BUILD_GUI=ON
+          cmake --build build-audit-gui --target SParamView si_workspace_tests --parallel 2
+      - name: Replay original 91 application assertions
+        run: |
+          set -euo pipefail
+          printf '%s\n' '3b31ba6ef225f0be8bef283354bdb5198aae29f605b318e4ae94980dd1d29bf5  tests/audit022/application/gui_probe.py' | sha256sum -c -
+          python tests/audit022/application/gui_probe.py build-audit-gui/SParamView build-audit-gui/replay
+          python - <<'PY'
+          import csv
+          rows=list(csv.DictReader(open('build-audit-gui/replay/gui-results.csv')))
+          assert len(rows)==91 and len({r['test_id'] for r in rows})==91
+          failed=[r['test_id'] for r in rows if r['verdict']!='PASS']
+          if failed: raise SystemExit(failed)
+          print('PASS: 91 original GUI/project/export assertions')
+          PY
+      - name: Requalify compact multilingual workspace on Linux offscreen
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          mkdir -p build-audit-gui/workspace
+          set -o pipefail
+          build-audit-gui/si_workspace_tests examples/demo.siproject build-audit-gui/workspace 984 688 2>&1 | tee build-audit-gui/workspace.log
+      - name: Upload independent application replay
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: SParamView-v${{ needs.prepare.outputs.version }}-audit022-linux-gui-validation
+          path: |
+            build-audit-gui/replay/
+            build-audit-gui/workspace/
+            build-audit-gui/workspace.log
           if-no-files-found: error
           retention-days: 14
 
@@ -931,7 +1019,7 @@ jobs:
   release:
     name: Publish three-platform release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [prepare, quality, windows, windows-arm64-native, macos-arm64, release-codeql]
+    needs: [prepare, quality, windows, windows-arm64-native, macos-arm64, release-codeql, audit022-linux-gui]
     runs-on: ubuntu-latest
     permissions:
       contents: write
