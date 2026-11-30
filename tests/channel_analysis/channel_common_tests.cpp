@@ -208,15 +208,19 @@ void snapshotTests(const fs::path &root) {
            close(f.stimulusOhm,100) && close(f.responseOhm,100),"S8P matched differential reference");
     auto icn=calculateIcn({{"A",IcnEnd::Next,n},{"A",IcnEnd::Fext,f}},cfg);
     expect(icn.usable(),"S8P differential ICN usable");
-    double power=0,prev=0;
-    for(int k=0;k<=4;++k) {
-      const double hz=k*1e9,x=std::numbers::pi*hz/4e9;
-      const double sinc=k?std::sin(x)/x:1;
-      const double edge=2*std::numbers::pi*hz*30e-12/2.5631031310892007;
-      const double density=.32/4e9*sinc*sinc*std::exp(-edge*edge)/(1+std::pow(hz/10e9,2));
-      if(k)power+=(prev+density)*.5e9;
-      prev=density;
-    }
+    // Continuous PSD oracle independent of the measured grid (Simpson).
+    const auto psd=[](long double hz) {
+      const long double x=std::numbers::pi_v<long double>*hz/4e9L;
+      const long double sinc=hz==0?1:std::sin(x)/x;
+      const long double edge=2*std::numbers::pi_v<long double>*hz*30e-12L/2.5631031310892007L;
+      const long double rx=hz/10e9L;
+      return .32L/4e9L*sinc*sinc*std::exp(-edge*edge)/(1+rx*rx);
+    };
+    constexpr int bins=16384;
+    constexpr long double step=4e9L/bins;
+    long double sum=psd(0)+psd(4e9L);
+    for(int k=1;k<bins;++k) sum+=(k%2?4:2)*psd(k*step);
+    const double power=double(sum*step/3);
     expect(close(icn.value->nextRmsV,std::sqrt(power*1.25)*ng) &&
            close(icn.value->fextRmsV,std::sqrt(power*1.25)*fg) &&
            close(icn.value->totalRmsV,std::sqrt(power*1.25)*std::hypot(ng,fg)),
