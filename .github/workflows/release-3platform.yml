@@ -84,7 +84,7 @@ jobs:
         run: python3 tests/publish_release_tests.py ReleaseSafety.test_documentation_current_release_links_and_artifacts
 
       - name: Verify immutable v1.4.3 release
-        if: steps.version.outputs.version == '1.4.4'
+        if: steps.version.outputs.version == '1.4.4' || steps.version.outputs.version == '1.4.5'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/verify_release_143_preservation.py
@@ -110,6 +110,37 @@ jobs:
 
       - name: Run common regression tests
         run: ctest --test-dir build-core --output-on-failure
+
+      # Byte-identical, independent 019 advanced audit. The original harness
+      # writes a CSV but returns zero even for a failed verdict: assert every
+      # row explicitly and retain both raw outputs and reference comparisons.
+      - name: Set up independent audit Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Replay original 019 ILD and ICN numerical audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=tests/audit022/advanced
+          out="$PWD/build-core/audit022/advanced"
+          mkdir -p "$out"
+          printf '%s\n' '3304e7e8b4f3446dcf074b8c8f6e87de6a4b2479d204d301014d8e52ea8ae8e5  tests/audit022/advanced/driver.cpp' 'a2f805b587a6e9a6805bbf382a8f44f5af500e4ce927d43d8ceb66882c6202dc  tests/audit022/advanced/reference.py' | sha256sum -c -
+          python -m pip install --disable-pip-version-check numpy==2.2.6 scipy==1.15.3
+          c++ -std=c++20 -O2 -Iinclude "$src/driver.cpp" build-core/libsi_channel_analysis.a build-core/libsi_core.a -pthread -o "$out/driver"
+          cp "$src/reference.py" "$out/"
+          ADVANCED_EXE="$out/driver" python "$out/reference.py"
+          python - "$out/results.csv" <<'PY'
+          import csv, pathlib, sys
+          rows=list(csv.DictReader(pathlib.Path(sys.argv[1]).open()))
+          if not rows or len({r['test_id'] for r in rows}) != len(rows):
+              raise SystemExit('Missing or duplicate independent audit result IDs')
+          failed=[r['test_id'] for r in rows if r['verdict']!='PASS']
+          if failed:
+              raise SystemExit(f'Original audit failures: {failed}')
+          print(f'PASS: all {len(rows)} original advanced numerical audit rows')
+          PY
 
       # Use an independent Clang ASan/UBSan toolchain. GCC Release remains
       # mandatory above; GCC 13's libstdc++ regex NFA move has a false
@@ -158,6 +189,9 @@ jobs:
             build-core/021_Performance_Comparison.csv
             build-core/021_Original_Audit_Replay.csv
             build-san/021_Original_Audit_Replay.csv
+            build-core/audit022/advanced/results.csv
+            build-core/audit022/advanced/raw_outputs.json
+            build-core/audit022/advanced/*.fixture
           if-no-files-found: error
           retention-days: 14
 
