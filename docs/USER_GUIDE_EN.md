@@ -553,7 +553,7 @@ These historical illustrations target the published v1.4.3 (commit `36494ea64edd
 - ILD displays measured/fitted insertion loss and deviation. ICN integrates mapped NEXT/FEXT paths with explicit signal/filter and independent-path RSS assumptions. Eye Diagram is a band-limited simulation, not measured BER. Auto settings are engineering assumptions, not inferred PHY settings.
 - Eye Diagram checks DC quality. For missing DC, start frequency up to 10 kHz has no frequency-based confirmation, above 10 kHz and below 100 kHz requires confirmation, and at or above 100 kHz is blocked; other quality checks still apply. Conditional AC-like one-pole extrapolation does not establish physical topology or long-pattern accuracy.
 - Runtime English/Korean/Japanese language switching; Language menu stays in English. New resets the workspace after unsaved-change confirmation; multiple Touchstone files are processed sequentially with individual mapping. Last directory and main-window state are remembered. Analysis windows adapt to the display; guidance scrolls independently of plots. Table refresh, overlay and rendering are optimized.
-- Default limits: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR -10%; checks initially off. These are configurable examples, not standards.
+- Default limits: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR ±10%; checks initially off. These are configurable examples, not standards.
 - Windows user ZIP excludes optional test executables and verification launcher; separate QA ZIP supports validation.
 
 **Scope:** engineering-reference calculations only. COM is deferred and has no production menu. No IEEE/SNIA/MIPI compliance, measured BER or exhaustive physical-platform/HiDPI certification is claimed.
@@ -682,15 +682,15 @@ For equiprobable independent zero-mean NRZ symbols, let $T=1/R_s$, $\sigma_V=V_{
 
 $$P(f)=2\sigma_V^2 T\mathrm{sinc}^2(\pi fT)\exp[-(2\pi f\sigma_t)^2]\frac1{1+(f/f_{\rm RX})^2}.$$
 
-For each measured path $H_k(f)$, its weighted output PSD is $P_k(f)=|H_k(f)|^2P(f)$. The unweighted power-sum graph uses $10\log_{10}\sum_k|H_k|^2$; the -300 dB floor applies only to display. The PSD graph uses mV²/GHz ($1$ V²/Hz = $10^{15}$ mV²/GHz). Cumulative noise power uses the trapezoidal integral over the measured overlap:
+For each measured path $H_k(f)$, its weighted output PSD is $P_k(f)=|H_k(f)|^2P(f)$. The unweighted power-sum graph uses $10\log_{10}\sum_k|H_k|^2$; the -300 dB floor applies only to display. The PSD graph uses mV²/GHz ($1$ V²/Hz = $10^{15}$ mV²/GHz). The unreleased 022 candidate integrates the weighted PSD of piecewise-linear complex interpolation with bounded adaptive Gauss–Legendre quadrature (4/8-point comparison). Nonconvergence is an error; unmeasured transfer-function detail is not reconstructed.
 
-$$V_k(f_j)=\sqrt{\sum_{i<j}\tfrac12[P_k(f_i)+P_k(f_{i+1})]\cdot(f_{i+1}-f_i)},\quad V_{\rm total}=\sqrt{V_{\rm NEXT}^2+V_{\rm FEXT}^2}.$$
+$V_k(f_j)=\sqrt{\int_{f_{\rm start}}^{f_j}|H_k(f)|^2P(f)\,df},\quad V_{\rm total}=\sqrt{V_{\rm NEXT}^2+V_{\rm FEXT}^2}.$
 
 Contribution percent is $100(V_k/V_{\rm total})^2$ when total is nonzero. Example: independent NEXT 3 mV RMS and FEXT 4 mV RMS give 5 mV total, not 7 mV. Contributions are 36% and 64%. Correlated aggressors cannot generally be combined this way.
 
 Auto settings: cap = min(10 GHz, measured maximum); symbol rate = min(4.5 GBd, cap/1.5); TX 400 mVpp, rise time 30 ps, RX bandwidth = cap. These are assumptions, not values inferred from the actual transmitter. The integral is restricted to the measured band; missing DC/out-of-band noise is not extrapolated. Unequal references or mismatched grids are rejected. A lower result is generally preferable under identical assumptions, but no universal ICN pass limit or IEEE/SNIA compliance is asserted.
 
-Implementation: [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/icn.cpp), [ICN technical contract](Channel_Analysis_ICN_012_06.md).
+Implementation: [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/icn.cpp), [ICN technical contract](Channel_Analysis_ICN_012_06.md).
 
 ### 24.7 Eye Diagram — simulated NRZ waveform
 
@@ -714,7 +714,7 @@ The selected analysis cap is independent of $f_{\rm ref}$ and must be supported 
 
 $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k])\}.$$
 
-The input $x$ repeats a finite deterministic NRZ frame of $N/M$ bits. The unit pulse is 1 for the first $M$ samples and 0 thereafter, passed through the same transfer. The delay index $d$ is the largest impulse-energy sample; estimated delay is $d\Delta t$. Unresolved/circular delay or invalid input blocks the result. This is a periodic convolution, not a long random data stream or measured jitter distribution.
+The input $x$ repeats a finite deterministic NRZ frame of $N/M$ bits. The unit pulse is 1 for the first $M$ samples and 0 thereafter, passed through the same transfer. The delay index $d$ gives circular frame alignment $d\Delta t$, not absolute propagation delay. The unreleased 022 candidate additionally reports a conditional phase-slope delay when adequate original samples and linear-phase checks permit; absolute propagation delay is not qualified. Unmeasured DC and below-band poles remain unknown. Unresolved/circular delay or invalid input blocks the result. This is a periodic convolution, not a long random data stream or measured jitter distribution.
 
 For each sampled phase $p=0,\ldots,M-1$, define $H_{\min}(p)=\min_{b_i=1}y[(iM+d+p)\bmod N]$ and $L_{\max}(p)=\max_{b_i=0}y[(iM+d+p)\bmod N]$. The implemented metrics are
 
@@ -723,13 +723,13 @@ $$\text{Eye Height}=\max_p[H_{\min}(p)-L_{\max}(p)],$$
 $$O(p)=[H_{\min}(p)>V_{\rm th}\ \text{and}\ L_{\max}(p)<V_{\rm th}],\qquad
 \text{Eye Width}_{UI}=\frac{\text{longest circular run of true }O(p)}{M}.$$
 
-Eye Width in seconds is Eye Width in UI multiplied by UI. The maximum-height phase need not satisfy the specified threshold; the program warns separately. Overlay renders up to 64 actual segments selected across the full periodic frame, including each present adjacent-bit class and the two traces defining the maximum-height phase. Metrics still use the full finite frame; the overlay is not an exhaustive eye envelope. Width is a sampled-time estimate, not interpolated BER contours.
+Eye Width in seconds is Eye Width in UI multiplied by UI. The maximum-height phase need not satisfy the specified threshold; the program warns separately. Overlay renders up to 64 actual segments selected across the full periodic frame, including each present adjacent-bit class and the two traces defining the maximum-height phase, and longest same-bit-run transition representatives. Metrics still use the full finite frame; the overlay is not an exhaustive eye envelope. Width is a sampled-time estimate, not interpolated BER contours.
 
 Worked example: 4.5 Gbps gives UI 222.22 ps and reference 2.25 GHz. With $M=32$ and $N=8192$, sample spacing is 6.944 ps, sample rate 144 GHz, bin spacing 17.578125 MHz and frame length 256 bits (56.889 ns). If a hypothetical valid phase has minimum high +120 mV and maximum low -80 mV, separation is 200 mV. If the longest run of open phases at threshold zero is 24 samples, width is 0.75 UI (166.67 ps). These are examples, not guaranteed channel results.
 
 Auto Preview assumes PRBS7, TX -200/+200 mV (400 mVpp incident wave), matched equal real reference impedances, threshold 0 mV, RX linear range -1000/+1000 mV; cap and bit rate follow min(10 GHz, measured maximum) and min(4.5 Gbps, cap/1.5). Manual mode needs explicit low/high voltages, matched TX/RX reference and RX linear range/threshold. Unequal references are not renormalized by this engine. No PHY profile is required or inferred; this is not a PHY conformance test. Auto Preview populates the manual fields with the actual resolved settings. Unchanged Run Manual reuses those exact settings. The Eye overlay includes the incident TX voltage range as a comparison reference.
 
-Implementation: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/eye.cpp), [Eye plot and export](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/gui/analysis/analysis_windows.cpp).
+Implementation: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/eye.cpp), [Eye plot and export](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/gui/analysis/analysis_windows.cpp).
 
 ### 24.8 DC extrapolation and AC coupling in Eye Diagram
 
@@ -745,7 +745,7 @@ A supplied 0 Hz point is not automatically trustworthy: DC consistency and local
 
 For the ideal fitted pole, $\tau=1/(2\pi f_p)$ and the fractional decay of a step over duration $t$ is $1-e^{-t/\tau}$. For a run of $n$ bits, use $t=n\,UI$. The separately reported long-step model checks two numerical grids; it does not establish physical long-pattern baseline wander. An open short-frame eye is therefore not sufficient to accept an AC-coupled link. A source starting at 1 kHz is eligible for the first policy band, but eligibility is not an accuracy guarantee.
 
-Implementation: [DC and long-run model in eye.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/eye.cpp), [DC qualification](qualification/012_52_Eye_DC_Qualification.md), [AC/Auto qualification](qualification/012_54_AC_Auto_Analysis.md).
+Implementation: [DC and long-run model in eye.cpp](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/eye.cpp), [DC qualification](qualification/012_52_Eye_DC_Qualification.md), [AC/Auto qualification](qualification/012_54_AC_Auto_Analysis.md).
 
 ### 24.9 Engineering checklist and validation boundary
 
