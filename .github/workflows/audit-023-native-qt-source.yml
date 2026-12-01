@@ -76,3 +76,26 @@ jobs:
           path: ${{ runner.temp }}/qt23-evidence/
           if-no-files-found: error
           retention-days: 14
+
+  additional_qt_source_trial:
+    if: github.head_ref == 'fix/022-audit-remediation'
+    name: Collect and trial twelve additional QtBase patches (diagnostic only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Reconstruct known trial source
+        run: python3 tests/audit022/qt_685_patch_feasibility.py "$RUNNER_TEMP/qt23-known" --source-root "$RUNNER_TEMP/qt23-src"
+      - name: Download official additional patches and preserve dispositions
+        run: python3 tests/audit022/qt_685_additional_trial.py "$RUNNER_TEMP/qt23-src" "$RUNNER_TEMP/qt23-extra"
+      - name: Retain diagnostic evidence even on conflict
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit023-additional-qtbase-trial
+          path: ${{ runner.temp }}/qt23-extra/
+          if-no-files-found: error
+          retention-days: 14

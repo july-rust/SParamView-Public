@@ -45,6 +45,44 @@ def require_tests(path, expected=None, count=None):
         raise ValueError("Failed or skipped test: " + path.name)
     return len(cases)
 
+def run_app_regressions(product, app, work, out, env, windows):
+    # Match existing release-3platform.yml's native Cocoa route, retaining
+    # the exact four tests excluded from the offscreen CTest invocation.
+    native = {
+        "workspace_layout": ["si_workspace_tests", app / "examples/demo.siproject",
+                             product / "workspace-test-macos", "1440", "900"],
+        "navigation_responsiveness": ["si_navigation_tests", product / "navigation-test-macos"],
+        "mapping_fallback_gui": ["si_open_tests", product / "open-test-macos", "fallback"],
+        "signal_type_detection_gui": ["si_open_tests", product / "signal-type-test-macos", "signaltype"],
+    } if not windows else {}
+    manifest = subprocess.check_output(
+        ["ctest", "--test-dir", str(product), "--show-only=json-v1"], env=env)
+    (out / "app-test-manifest.json").write_bytes(manifest)
+    names = [test["name"] for test in json.loads(manifest)["tests"]]
+    expected_count = 98 if windows else 97
+    if len(names) != expected_count or len(set(names)) != expected_count or not set(native) <= set(names):
+        raise ValueError("Unexpected registered application test manifest")
+    args = ["ctest", "--test-dir", product, "--output-on-failure", "--no-tests=error"]
+    if native:
+        args += ["-E", "^(" + "|".join(native) + ")$"]
+    args += ["--output-junit", out / "app-regressions.xml"]
+    checked(args, work, out, "app-regression", env)
+    count = require_tests(out / "app-regressions.xml", expected=set(names) - set(native))
+    if native:
+        native_env = dict(env, QT_QPA_PLATFORM="cocoa")
+        receipts = []
+        for name, command in native.items():
+            checked([product / command[0], *command[1:]], product, out,
+                    "native-cocoa-" + name, native_env)
+            receipts.append({"test": name, "status": "PASS", "platform": "cocoa",
+                             "log": "native-cocoa-" + name + ".log"})
+        (out / "native-cocoa-regressions.json").write_text(
+            json.dumps(receipts, indent=2) + "\n", encoding="utf-8")
+    if count + len(native) != expected_count:
+        raise ValueError("Application test coverage mismatch")
+    return expected_count
+
+
 def pe(path, target, app):
     sys.path.insert(0, str(app / "scripts"))
     from verify_pe_machine import pe_info
@@ -129,10 +167,30 @@ def build(target, src, out, work, app):
     env["PATH"] = str(sdk / "bin") + os.pathsep + env["PATH"]
     checked(["cmake", "--build", base, "--target", "tst_qtextmarkdownimporter",
              "tst_qdom", "--parallel", "2"], work, out, "qtbase-regression-build", env)
-    checked(["ctest", "--test-dir", base, "--output-on-failure", "--no-tests=error",
-             "-R", "^(tst_qtextmarkdownimporter|tst_qdom)$",
-             "--output-junit", out / "qtbase-regressions.xml"], work, out,
-            "qtbase-regression", env)
+    base_test_env = dict(env)
+    if windows:
+        base_test_env["QT_QPA_PLATFORM"] = "windows"
+    try:
+        checked(["ctest", "--test-dir", base, "--output-on-failure", "--no-tests=error",
+                 "-R", "^(tst_qtextmarkdownimporter|tst_qdom)$",
+                 "--output-junit", out / "qtbase-regressions.xml"], work, out,
+                "qtbase-regression", base_test_env)
+    except subprocess.CalledProcessError:
+        if windows:
+            # QTest is a GUI executable; the CMake wrapper can report only
+            # its exit code. Capture explicit QtTest text and XML without
+            # reclassifying a failed CTest as PASS.
+            test_dir = base / "tests/auto/gui/text/qtextmarkdownimporter"
+            exe = test_dir / "tst_qtextmarkdownimporter.exe"
+            try:
+                checked([exe, "-o", str(out / "markdown-direct.txt") + ",txt",
+                         "-o", str(out / "markdown-direct.xml") + ",xml", "-v1"],
+                        test_dir, out, "markdown-direct", base_test_env)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            for file in test_dir.glob("*Wrapper*.cmake"):
+                shutil.copy2(file, out / file.name)
+        raise
     require_tests(out / "qtbase-regressions.xml", {"tst_qtextmarkdownimporter", "tst_qdom"})
     checked(["cmake", "-S", src / "qtsvg", "-B", svg, "-G", "Ninja",
              "-DQT_INTERNAL_CALLED_FROM_CONFIGURE=TRUE", "-DBUILD_SHARED_LIBS=ON",
@@ -154,9 +212,7 @@ def build(target, src, out, work, app):
              "-DPython3_EXECUTABLE=" + sys.executable, *args],
             work, out, "app-configure", env)
     checked(["cmake", "--build", product, "--parallel", "2"], work, out, "app-build", env)
-    checked(["ctest", "--test-dir", product, "--output-on-failure", "--no-tests=error",
-             "--output-junit", out / "app-regressions.xml"], work, out, "app-regression", env)
-    count = require_tests(out / "app-regressions.xml", count=98 if windows else 93)
+    count = run_app_regressions(product, app, work, out, env, windows)
     checked(["cmake", "--install", product, "--prefix", stage],
             work, out, "app-install", env)
     # Record exact SDK module and tool identities. For deployment compare
