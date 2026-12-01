@@ -202,14 +202,33 @@ def build(target, src, out, work, app):
     checked(["cmake", "--install", svg], work, out, "qtsvg-install", env)
     checked(["cmake", "--build", svg, "--target", "tst_qsvgrenderer", "--parallel", "2"],
             work, out, "qtsvg-regression-build", env)
-    checked(["ctest", "--test-dir", svg, "--output-on-failure", "--no-tests=error",
-             "-R", "^tst_qsvgrenderer$", "--output-junit", out / "qtsvg-regressions.xml"],
-            work, out, "qtsvg-regression", env)
+    # The Windows Markdown test requires native QPA; use the same
+    # native environment for the GUI-based SVG test, retaining CTest.
+    try:
+        checked(["ctest", "--test-dir", svg, "--output-on-failure", "--no-tests=error",
+                 "-R", "^tst_qsvgrenderer$", "--output-junit", out / "qtsvg-regressions.xml"],
+                work, out, "qtsvg-regression", base_test_env)
+    except subprocess.CalledProcessError:
+        if windows:
+            test_dir = svg / "tests/auto/qsvgrenderer"
+            exe = test_dir / "tst_qsvgrenderer.exe"
+            try:
+                checked([exe, "-o", str(out / "svg-direct.txt") + ",txt",
+                         "-o", str(out / "svg-direct.xml") + ",xml", "-v1"],
+                        test_dir, out, "svg-direct", base_test_env)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            for file in test_dir.glob("*Wrapper*.cmake"):
+                shutil.copy2(file, out / file.name)
+        raise
     require_tests(out / "qtsvg-regressions.xml", {"tst_qsvgrenderer"})
     checked(["cmake", "-S", app, "-B", product, "-G", "Ninja",
              "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=" + str(sdk),
              "-DQt6_DIR=" + str(sdk / "lib/cmake/Qt6"),
-             "-DPython3_EXECUTABLE=" + sys.executable, *args],
+             "-DPython3_EXECUTABLE=" + sys.executable, *args,
+             *([] if windows else [
+                 "-DCMAKE_INSTALL_RPATH=@executable_path/../Frameworks",
+                 "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-headerpad_max_install_names"])],
             work, out, "app-configure", env)
     checked(["cmake", "--build", product, "--parallel", "2"], work, out, "app-build", env)
     count = run_app_regressions(product, app, work, out, env, windows)
@@ -269,6 +288,18 @@ def build(target, src, out, work, app):
                  CFBundleVersion="1.4.4.0", CFBundleShortVersionString="1.4.4",
                  LSMinimumSystemVersion="12.0", NSHighResolutionCapable=True)))
         checked([tool, bundle, "-always-overwrite", "-verbose=2"], stage, out, "native-deploy", env)
+        # Native #2 failed at dyld with no LC_RPATH despite deployed frameworks.
+        # Verify the relocatable bundle search path before signing.
+        bundle_rpath = "@executable_path/../Frameworks"
+        def executable_rpaths():
+            loads = subprocess.check_output(["otool", "-l", str(executable)], text=True)
+            return re.findall(r"(?m)^\s*cmd LC_RPATH\s*\n\s*cmdsize \d+\s*\n\s*path (.+?) \(offset \d+\)", loads)
+        if bundle_rpath not in executable_rpaths():
+            checked(["install_name_tool", "-add_rpath", bundle_rpath, executable],
+                    stage, out, "native-deploy-add-rpath", env)
+        checked(["otool", "-l", executable], stage, out, "native-deploy-load-commands", env)
+        if executable_rpaths() != [bundle_rpath]:
+            raise ValueError("Missing or unexpected executable RPATH: " + repr(executable_rpaths()))
         checked(["codesign", "--force", "--deep", "--sign", "-", bundle],
                 stage, out, "native-ad-hoc-sign", env)
         checked(["codesign", "--verify", "--deep", "--strict", bundle],
