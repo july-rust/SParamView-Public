@@ -116,6 +116,24 @@ def configure_qt_base(src, base, sdk, args, env, out, windows):
     checked(["cmake", "-S", src / "qtbase", "-B", base, "-G", "Ninja", *flags],
             base, out, "qtbase-configure", env)
 
+def sanitized_build_environment(source, windows):
+    # Windows environment names are case-insensitive, but a plain Python
+    # dictionary is not. Normalize only on Windows before copying or lookup.
+    result = {}
+    for key, value in source.items():
+        upper = key.upper()
+        if upper.startswith(("QT_", "QML", "SPARAMVIEW_", "DYLD_")) or upper in (
+                "CMAKE_PREFIX_PATH", "LD_LIBRARY_PATH"):
+            continue
+        key = upper if windows else key
+        if key in result and result[key] != value:
+            raise ValueError("Conflicting environment variable: " + key)
+        result[key] = value
+    if windows and not result.get("SYSTEMROOT"):
+        raise ValueError("Native Windows SYSTEMROOT is missing")
+    return result
+
+
 def build(target, src, out, work, app):
     windows = target.startswith("windows")
     machine = platform.machine().lower()
@@ -139,9 +157,7 @@ def build(target, src, out, work, app):
     sdk, base, svg, product, stage = (work / n for n in ("sdk", "base", "svg", "app", "stage"))
     base.mkdir()
     svg.mkdir()
-    env = {k: v for k, v in os.environ.items()
-           if not k.upper().startswith(("QT_", "QML", "SPARAMVIEW_", "DYLD_"))
-           and k.upper() not in ("CMAKE_PREFIX_PATH", "LD_LIBRARY_PATH")}
+    env = sanitized_build_environment(os.environ, windows)
     env["CMAKE_BUILD_PARALLEL_LEVEL"] = "2"
     env["QT_QPA_PLATFORM"] = "offscreen"
     args = []
@@ -247,13 +263,13 @@ def build(target, src, out, work, app):
         if target.endswith("arm64"):
             args_deploy.append("--no-opengl-sw")
         checked([tool, *args_deploy, executable], stage, out, "native-deploy", env)
-        for module in ("Core", "Gui", "Widgets", "Svg"):
+        for module in ("Core", "Gui", "Widgets", "Network", "Svg"):
             source = sdk / "bin" / ("Qt6" + module + ".dll")
             pe(source, target, app)
             dest = stage / source.name
             # SVG may not be deployed if no consumer is present. If shipped,
             # require exact source-built bytes. Other modules are mandatory.
-            if not dest.exists() and module == "Svg":
+            if not dest.exists() and module in ("Svg", "Network"):
                 continue
             if digest(dest) != digest(source):
                 raise ValueError("Wrong deployed Qt module: " + module)
@@ -268,7 +284,7 @@ def build(target, src, out, work, app):
         # smoke with the runner's installed CRT, not a redistributable package.
         clean = dict(env)
         clean["PATH"] = os.pathsep.join((str(stage),
-                         str(pathlib.Path(env["SystemRoot"]) / "System32"), env["SystemRoot"]))
+                         str(pathlib.Path(env["SYSTEMROOT"]) / "System32"), env["SYSTEMROOT"]))
         clean["QT_QPA_PLATFORM"] = "windows"
         clean["QT_PLUGIN_PATH"] = str(stage)
     else:
