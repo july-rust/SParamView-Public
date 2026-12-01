@@ -183,16 +183,24 @@ jobs:
 
   qt_685_patch_feasibility:
     if: github.head_ref == 'fix/022-audit-remediation'
-    name: SEC-01 public Qt 6.8.5 source patch feasibility (not runtime qualification)
+    name: SEC-01 Qt 6.8.5 source and Linux regression build (scoped, no release)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - name: Verify pinned 6.8 patch bytes and trial the official LGPL source tag
-        run: python3 tests/audit022/qt_685_patch_feasibility.py "$RUNNER_TEMP/qt685-trial"
+        run: python3 tests/audit022/qt_685_patch_feasibility.py "$RUNNER_TEMP/qt685-trial" --source-root "$RUNNER_TEMP/qt685-src"
+      - name: Install native Linux Qt build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1-mesa-dev libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-cursor-dev libxcb-glx0-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-render-util0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xkb-dev libx11-xcb-dev libxext-dev libxrender-dev libxi-dev libssl-dev fonts-nanum fonts-noto-cjk
+      - name: Build shared Qt from the exact trial source and run upstream regression tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python3 tests/audit022/qt_685_source_build.py "$RUNNER_TEMP/qt685-src" "$RUNNER_TEMP/qt685-trial" "$RUNNER_TEMP/qt685-build" --app "$GITHUB_WORKSPACE"
       - name: Retain patch and conflict evidence
         if: always()
         uses: actions/upload-artifact@v6

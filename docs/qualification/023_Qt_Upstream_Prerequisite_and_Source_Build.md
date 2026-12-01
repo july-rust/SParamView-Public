@@ -1,0 +1,15 @@
+# 023 — verified original real data; Qt upstream prerequisite and source build
+
+RELEASE BLOCKED. Existing official releases immutable. Baseline app candidate aa5de4d66c2871ffa0141f877657167c07892ee9 (tree e730fdecf04a2e0966f2fbbc9ed1efdf585e087a), CI #751. Actual original private 76/76 and extra 1276/1276 scoped checks passed as recorded in issue #143; raw data and private evidence must not be published. Formal clean-checkout private replay guard not waived.
+
+## SEC-01 exact upstream resolution
+
+Previous #17 source trial: 7 original applications, 3 context-adjusted, 6 reverse matches, 2 failures. Actual conflict file for CVE-2026-8168 part 0001 has raw paint-style pointer where official patch expects QSvgRefCounter. Identified official public prerequisite [0fda81b3b25c5946b34c7e34658097dcda8ab9a0](https://github.com/qt/qtsvg/commit/0fda81b3b25c5946b34c7e34658097dcda8ab9a0), Pick-to 6.11 6.8. Exact two upstream hunks applied locally to the actual conflict file, then official security patch header hunk applied with `git apply --check`; before / prerequisite-after / security-after SHA-256 pinned in script. Full patch on complete source and runtime regression pending; no claim of safety based on header-only apply. Attribution and patch bytes retained.
+
+CVE-2025-3512: official fixed versions 6.8.4/6.9.0, reviewed exact 6.8.5 importer and test source from CI artifact; existing splitFrontMatter handles LF/CRLF with bounded slices and malformed markers, includes original OSS-Fuzz regression. Four original fixture Git blobs exactly match upstream patch's new-file IDs; original test converts CRLF in memory instead of separate yaml-crlf.md. Source and six fixture hashes pinned, explicit REVIEWED_EXISTING_FIX_TEST_PENDING rather than false application or final security PASS. Actual upstream test mandatory.
+
+New source-trial procedure preserves original eighteen patch hashes, official source identities, and other context adjustments. Linux diagnostic builds Qtbase and QtSvg from actual trial source (shared Release), runs exact upstream Markdown, QDom and SVG renderer tests plus application regression against the source-built SDK, retains build logs, source diff including additions, JUnit, and SDK module hashes. This is a scoped Linux build, not a complete CVE inventory, native Windows/macOS release build or release authorization. Any mismatch or test failure blocks this trial. No production application change or OS-support change. Further applicable advisories and third-party SBOM still need assessment, including CVE-2026-116337 and others.
+
+Official advisory and build instructions: https://www.qt.io/blog/security-advisory-cve-2026-8168 ; https://wiki.qt.io/List_of_known_vulnerabilities_in_Qt_products ; https://doc.qt.io/qt-6.8/configure-options.html .
+
+All mandatory publisher gates remain unchanged. Direct native ARM64 SDK/application/deployment, final three-platform security/runtime evidence, full semantic audit, actual native real-data workloads, exact final documents/packages/licensing and independent final review remain required. No merge, tag, version bump or publication.

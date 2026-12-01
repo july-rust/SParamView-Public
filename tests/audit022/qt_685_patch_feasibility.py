@@ -5,6 +5,8 @@ official LGPL tag, test forward application and reverse-context matching;
 never force, discard failed hunks, or claim a vulnerability is fixed from
 a textual match. Retain all patch bytes and failed public source contexts.
 """
+import argparse
+import contextlib
 import csv
 import hashlib
 import json
@@ -58,6 +60,8 @@ def fetch_source(module, root, out):
     if ref not in refs:
         raise ValueError("Official LGPL source tag unavailable: " + module)
     run(["git", "init", "-q", str(root)])
+    run(["git", "config", "core.autocrlf", "false"], cwd=root)
+    run(["git", "config", "core.longpaths", "true"], cwd=root)
     run(["git", "fetch", "--depth=1", "--no-tags", url, ref + ":" + ref], cwd=root)
     commit = run(["git", "rev-parse", ref + "^{commit}"], cwd=root).stdout.decode().strip()
     if commit != refs.get(ref + "^{}", refs[ref]) or commit != SOURCE_COMMITS[module]:
@@ -144,15 +148,73 @@ def adapt_reviewed_context(name, root, patch, out):
     return True
 
 
-def trial(out):
+
+# Exact public upstream prerequisite, not a locally invented ownership change.
+# https://github.com/qt/qtsvg/commit/0fda81b3b25c5946b34c7e34658097dcda8ab9a0
+SVG_PREREQUISITE = "0fda81b3b25c5946b34c7e34658097dcda8ab9a0"
+SVG_PREREQUISITE_PATCH_SHA = "db44cff3744c5607121a9d81403f856fa55da203a91275d651271717c01dbdaa"
+SVG_STYLE_BEFORE = "fcdcd5a803c8258e1234130c2a437f7c59b706639d5a7a76201bc43caffab145"
+SVG_STYLE_AFTER_PREREQ = "b61491ae9de98d5c3eb6b2f93cb9e00f911dfc12d421fb9b79c99fa458e462e9"
+SVG_STYLE_AFTER_SECURITY = "5658aadbf4265d712db22d2b7d01b07db0b1ac79a7326ca2b5d0e8977e0b941b"
+MARKDOWN_SOURCE_HASHES = {
+    "src/gui/text/qtextmarkdownimporter.cpp": "8cf64d4a5cad9dd37c060d869e9b25d341930e494a0e97fc0f33e154a182d50f",
+    "tests/auto/gui/text/qtextmarkdownimporter/tst_qtextmarkdownimporter.cpp": "6b4f03f0f32cecd3aec661d5548929218f819b7928ea7ce810646ccff3271a93",
+}
+MARKDOWN_TEST_BLOBS = {
+    "front-marker-malformed1.md": "8923d750a507b2a0a06f09e7276d6b85468f937b",
+    "front-marker-malformed2.md": "1c0329147515a85930994bb551131bba685ef70b",
+    "front-marker-malformed3.md": "96217049ef451a5e46b350d93734e63f5d00308f",
+    "oss-fuzz-42533775.md": "04ff53a18ffe75e4d30d2a01db690f56146e30ad",
+    "yaml.md": "41303a01871a0685079dc04a2a6b41059a45bc33",
+    "yaml-only.md": "1eff4db37f0a7f5638902dcbe4e564a9cf18eedc",
+}
+
+def apply_svg_prerequisite(root, out):
+    source = root / "src/svg/qsvgstyle_p.h"
+    prerequisite = pathlib.Path(__file__).with_name("qt_svg_prerequisite_0fda81b3.diff")
+    if digest(source) != SVG_STYLE_BEFORE or digest(prerequisite) != SVG_PREREQUISITE_PATCH_SHA:
+        raise ValueError("SVG prerequisite/source differs from independently reviewed bytes")
+    (out / prerequisite.name).write_bytes(prerequisite.read_bytes())
+    run(["git", "apply", "--check", str(prerequisite)], cwd=root)
+    run(["git", "apply", str(prerequisite)], cwd=root)
+    if digest(source) != SVG_STYLE_AFTER_PREREQ:
+        raise ValueError("SVG prerequisite output differs from local apply")
+    (out / "svg-prerequisite.json").write_text(json.dumps(
+        dict(upstream_commit=SVG_PREREQUISITE, patch_sha256=SVG_PREREQUISITE_PATCH_SHA,
+             input_sha256=SVG_STYLE_BEFORE, output_sha256=SVG_STYLE_AFTER_PREREQ,
+             scope="exact upstream prerequisite applied; runtime tests pending"),
+        indent=2) + "\n", encoding="utf-8")
+
+def reviewed_markdown_existing_fix(root, out):
+    for relative, expected in MARKDOWN_SOURCE_HASHES.items():
+        if digest(root / relative) != expected:
+            raise ValueError("Markdown reviewed source differs: " + relative)
+    tests = root / "tests/auto/gui/text/qtextmarkdownimporter/data"
+    for filename, expected in MARKDOWN_TEST_BLOBS.items():
+        actual = run(["git", "hash-object", "--no-filters", str(tests / filename)],
+                     cwd=root).stdout.decode().strip()
+        if actual != expected:
+            raise ValueError("Markdown fixture differs: " + filename)
+    (out / "markdown-existing-fix.json").write_text(json.dumps(
+        dict(source_sha256=MARKDOWN_SOURCE_HASHES, fixture_git_blobs=MARKDOWN_TEST_BLOBS,
+             scope="reviewed existing source and original malformed-input fixtures; "
+                   "CRLF test generates CRLF in memory; actual upstream tests required"),
+        indent=2) + "\n", encoding="utf-8")
+    return True
+
+def trial(out, source_root=None):
     out.mkdir(parents=True, exist_ok=False)
     (out / "scope.txt").write_text(
         "Public source trial only. Reverse context match is not proof of security closure. "
-        "No runtime is built; no publication or OS support changes. "
+        "This step does not build a runtime; no publication or OS support changes. "
         "Full advisory inventory, manual review, actual source build and three-platform "
         "qualification remain mandatory.\n", encoding="utf-8")
     failed = False
-    with tempfile.TemporaryDirectory(prefix="qt685-trial-") as temp:
+    if source_root is not None:
+        source_root.mkdir(parents=True, exist_ok=False)
+    workspace = (contextlib.nullcontext(source_root) if source_root is not None
+                 else tempfile.TemporaryDirectory(prefix="qt685-trial-"))
+    with workspace as temp:
         work = pathlib.Path(temp)
         for module in ("qtbase", "qtsvg"):
             fetch_source(module, work / module, out)
@@ -170,11 +232,17 @@ def trial(out):
                     row["sha256"] = digest(patch)
                     if row["sha256"] != expected:
                         raise ValueError("Patch differs from actual #748 download")
+                    if name == "CVE-2026-8168-qtsvg-6.8-0001.diff":
+                        apply_svg_prerequisite(root, out)
                     forward = run(["git", "apply", "--check", str(patch)], cwd=root, check=False)
                     (out / (name + ".forward.log")).write_bytes(forward.stdout)
                     if forward.returncode == 0:
                         run(["git", "apply", str(patch)], cwd=root)
                         row["status"] = "APPLIED_TO_TRIAL_SOURCE"
+                        if name == "CVE-2026-8168-qtsvg-6.8-0001.diff":
+                            if digest(root / "src/svg/qsvgstyle_p.h") != SVG_STYLE_AFTER_SECURITY:
+                                raise ValueError("SVG security output differs from local apply")
+                            row["status"] = "APPLIED_AFTER_OFFICIAL_PREREQUISITE"
                     else:
                         reverse = run(["git", "apply", "--check", "--reverse", str(patch)],
                                       cwd=root, check=False)
@@ -183,12 +251,15 @@ def trial(out):
                             row["status"] = "REVERSE_CONTEXT_MATCH_REVIEW_REQUIRED"
                         else:
                             retain_conflict(root, out / "failed-context" / name, forward.stdout)
-                            if name in CONTEXT_ADAPTATIONS and adapt_reviewed_context(name, root, patch, out):
+                            if name == "CVE-2025-3512-qtbase-6.8.diff" and reviewed_markdown_existing_fix(root, out):
+                                row["status"] = "REVIEWED_EXISTING_FIX_TEST_PENDING"
+                            elif name in CONTEXT_ADAPTATIONS and adapt_reviewed_context(name, root, patch, out):
                                 row["status"] = "CONTEXT_ADJUSTED_TRIAL_SOURCE"
                             else:
                                 failed = True
                 except (OSError, ValueError, subprocess.SubprocessError) as error:
                     (out / (name + ".error.txt")).write_text(str(error) + "\n", encoding="utf-8")
+                    row["status"] = "BLOCKED_OR_FAILED"
                     failed = True
                 writer.writerow(row)
                 report.flush()
@@ -198,6 +269,9 @@ def trial(out):
     return 1 if failed else 0
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: qt_685_patch_feasibility.py NEW_OUTPUT")
-    raise SystemExit(trial(pathlib.Path(sys.argv[1]).resolve()))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=pathlib.Path)
+    parser.add_argument("--source-root", type=pathlib.Path)
+    args = parser.parse_args()
+    raise SystemExit(trial(args.output.resolve(),
+                           args.source_root.resolve() if args.source_root else None))
