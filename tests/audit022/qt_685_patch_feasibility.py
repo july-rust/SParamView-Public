@@ -17,6 +17,14 @@ import tempfile
 from qt_security_patch_trial import BASE, PATCHES, digest
 
 TAG = "v6.8.5-lts-lgpl"
+SOURCE_COMMITS = {
+    "qtbase": "feb9556bde250306b5a1157aaccb76106844909e",
+    "qtsvg": "8a5de5f011591918891e506244725347aa9c1ab4",
+}
+SOURCE_TREES = {
+    "qtbase": "dd949afb236e85a6659edd65cfa3af10dd98c7df",
+    "qtsvg": "c9c5afce6bdf5123b4b0abfc9fad3e167480d9c0",
+}
 PATCH_SHA256 = (
     "1e562a9f4a2cded2034e5e719c1e7dbc5cad6c0e3438940081e4b3371949cbb6",
     "d8d74a9e66845a0398fda9b53fc9a332fe7c91b6ca3aaba841aae63f8b780dc6",
@@ -52,10 +60,12 @@ def fetch_source(module, root, out):
     run(["git", "init", "-q", str(root)])
     run(["git", "fetch", "--depth=1", "--no-tags", url, ref + ":" + ref], cwd=root)
     commit = run(["git", "rev-parse", ref + "^{commit}"], cwd=root).stdout.decode().strip()
-    if commit != refs.get(ref + "^{}", refs[ref]):
+    if commit != refs.get(ref + "^{}", refs[ref]) or commit != SOURCE_COMMITS[module]:
         raise ValueError("Official source tag changed during fetch")
     run(["git", "checkout", "--detach", commit], cwd=root)
     tree = run(["git", "rev-parse", "HEAD^{tree}"], cwd=root).stdout.decode().strip()
+    if tree != SOURCE_TREES[module]:
+        raise ValueError("Official source tree differs from #749")
     if run(["git", "status", "--porcelain"], cwd=root).stdout:
         raise ValueError("Initial source checkout not clean")
     (out / (module + "-source.json")).write_text(json.dumps(
@@ -75,6 +85,64 @@ def retain_conflict(root, output, log):
             raise ValueError("Unsafe conflict path")
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(candidate.read_bytes())
+
+# Adapt only the exact reviewed conflict files from #749. These are
+# context adjustments, not independent security fixes. All upstream
+# changed lines and all other hunks (including tests) remain required.
+CONTEXT_ADAPTATIONS = {
+    "CVE-2026-19248-qtbase-6.8.diff": (
+        "src/xml/dom/qdom.cpp",
+        "71bb5e2883070ba248cae20998209e0f8d2380725bb007c89971ea4f55b64feb",
+        "c3a8d2ccaa7d1e827f291caec044dc0d287ec8b984e572b990cb062fb5b8797f",
+        (("     }\n }\n \ndiff --git a/tests/auto/xml/dom/qdom/tst_qdom.cpp",
+          "     }\n     first = nullptr;\n     last = nullptr;\n }\n \ndiff --git a/tests/auto/xml/dom/qdom/tst_qdom.cpp"),),
+    ),
+    "CVE-2026-82292-qtbase-6.8.diff": (
+        "src/xml/dom/qdomhelpers.cpp",
+        "39759e32ad6d65dbc85864f18fa3bef693db90570fc0137918d103e1252fcf4c",
+        "74555ea784fcea43ea575f04271d4b0083a034b683462345e52d0a1e3baf280e",
+        (("     node->appendChild(n.get());\n \n@@",
+          "     node->appendChild(n.get());\n     Q_UNUSED(n.release());\n@@"),),
+    ),
+    "CVE-2026-8168-qtsvg-6.8-0002.diff": (
+        "src/svg/qsvgtinydocument.cpp",
+        "5454c504101d18beefdd66efbebfb6663c9d6c75754e09c6592e755e36915027",
+        "ff0b95142ea55e86272d0da909dc125a374de5c34bd25b94a2e6087b97843520",
+        (("-    = default;\n+{\n", " {\n"),
+         ("+        releaseDescendants();\n+}\n",
+          "+        releaseDescendants();\n }\n")),
+    ),
+}
+
+
+def adapt_reviewed_context(name, root, patch, out):
+    relative, pre_hash, post_hash, replacements = CONTEXT_ADAPTATIONS[name]
+    source = root / relative
+    if digest(source) != pre_hash:
+        raise ValueError("Conflict source differs from reviewed #749 bytes")
+    data = patch.read_bytes().decode("utf-8")
+    for old, new in replacements:
+        if data.count(old) != 1:
+            raise ValueError("Reviewed patch context is not unique")
+        data = data.replace(old, new)
+    adjusted = out / (name + ".context-adjusted.diff")
+    adjusted.write_bytes(data.encode("utf-8"))
+    check = run(["git", "apply", "--recount", "--check", str(adjusted)],
+                cwd=root, check=False)
+    (out / (name + ".adjusted-check.log")).write_bytes(check.stdout)
+    if check.returncode:
+        retain_conflict(root, out / "adjusted-failed-context" / name, check.stdout)
+        return False
+    run(["git", "apply", "--recount", str(adjusted)], cwd=root)
+    if digest(source) != post_hash:
+        raise ValueError("Adjusted source differs from locally checked result")
+    (out / (name + ".adjusted-receipt.json")).write_text(json.dumps(
+        dict(original_patch_sha256=digest(patch), adjusted_patch_sha256=digest(adjusted),
+             reviewed_source_sha256=pre_hash, resulting_source_sha256=post_hash,
+             scope="full patch applied, no runtime or CVE closure"), indent=2) + "\n",
+        encoding="utf-8")
+    return True
+
 
 def trial(out):
     out.mkdir(parents=True, exist_ok=False)
@@ -115,7 +183,10 @@ def trial(out):
                             row["status"] = "REVERSE_CONTEXT_MATCH_REVIEW_REQUIRED"
                         else:
                             retain_conflict(root, out / "failed-context" / name, forward.stdout)
-                            failed = True
+                            if name in CONTEXT_ADAPTATIONS and adapt_reviewed_context(name, root, patch, out):
+                                row["status"] = "CONTEXT_ADJUSTED_TRIAL_SOURCE"
+                            else:
+                                failed = True
                 except (OSError, ValueError, subprocess.SubprocessError) as error:
                     (out / (name + ".error.txt")).write_text(str(error) + "\n", encoding="utf-8")
                     failed = True
