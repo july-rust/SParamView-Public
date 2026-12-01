@@ -511,6 +511,7 @@ inline const auto &catalogEntries() {
     {"Cannot create staged project cache", "프로젝트 준비 Cache를 생성할 수 없습니다.", "プロジェクト準備用キャッシュを作成できません。"},
     {"Preset save failed", "프리셋 저장 실패", "プリセットの保存に失敗しました"},
     {"Cannot open preset", "프리셋을 열 수 없습니다.", "プリセットを開けません。"},
+    {"Preset file is too large", "프리셋 파일이 너무 큽니다.", "プリセットファイルが大きすぎます。"},
     {"Not an SParamView limit preset", "SParamView 판정 기준 프리셋이 아닙니다.", "SParamView判定基準プリセットではありません。"},
     {"TDR uses Target ± Tolerance.", "TDR은 목표값 ± 허용 편차를 사용합니다.", "TDRは目標値 ± 許容偏差を使用します。"},
     {"Expected format: GHz, dB", "필요한 형식: GHz, dB", "必要な形式: GHz, dB"},

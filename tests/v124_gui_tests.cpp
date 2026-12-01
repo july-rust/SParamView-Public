@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "project_json.hpp"
 #include <fstream>
 #include <iostream>
 static void require(bool ok,const char *message){if(!ok)throw si::Error(message);}
@@ -18,6 +19,42 @@ struct WorkspaceProbe {
   w.revisions={r};w.revisionBox->addItem(r.name);w.rebuildChannels();w.dirty=false;
  }
  static void run(const QString &test,const QString &dir) {
+  if (test=="bounded_json") {
+   QTemporaryDir isolated(QDir(dir).filePath("bounded-json-XXXXXX"));
+   require(isolated.isValid(),"Cannot create JSON fixture directory");
+   const auto path=QDir(isolated.path()).filePath("input.json");
+   const auto load=[&] { return sparamview::readBoundedProjectJson(path,"open","size","format"); };
+   const auto write=[&](const QByteArray &bytes) {
+    QFile f(path);
+    require(f.open(QIODevice::WriteOnly|QIODevice::Truncate),"Cannot create JSON fixture");
+    require(f.write(bytes)==bytes.size(),"Cannot write JSON fixture");
+   };
+   const auto reject=[&](const char *reason) {
+    bool rejected=false;
+    try { (void)load(); }
+    catch (const si::Error &e) { rejected=std::string(e.what())==reason; }
+    require(rejected,"Wrong bounded JSON rejection");
+   };
+   reject("open");
+   write("{");
+   reject("format");
+   write("[]");
+   reject("format");
+   const QByteArray valid("{\"format\":\"SIAnalyzerLimitPreset\"}");
+   write(valid);
+   require(load().value("format").toString()=="SIAnalyzerLimitPreset","Valid preset rejected");
+   QByteArray exact=valid;
+   exact.append(QByteArray(qsizetype(sparamview::maxProjectJsonBytes)-exact.size(),' '));
+   write(exact);
+   require(load().value("format").toString()=="SIAnalyzerLimitPreset","Exact JSON budget rejected");
+   exact.append(' ');
+   write(exact);
+   reject("size");
+   QFile saved(path);
+   require(saved.open(QIODevice::ReadOnly),"JSON fixture lost");
+   require(saved.readAll()==exact,"Rejected JSON input was modified");
+   return;
+  }
   MainWindow w;setup(w,dir);
   if(test=="reuse") {
    w.channels->item(1)->setCheckState(Qt::Unchecked);w.metricButtons[1]->click();settle(w);

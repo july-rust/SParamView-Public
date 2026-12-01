@@ -1,3 +1,5 @@
+#include "project_json.hpp"
+
 void MainWindow::newWorkspace() {
   if (busy) return;
   // Refuse to retire a directory that no longer belongs to this session.
@@ -136,18 +138,12 @@ void MainWindow::loadProject(QString path, bool rememberDirectory) {
   if (busy)
     return;
   try {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-      throw si::Error("Cannot open project");
-    if (file.size() > 16 * 1024 * 1024)
-      throw si::Error("Project file is too large");
-    QJsonParseError err;
-    auto doc = QJsonDocument::fromJson(file.readAll(), &err);
-    if (err.error != QJsonParseError::NoError ||
-        doc["format"].toString() != "SIAnalyzerProject" ||
-        doc["schema"].toInt() != 1)
+    auto obj = sparamview::readBoundedProjectJson(
+        path, "Cannot open project", "Project file is too large",
+        "Invalid/unsupported project format");
+    if (obj["format"].toString() != "SIAnalyzerProject" ||
+        obj["schema"].toInt() != 1)
       throw si::Error("Invalid/unsupported project format");
-    auto obj = doc.object();
     auto sources = obj["revisions"].toArray();
     auto loaded = std::make_shared<std::vector<Revision>>();
     QDir base = QFileInfo(path).absoluteDir();
@@ -320,10 +316,9 @@ void MainWindow::preset(bool save) {
           f.write(bytes) != bytes.size() || !f.commit())
         throw si::Error("Preset save failed");
     } else {
-      QFile f(path);
-      if (!f.open(QIODevice::ReadOnly))
-        throw si::Error("Cannot open preset");
-      auto obj = QJsonDocument::fromJson(f.readAll()).object();
+      auto obj = sparamview::readBoundedProjectJson(
+          path, "Cannot open preset", "Preset file is too large",
+          "Not an SParamView limit preset");
       if (obj["format"].toString() != "SIAnalyzerLimitPreset")
         throw si::Error("Not an SParamView limit preset");
       syncSettings();
