@@ -519,6 +519,14 @@ jobs:
           python scripts/publish_release.py --smoke-windows candidate '${{ needs.prepare.outputs.version }}' x64 '${{ matrix.validation_dir }}/user-package'
           if ($LASTEXITCODE -ne 0) { throw 'User ZIP qualification failed' }
 
+      - name: Compare official and candidate QA navigation on native Windows x64
+        if: matrix.arch == 'x64' && (github.head_ref == 'fix/022-audit-remediation' || needs.prepare.outputs.version == '1.4.5')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tests/audit022/benchmark_native_navigation.py windows candidate '${{ needs.prepare.outputs.version }}' x64 validation-windows-x64/navigation-paired
+          if ($LASTEXITCODE -ne 0) { throw 'Native paired x64 benchmark failed' }
+
       - name: Upload user and QA ZIP candidates
         uses: actions/upload-artifact@v6
         with:
@@ -671,6 +679,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ARM64 candidate download failed' }
           python scripts/publish_release.py --smoke-windows candidate '${{ needs.prepare.outputs.version }}' ARM64 "$env:RUNNER_TEMP/native-arm64-v${{ needs.prepare.outputs.version }}/user-package"
           if ($LASTEXITCODE -ne 0) { throw 'ARM64 user ZIP qualification failed' }
+
+      - name: Compare official and candidate QA navigation on native Windows ARM64
+        if: github.head_ref == 'fix/022-audit-remediation' || needs.prepare.outputs.version == '1.4.5'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tests/audit022/benchmark_native_navigation.py windows candidate '${{ needs.prepare.outputs.version }}' ARM64 "$env:RUNNER_TEMP/native-arm64-v${{ needs.prepare.outputs.version }}/navigation-paired"
+          if ($LASTEXITCODE -ne 0) { throw 'Native paired ARM64 benchmark failed' }
 
       - name: Upload native ARM64 validation evidence
         if: always()
@@ -825,6 +841,26 @@ jobs:
           print(json.dumps(result,indent=2))
           (evidence/"comparison.json").write_text(json.dumps(result,indent=2)+"\n")
           PY
+
+      - name: Compare v1.4.4 and candidate navigation on native Cocoa
+        if: github.head_ref == 'fix/022-audit-remediation' || needs.prepare.outputs.version == '1.4.5'
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=7c67adf4dd8e124ae27b109a91ba4338c111be7f
+          git fetch --no-tags --depth=1 origin "$baseline"
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          mkdir "$temp/source"
+          git archive "$baseline" | tar -xf - -C "$temp/source"
+          test "$(git hash-object "$temp/source/tests/navigation_tests.cpp")" = bc5dc0b8be44a09f94f78ff069b395be9d106542
+          cmp "$temp/source/tests/settings_cases.hpp" tests/settings_cases.hpp
+          cmake -S "$temp/source" -B "$temp/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT/lib/cmake" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_DEPLOYMENT_TARGET"
+          cmake --build "$temp/build" --target si_navigation_tests --parallel 3
+          mkdir -p "$temp/build/fonts"
+          cp -R build-macos/fonts/. "$temp/build/fonts/"
+          python3 tests/audit022/benchmark_native_navigation.py mac "$temp/build/si_navigation_tests" "$PWD/build-macos/si_navigation_tests" "$PWD/build-macos/022-native-paired"
 
       - name: Qualify isolated failures and native Cocoa dialogs
         run: python3 tests/run_failure_qualification.py build-macos/si_failure_probe build-macos/failure-qualification --platform cocoa
@@ -1045,6 +1081,10 @@ jobs:
             build-macos/Testing/Temporary/*.log
             build-macos/workspace-test-macos/*.json
             build-macos/navigation-test-macos/benchmark.json
+            build-macos/022-native-paired/comparison.json
+            build-macos/022-native-paired/measurements.csv
+            build-macos/022-native-paired/*/benchmark.json
+            build-macos/022-native-paired/*/process.log
             build-macos/01261-paired/comparison.json
             build-macos/01261-paired/*/benchmark.json
             build-macos/failure-qualification/

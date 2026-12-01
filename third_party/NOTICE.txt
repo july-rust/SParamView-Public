@@ -9,6 +9,10 @@ third-party notices. License texts are in Qt-LICENSES. The corresponding Qt Base
 The archives are not embedded in the binary packages. Official corresponding upstream source archives:
 Qt Base: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz
 Qt SVG: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtsvg-everywhere-src-6.8.3.tar.xz
+Official upstream archive SHA-256 values (Qt download mirror metadata):
+Qt Base: 56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80
+Qt SVG: 35eb516460f00f264eb504baa253432384351cf23fb9980a5857190e8deef438
+License terms: https://doc.qt.io/qt-6.8/licensing.html
 The exact module set depends on platform deployment and is recorded by the package runtime inventory.
 This application's license does not prohibit modification, relinking, or
 reverse engineering for debugging modifications of LGPL components.
@@ -23,5 +27,5 @@ Copyright (c) 2010 NAVER Corporation. SIL Open Font License 1.1.
 See NanumGothic-OFL.txt.
 
 Noto Sans JP font: SIL Open Font License 1.1, see NotoSansJP-OFL.txt in the macOS third_party directory or the fonts directory.
-Current Windows builds use MSVC; runtime redistribution terms are those of the applicable Microsoft Visual C++ Redistributable.
+Current Windows builds use MSVC; runtime redistribution terms are those of the applicable Microsoft Visual C++ Redistributable. Official Visual Studio 2022 distributable file list: https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution
 Windows x64 and ARM64 candidate ZIP inventory (CI 732): Qt6Core, Qt6Gui, Qt6Widgets, Qt6Network, Qt6Svg, Qt plugins, msvcp140 family, vcruntime140 family, concrt140 and vccorlib140. Windows x64 additionally includes the deployed D3D compiler/software OpenGL DLLs; do not infer ARM64 availability from x64. QtConcurrent does not appear as a separate DLL in these inventories. See the exact package inventory for the delivered build.
