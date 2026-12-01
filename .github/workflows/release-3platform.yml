@@ -252,6 +252,15 @@ jobs:
           print('PASS: 13 original arithmetic examples (document text review separate)')
           PY
 
+      - name: Verify offline documentation integrity on exact tracked source
+        shell: bash
+        run: |
+          set -euo pipefail
+          tree="$(mktemp -d)"
+          trap 'rm -rf "$tree"' EXIT
+          git archive --format=tar HEAD | tar -xf - -C "$tree"
+          python tests/audit022/check_docs.py "$tree" build-core/audit022/documentation
+
       - name: Validate exact original numerical audit IDs
         run: python tests/audit022/verify_ids.py core build-core
 
@@ -289,6 +298,8 @@ jobs:
             build-core/021_Performance_Comparison.csv
             build-core/022_Performance_Comparison.csv
             build-core/audit022/performance/advanced-performance.csv
+            build-core/audit022/022_Original_Cache_Performance.csv
+            build-core/audit022/documentation/
             build-core/audit022/022_Source_Audit_Inventory.csv
             build-core/audit022/doc-examples.csv
             build-core/audit022/quality/

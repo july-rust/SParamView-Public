@@ -15,3 +15,17 @@ Fresh GCC 14.2 Release si_cli built from the exact source archive of CI #741 (ar
 ## Outstanding
 
 Final native responsiveness, real-data workload, original 76 physical assertions, whole-source semantic audit and final release-specific qualification remain open. The candidate is not released. The original private files were not available in the current local workspace; no synthetic replacement is accepted.
+
+## Actual two-version result (CI #742)
+
+The pinned official v1.4.4 and the 3a4c1d3d candidate were separately built on one runner. All 90 measured rows, 30 analytical S21 checks and 15 byte-identical pairs passed. Median end-to-end process times (ms):
+
+| Ports / points | Cold base / candidate | Warm base / candidate | Trace benchmark base / candidate |
+|---|---:|---:|---:|
+| 2 / 1001 | 3.410 / 3.347 | 1.818 / 1.836 | 8.236 / 8.246 |
+| 2 / 20001 | 29.943 / 29.884 | 6.753 / 6.655 | 132.893 / 132.594 |
+| 8 / 1001 | 17.052 / 17.109 | 4.486 / 4.454 | 11.013 / 10.743 |
+| 36 / 501 | 139.503 / 141.125 | 24.651 / 24.614 | 28.043 / 28.022 |
+| 64 / 1001 | 852.337 / 861.476 | 141.337 / 140.991 | 148.324 / 147.981 |
+
+All ratios from the CI log range from 0.9755 to 1.0116. Descriptive timings, not a user-approved SLA. The new raw CSV was accidentally omitted from the artifact upload list: the log supports the measurements, but per-trial CPU/RSS and trace timings cannot be independently recovered from this run. The upload path has been added; repeat and retain raw evidence. See [Core log](https://github.com/july-rust/SParamView-Public/actions/runs/46561436446/job/142349735319).
