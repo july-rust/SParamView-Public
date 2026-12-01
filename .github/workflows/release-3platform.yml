@@ -230,6 +230,7 @@ jobs:
           cmake -S "$RUNNER_TEMP/baseline022" -B "$RUNNER_TEMP/build022" -DSI_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
           cmake --build "$RUNNER_TEMP/build022" --target si_cli si_channel_analysis --parallel 2
           python tests/benchmark_cache_021.py "$RUNNER_TEMP/build022/si_cli" build-core/si_cli build-core/022_Performance_Comparison.csv
+          python tests/audit022/benchmark_original_cache.py "$RUNNER_TEMP/build022/si_cli" build-core/si_cli build-core/audit022/022_Original_Cache_Performance.csv
           out="$PWD/build-core/audit022/performance"
           mkdir -p "$out/base" "$out/head"
           for kind in eye icn; do
