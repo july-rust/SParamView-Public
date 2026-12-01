@@ -1,0 +1,262 @@
+"""Native diagnostic source builds of the exact Linux-qualified Qt trial.
+
+No final package, release receipt or claim of exhaustive CVE remediation.
+Only public inputs. Verify native compiler, deployment tools and app binaries.
+"""
+import argparse
+import csv
+import hashlib
+import json
+import os
+import pathlib
+import platform
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+from qt_685_source_build import checked, validate_source
+from qt_security_patch_trial import digest
+
+# Exact Linux #18 build diffs, normalized only for Git abbreviation width.
+DIFFS = {
+    "qtbase": "5a43f819b9fb5400efde933c1bc5146a6a38e1ef83f7a498043efe486fad606f",
+    "qtsvg": "3af6ff1baa209f8af31895f1e99506367f6003370f574ae9b2d2bc84821d48c9",
+}
+ARCH = {"windows-x64": "amd64", "windows-arm64": "arm64", "macos-arm64": "arm64"}
+
+def normalized_diff(path):
+    return hashlib.sha256(re.sub(rb"(?m)^index [0-9a-f]+\.\.[0-9a-f]+(?= |$)",
+                                 b"index <normalized>", path.read_bytes())).hexdigest()
+
+def require_tests(path, expected=None, count=None):
+    cases = ET.parse(path).findall(".//testcase")
+    names = [x.get("name") for x in cases]
+    if not cases or len(names) != len(set(names)):
+        raise ValueError("Missing or duplicate tests: " + path.name)
+    if expected is not None and set(names) != expected:
+        raise ValueError("Wrong upstream test set: " + path.name)
+    if count is not None and len(cases) != count:
+        raise ValueError("Unexpected application test count: " + path.name)
+    if any(x.find("failure") is not None or x.find("error") is not None
+           or x.find("skipped") is not None for x in cases):
+        raise ValueError("Failed or skipped test: " + path.name)
+    return len(cases)
+
+def pe(path, target, app):
+    sys.path.insert(0, str(app / "scripts"))
+    from verify_pe_machine import pe_info
+    expected = 0xAA64 if target.endswith("arm64") else 0x8664
+    actual = pe_info(path)["machine"]
+    if actual != expected:
+        raise ValueError(f"Non-native PE image: {path} {actual:#x}")
+    return actual
+
+def macho(path, minimum=None):
+    arches = subprocess.check_output(["lipo", "-archs", str(path)], text=True).strip()
+    if arches != "arm64":
+        raise ValueError("Non-native Mach-O: " + str(path) + " " + arches)
+    if minimum:
+        loads = subprocess.check_output(["otool", "-l", str(path)], text=True)
+        versions = re.findall(r"^\s+minos\s+([0-9.]+)", loads, re.M)
+        if not versions:
+            versions = re.findall(r"^\s+version\s+([0-9.]+)\s*\n\s+sdk", loads, re.M)
+        if not versions or any(tuple(map(int, v.split(".")))[:2] > minimum for v in versions):
+            raise ValueError("Deployment target missing or exceeds 12.0: " + str(path))
+        return versions
+    return []
+
+def configure_qt_base(src, base, sdk, args, env, out, windows):
+    # Use the same explicit CMake options as the verified Linux configure
+    # invocation; single-config Ninja, shared Release, no default test builds.
+    flags = ["-DQT_INTERNAL_CALLED_FROM_CONFIGURE=TRUE", "-DBUILD_SHARED_LIBS=ON",
+             "-DQT_BUILD_EXAMPLES=OFF", "-DQT_BUILD_TESTS=ON",
+             "-DQT_BUILD_TESTS_BY_DEFAULT=OFF", "-DCMAKE_BUILD_TYPE=Release",
+             "-DCMAKE_INSTALL_PREFIX=" + str(sdk), *args]
+    checked(["cmake", "-S", src / "qtbase", "-B", base, "-G", "Ninja", *flags],
+            base, out, "qtbase-configure", env)
+
+def build(target, src, out, work, app):
+    windows = target.startswith("windows")
+    machine = platform.machine().lower()
+    if windows:
+        if sys.platform != "win32" or machine not in (
+                ("amd64", "x86_64") if target.endswith("x64") else ("arm64", "aarch64")):
+            raise ValueError("Native Windows Python and OS required: " + machine)
+        if os.environ.get("VSCMD_ARG_HOST_ARCH", "").lower() not in (
+                ("x64", "amd64") if target.endswith("x64") else ("arm64",)):
+            raise ValueError("Visual Studio host compiler is not native")
+        if os.environ.get("VSCMD_ARG_TGT_ARCH", "").lower() not in (
+                ("x64", "amd64") if target.endswith("x64") else ("arm64",)):
+            raise ValueError("Visual Studio target compiler is not native")
+    elif sys.platform != "darwin" or machine != "arm64":
+        raise ValueError("Native macOS Apple Silicon required")
+    rows = validate_source(src, out)
+    for module, expected in DIFFS.items():
+        if normalized_diff(out / (module + "-build-source.diff")) != expected:
+            raise ValueError("Patched source differs from #18 Linux source: " + module)
+    work.mkdir(parents=True, exist_ok=False)
+    sdk, base, svg, product, stage = (work / n for n in ("sdk", "base", "svg", "app", "stage"))
+    base.mkdir()
+    svg.mkdir()
+    env = {k: v for k, v in os.environ.items()
+           if not k.upper().startswith(("QT_", "QML", "SPARAMVIEW_", "DYLD_"))
+           and k.upper() not in ("CMAKE_PREFIX_PATH", "LD_LIBRARY_PATH")}
+    env["CMAKE_BUILD_PARALLEL_LEVEL"] = "2"
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    args = []
+    if windows:
+        compiler = shutil.which("cl.exe", path=env["PATH"])
+        if not compiler:
+            raise ValueError("MSVC compiler unavailable")
+        pe(pathlib.Path(compiler), target, app)
+        (out / "compiler-identity.json").write_text(json.dumps(
+            dict(path=compiler, sha256=digest(pathlib.Path(compiler)),
+                 machine=machine, host=env.get("VSCMD_ARG_HOST_ARCH"),
+                 target=env.get("VSCMD_ARG_TGT_ARCH")), indent=2), encoding="utf-8")
+        args = ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl",
+                "-DCMAKE_OBJECT_PATH_MAX=220"]
+    else:
+        env["MACOSX_DEPLOYMENT_TARGET"] = "12.0"
+        args = ["-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"]
+        checked(["xcodebuild", "-version"], work, out, "xcode-version", env)
+    checked(["cmake", "--version"], work, out, "cmake-version", env)
+    configure_qt_base(src, base, sdk, args, env, out, windows)
+    checked(["cmake", "--build", base, "--parallel", "2"], work, out, "qtbase-build", env)
+    checked(["cmake", "--install", base], work, out, "qtbase-install", env)
+    env["PATH"] = str(sdk / "bin") + os.pathsep + env["PATH"]
+    checked(["cmake", "--build", base, "--target", "tst_qtextmarkdownimporter",
+             "tst_qdom", "--parallel", "2"], work, out, "qtbase-regression-build", env)
+    checked(["ctest", "--test-dir", base, "--output-on-failure", "--no-tests=error",
+             "-R", "^(tst_qtextmarkdownimporter|tst_qdom)$",
+             "--output-junit", out / "qtbase-regressions.xml"], work, out,
+            "qtbase-regression", env)
+    require_tests(out / "qtbase-regressions.xml", {"tst_qtextmarkdownimporter", "tst_qdom"})
+    checked(["cmake", "-S", src / "qtsvg", "-B", svg, "-G", "Ninja",
+             "-DQT_INTERNAL_CALLED_FROM_CONFIGURE=TRUE", "-DBUILD_SHARED_LIBS=ON",
+             "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_PREFIX=" + str(sdk),
+             "-DCMAKE_PREFIX_PATH=" + str(sdk), "-DQt6_DIR=" + str(sdk / "lib/cmake/Qt6"),
+             "-DQT_BUILD_TESTS=ON", "-DQT_BUILD_TESTS_BY_DEFAULT=OFF",
+             "-DQT_BUILD_EXAMPLES=OFF", *args], work, out, "qtsvg-configure", env)
+    checked(["cmake", "--build", svg, "--parallel", "2"], work, out, "qtsvg-build", env)
+    checked(["cmake", "--install", svg], work, out, "qtsvg-install", env)
+    checked(["cmake", "--build", svg, "--target", "tst_qsvgrenderer", "--parallel", "2"],
+            work, out, "qtsvg-regression-build", env)
+    checked(["ctest", "--test-dir", svg, "--output-on-failure", "--no-tests=error",
+             "-R", "^tst_qsvgrenderer$", "--output-junit", out / "qtsvg-regressions.xml"],
+            work, out, "qtsvg-regression", env)
+    require_tests(out / "qtsvg-regressions.xml", {"tst_qsvgrenderer"})
+    checked(["cmake", "-S", app, "-B", product, "-G", "Ninja",
+             "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=" + str(sdk),
+             "-DQt6_DIR=" + str(sdk / "lib/cmake/Qt6"),
+             "-DPython3_EXECUTABLE=" + sys.executable, *args],
+            work, out, "app-configure", env)
+    checked(["cmake", "--build", product, "--parallel", "2"], work, out, "app-build", env)
+    checked(["ctest", "--test-dir", product, "--output-on-failure", "--no-tests=error",
+             "--output-junit", out / "app-regressions.xml"], work, out, "app-regression", env)
+    count = require_tests(out / "app-regressions.xml", count=98 if windows else 93)
+    checked(["cmake", "--install", product, "--prefix", stage],
+            work, out, "app-install", env)
+    # Record exact SDK module and tool identities. For deployment compare
+    # unchanged Windows DLL bytes, or use macOS install-name/rpath checks.
+    inventory = []
+    if windows:
+        tool = sdk / "bin/windeployqt.exe"
+        pe(tool, target, app)
+        executable = stage / "SParamView.exe"
+        pe(executable, target, app)
+        args_deploy = ["--release", "--no-translations", "--no-compiler-runtime",
+                       "--no-system-dxc-compiler"]
+        if target.endswith("arm64"):
+            args_deploy.append("--no-opengl-sw")
+        checked([tool, *args_deploy, executable], stage, out, "native-deploy", env)
+        for module in ("Core", "Gui", "Widgets", "Svg"):
+            source = sdk / "bin" / ("Qt6" + module + ".dll")
+            pe(source, target, app)
+            dest = stage / source.name
+            # SVG may not be deployed if no consumer is present. If shipped,
+            # require exact source-built bytes. Other modules are mandatory.
+            if not dest.exists() and module == "Svg":
+                continue
+            if digest(dest) != digest(source):
+                raise ValueError("Wrong deployed Qt module: " + module)
+        platform_plugin = stage / "platforms/qwindows.dll"
+        if digest(platform_plugin) != digest(sdk / "plugins/platforms/qwindows.dll"):
+            raise ValueError("Wrong deployed platform plugin")
+        for file in sorted(stage.rglob("*")):
+            if file.is_file() and file.suffix.lower() in (".dll", ".exe"):
+                pe(file, target, app)
+                inventory.append((str(file.relative_to(stage)), file.stat().st_size, digest(file), ""))
+        # Remove SDK bin from DLL search path. This is an isolated native
+        # smoke with the runner's installed CRT, not a redistributable package.
+        clean = dict(env)
+        clean["PATH"] = os.pathsep.join((str(stage),
+                         str(pathlib.Path(env["SystemRoot"]) / "System32"), env["SystemRoot"]))
+        clean["QT_QPA_PLATFORM"] = "windows"
+        clean["QT_PLUGIN_PATH"] = str(stage)
+    else:
+        tool = sdk / "bin/macdeployqt"
+        macho(tool)
+        bundle = stage / "SParamView.app"
+        macos = bundle / "Contents/MacOS"
+        resources = bundle / "Contents/Resources"
+        macos.mkdir(parents=True)
+        resources.mkdir()
+        executable = macos / "SParamView"
+        shutil.copy2(stage / "SParamView", executable)
+        shutil.copytree(stage / "fonts", macos / "fonts")
+        (bundle / "Contents/Info.plist").write_bytes(plistlib.dumps(
+            dict(CFBundleExecutable="SParamView", CFBundleIdentifier="com.july.sparamview.audit",
+                 CFBundleName="SParamView", CFBundlePackageType="APPL",
+                 CFBundleVersion="1.4.4.0", CFBundleShortVersionString="1.4.4",
+                 LSMinimumSystemVersion="12.0", NSHighResolutionCapable=True)))
+        checked([tool, bundle, "-always-overwrite", "-verbose=2"], stage, out, "native-deploy", env)
+        checked(["codesign", "--force", "--deep", "--sign", "-", bundle],
+                stage, out, "native-ad-hoc-sign", env)
+        checked(["codesign", "--verify", "--deep", "--strict", bundle],
+                stage, out, "native-ad-hoc-verify", env)
+        for file in sorted(bundle.rglob("*")):
+            if file.is_file() and not file.is_symlink():
+                description = subprocess.check_output(["file", "-b", str(file)], text=True)
+                if "Mach-O" in description:
+                    versions = macho(file, (12, 0))
+                    inventory.append((str(file.relative_to(stage)), file.stat().st_size,
+                                      digest(file), ";".join(versions)))
+        checked(["otool", "-L", executable], stage, out, "app-runtime", env)
+        dependencies = (out / "app-runtime.log").read_text()
+        for module in ("Core", "Gui", "Widgets"):
+            if not re.search(r"@rpath/Qt" + module + r"\.framework/", dependencies):
+                raise ValueError("Expected deployed Qt framework missing: " + module)
+            framework = bundle / "Contents/Frameworks" / ("Qt" + module + ".framework")
+            if not framework.is_dir():
+                raise ValueError("Deployed framework directory missing: " + module)
+        clean = dict(env)
+        clean["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+        clean["QT_QPA_PLATFORM"] = "cocoa"
+    if not inventory:
+        raise ValueError("Empty deployment architecture inventory")
+    with (out / "deployed-native-inventory.csv").open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(("relative_path", "bytes", "sha256", "min_os"))
+        writer.writerows(inventory)
+    # The application self-test uses synthetic fixtures only.
+    checked([executable, "--selftest"], stage, out, "deployed-native-selftest", clean)
+    (out / "native-build-scope.json").write_text(json.dumps(
+        dict(status="SCOPED_NATIVE_BUILD_DEPLOY_REGRESSION_PASS", target=target,
+             machine=machine, source_diff_sha256_normalized=DIFFS,
+             patches=len(rows), app_ctest_count=count, upstream_ctest_count=3,
+             deployment_binary_count=len(inventory), deploy_tool_sha256=digest(tool),
+             scope="source-built Qt diagnostic and synthetic native deployment smoke only; "
+                   "not final release, complete advisory closure, CRT redistribution, "
+                   "notarization, older OS runtime execution or private workload acceptance"),
+        indent=2) + "\n", encoding="utf-8")
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", choices=ARCH)
+    for name in ("source", "evidence", "work", "app"):
+        parser.add_argument(name, type=pathlib.Path)
+    args = parser.parse_args()
+    build(args.target, *(getattr(args, n).resolve() for n in ("source", "evidence", "work", "app")))
