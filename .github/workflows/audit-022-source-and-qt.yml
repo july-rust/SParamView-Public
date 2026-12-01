@@ -172,12 +172,32 @@ jobs:
             grep -F '/LICENSES/GPL-3.0-only.txt' "$out/$module-members.txt"
           done
           printf '%s\n' 'PASS: exact official Qt source archives available; license members present. Not a certification of corresponding binary build, vulnerability closure or legal compliance.' | tee "$out/status.txt"
-          python3 "$GITHUB_WORKSPACE/tests/audit022/qt_security_patch_trial.py" "$work" "$out/patch-trial"
       - name: Preserve source availability evidence only
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: audit022-qt-source-delivery
           path: ${{ runner.temp }}/qt-source-delivery/
+          if-no-files-found: error
+          retention-days: 14
+
+  qt_685_patch_feasibility:
+    if: github.head_ref == 'fix/022-audit-remediation'
+    name: SEC-01 public Qt 6.8.5 source patch feasibility (not runtime qualification)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify pinned 6.8 patch bytes and trial the official LGPL source tag
+        run: python3 tests/audit022/qt_685_patch_feasibility.py "$RUNNER_TEMP/qt685-trial"
+      - name: Retain patch and conflict evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit023-qt685-patch-feasibility
+          path: ${{ runner.temp }}/qt685-trial/
           if-no-files-found: error
           retention-days: 14
