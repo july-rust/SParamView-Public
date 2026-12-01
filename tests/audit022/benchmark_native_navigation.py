@@ -70,6 +70,87 @@ def validate(r, qpa):
     return metrics
 
 
+def run_windows_measured(command, work, env, log, timeout):
+    """Capture Windows OS-reported peak working set, not Python RSS.
+
+    Sample the child process's high-water counter while alive. A final
+    post-exit query is attempted but is not assumed to be supported.
+    A sampled high-water value may miss allocations after the last sample.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [('cb', wintypes.DWORD), ('PageFaultCount', wintypes.DWORD),
+                    *[(name, ctypes.c_size_t) for name in
+                      ('PeakWorkingSetSize', 'WorkingSetSize', 'QuotaPeakPagedPoolUsage',
+                       'QuotaPagedPoolUsage', 'QuotaPeakNonPagedPoolUsage',
+                       'QuotaNonPagedPoolUsage', 'PagefileUsage', 'PeakPagefileUsage')]]
+
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    psapi = ctypes.WinDLL('psapi', use_last_error=True)
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel.CloseHandle.restype = wintypes.BOOL
+    psapi.GetProcessMemoryInfo.argtypes = (wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD)
+    psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+
+    handle = None
+    peak = samples = 0
+    final_query = False
+    deadline = time.monotonic() + timeout
+    with subprocess.Popen(command, cwd=work, env=env, stdout=log,
+                          stderr=subprocess.STDOUT) as proc:
+        try:
+            handle = kernel.OpenProcess(0x1000, False, proc.pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                raise ctypes.WinError(ctypes.get_last_error())
+
+            def sample(required):
+                nonlocal peak, samples
+                pmc = Counters()
+                pmc.cb = ctypes.sizeof(pmc)
+                if not psapi.GetProcessMemoryInfo(handle, ctypes.byref(pmc), pmc.cb):
+                    if required:
+                        raise ctypes.WinError(ctypes.get_last_error())
+                    return False
+                if not pmc.PeakWorkingSetSize:
+                    if required:
+                        raise ValueError('Empty Windows peak working set')
+                    return False
+                peak = max(peak, int(pmc.PeakWorkingSetSize))
+                samples += 1
+                return True
+
+            while proc.poll() is None:
+                if not sample(False) and proc.poll() is None:
+                    # Fail closed rather than silently skip an unavailable counter.
+                    sample(True)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(command, timeout)
+                try:
+                    proc.wait(timeout=min(0.02, remaining))
+                except subprocess.TimeoutExpired:
+                    pass
+            final_query = sample(False)
+            if not samples or peak <= 0:
+                raise ValueError('No valid Windows child-process memory samples')
+            return proc.returncode, dict(
+                observed_peak_working_set_bytes=peak, successful_queries=samples,
+                post_exit_query_succeeded=final_query, target_pid=proc.pid,
+                counter='PROCESS_MEMORY_COUNTERS.PeakWorkingSetSize',
+                scope='observed OS high-water counter for the benchmark child only; '
+                      'not exact lifetime maximum if final query unavailable')
+        finally:
+            if handle:
+                kernel.CloseHandle(handle)
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+
+
 def run_native(exe, bundle, output, qpa):
     # SDK search paths must not contaminate comparison of portable packages.
     env = {k:v for k,v in os.environ.items() if not k.upper().startswith(('QT_', 'QML', 'SPARAMVIEW_', 'DYLD_'))}
@@ -91,14 +172,24 @@ def run_native(exe, bundle, output, qpa):
         if qpa == 'cocoa':
             command = ['/usr/bin/time', '-l', *command]
         start = time.perf_counter()
+        memory = None
         with (output/'process.log').open('wb') as log:
-            proc = subprocess.run(command, cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=240)
+            if qpa == 'windows':
+                code, memory = run_windows_measured(command, work, env, log, 240)
+            else:
+                code = subprocess.run(command, cwd=work, env=env, stdout=log,
+                                      stderr=subprocess.STDOUT, timeout=240).returncode
         wall = (time.perf_counter()-start)*1000
-    if proc.returncode:
-        raise RuntimeError(f'Native benchmark exited {proc.returncode}: {output}')
+    if code:
+        raise RuntimeError(f'Native benchmark exited {code}: {output}')
     raw = json.loads((output/'benchmark.json').read_text(encoding='utf-8-sig'))
     metrics = validate(raw, qpa)
     metrics['process_wall_ms'] = finite(wall)
+    if qpa == 'windows':
+        if memory is None:
+            raise ValueError('Windows memory evidence missing')
+        metrics['observed_peak_working_set_bytes'] = finite(memory['observed_peak_working_set_bytes'])
+        (output/'process-memory.json').write_text(json.dumps(memory, indent=2)+'\n', encoding='utf-8')
     if qpa == 'cocoa':
         match = re.search(r'^\s*(\d+)\s+maximum resident set size\s*$', (output/'process.log').read_text(errors='replace'),re.M)
         if not match:
