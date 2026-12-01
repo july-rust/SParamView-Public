@@ -6,6 +6,7 @@ on:
       - 'src/**'
       - 'include/**'
       - 'tests/**'
+      - 'scripts/**'
       - 'CMakeLists.txt'
       - 'docs/**'
       - '.github/workflows/audit-022-source-and-qt.yml'
@@ -103,5 +104,33 @@ jobs:
         with:
           name: audit022-qt682-original-replay
           path: build-qt682/audit-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  predecessor_bytes:
+    if: github.head_ref == 'fix/022-audit-remediation'
+    name: Read-only predecessor release asset byte verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify tamper and missing-file detection
+        run: python3 tests/audit022/test_predecessor_bytes.py
+      - name: Independently download and hash all existing release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          python3 scripts/verify_predecessor_bytes.py "$RUNNER_TEMP/predecessor-bytes"
+      - name: Preserve hash comparison only, not the release binaries
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit022-predecessor-release-bytes
+          path: ${{ runner.temp }}/predecessor-bytes/
           if-no-files-found: warn
           retention-days: 14
