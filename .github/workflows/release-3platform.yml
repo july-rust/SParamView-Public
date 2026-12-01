@@ -637,7 +637,7 @@ jobs:
           foreach ($case in @('named','options','triangle','hash','numbers')) {
             Invoke-Test -Name 'si_v124_regression_tests' -TestArgs @($case)
           }
-          foreach ($case in @('reuse','dirty','project_changed','single_review','mixed','transition','roundtrip','workspace_switch','cleanup')) {
+          foreach ($case in @('reuse','dirty','project_changed','single_review','mixed','transition','roundtrip','workspace_switch','cleanup','bounded_json')) {
             Invoke-Test -Name 'si_v124_gui_tests' -TestArgs @($case,(Join-Path $qa "v124-$case"))
           }
           foreach ($name in @('si_ild_tests','si_icn_tests','si_eye_tests','si_channel_gui_tests','si_com_tests','si_file_preservation_020','si_file_preservation_020_short_write','si_source_cache_integrity_021')) {

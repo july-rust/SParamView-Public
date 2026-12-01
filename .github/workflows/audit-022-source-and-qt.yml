@@ -172,6 +172,7 @@ jobs:
             grep -F '/LICENSES/GPL-3.0-only.txt' "$out/$module-members.txt"
           done
           printf '%s\n' 'PASS: exact official Qt source archives available; license members present. Not a certification of corresponding binary build, vulnerability closure or legal compliance.' | tee "$out/status.txt"
+          python3 "$GITHUB_WORKSPACE/tests/audit022/qt_security_patch_trial.py" "$work" "$out/patch-trial"
       - name: Preserve source availability evidence only
         if: always()
         uses: actions/upload-artifact@v6
