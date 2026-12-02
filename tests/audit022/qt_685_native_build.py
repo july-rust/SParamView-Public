@@ -174,6 +174,8 @@ def build(target, src, out, work, app):
             raise ValueError("Additional patch bytes changed")
     combined_diffs = dict(DIFFS)
     combined_diffs["qtbase"] = normalized_diff(additional_out / "qtbase-additional-trial.diff")
+    if combined_diffs["qtbase"] != "cd691f8ece069381aff62464a43e6bdd9e07f76f6aadf8c7cac7215bac5811fe":
+        raise ValueError("Combined source differs from independently verified Native #7")
     (out / "combined-source-provenance.json").write_text(json.dumps(
         dict(known_diff_sha256_normalized=DIFFS, combined_diff_sha256_normalized=combined_diffs,
              known_patch_rows=len(rows), additional_patch_rows=len(additional_rows)), indent=2) + "\n",
@@ -235,15 +237,44 @@ def build(target, src, out, work, app):
     require_tests(out / "qtbase-regressions.xml", {"tst_qtextmarkdownimporter", "tst_qdom"})
     # Additional affected module regression suites, retaining actual CTest
     # output and XML. Do not silently omit unavailable targets/tests.
-    additional_tests = ("tst_qhttpnetworkreply", "tst_qhttp2connection",
-                        "tst_qauthenticator", "tst_qxmlstream", "tst_qcborvalue")
-    checked(["cmake", "--build", base, "--target", *additional_tests, "--parallel", "2"],
-            work, out, "additional-regression-build", env)
-    checked(["ctest", "--test-dir", base, "--verbose", "--output-on-failure",
-             "--no-tests=error", "-R", "^(" + "|".join(additional_tests) + ")$",
-             "--output-junit", out / "additional-regressions.xml"],
-            work, out, "additional-regression", base_test_env)
-    require_tests(out / "additional-regressions.xml", set(additional_tests))
+    # Qt's exact source configure.cmake gates private_tests on developer_build.
+    # Keep the release-style SDK unchanged; build the private tests in a
+    # separate native developer tree from the identical pinned source.
+    public_tests = ("tst_qxmlstream", "tst_qcborvalue")
+    private_tests = ("tst_qhttpnetworkreply", "tst_qhttp2connection", "tst_qauthenticator")
+    additional_tests = public_tests + private_tests
+    developer = work / "private-test-build"
+    developer.mkdir()
+    developer_env = dict(base_test_env)
+    # Do not resolve runtime libraries from the separately installed SDK.
+    developer_env["PATH"] = str(developer / "bin") + os.pathsep + env["PATH"].split(os.pathsep, 1)[1]
+    configure_qt_base(src, developer, work / "private-test-sdk",
+                      [*args, "-DFEATURE_developer_build=ON", "-DFEATURE_private_tests=ON"],
+                      developer_env, out, windows)
+    cache = (developer / "CMakeCache.txt").read_text(encoding="utf-8")
+    for feature in ("developer_build", "private_tests"):
+        if not re.search(r"(?m)^QT_FEATURE_" + feature + r":[^=\n]+=(ON|TRUE|1)$", cache):
+            raise ValueError("Required Qt developer feature not enabled: " + feature)
+    (out / "private-test-feature-evidence.txt").write_text(
+        "\n".join(line for line in cache.splitlines() if re.match(
+            r"(QT_FEATURE_(developer_build|private_tests)|CMAKE_BUILD_TYPE):", line)) + "\n",
+        encoding="utf-8")
+    for build_dir, tests, test_env, label in (
+            (base, public_tests, base_test_env, "additional-public"),
+            (developer, private_tests, developer_env, "additional-private")):
+        manifest = subprocess.check_output(
+            ["ctest", "--test-dir", str(build_dir), "--show-only=json-v1"], env=test_env)
+        (out / (label + "-manifest.json")).write_bytes(manifest)
+        registered = {test["name"] for test in json.loads(manifest)["tests"]}
+        if not set(tests) <= registered:
+            raise ValueError("Required upstream targets not registered: " + repr(set(tests) - registered))
+        checked(["cmake", "--build", build_dir, "--target", *tests, "--parallel", "2"],
+                work, out, label + "-regression-build", test_env)
+        checked(["ctest", "--test-dir", build_dir, "--verbose", "--output-on-failure",
+                 "--no-tests=error", "-R", "^(" + "|".join(tests) + ")$",
+                 "--output-junit", out / (label + "-regressions.xml")],
+                work, out, label + "-regression", test_env)
+        require_tests(out / (label + "-regressions.xml"), set(tests))
     checked(["cmake", "-S", src / "qtsvg", "-B", svg, "-G", "Ninja",
              "-DQT_INTERNAL_CALLED_FROM_CONFIGURE=TRUE", "-DBUILD_SHARED_LIBS=ON",
              "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_PREFIX=" + str(sdk),
@@ -412,6 +443,7 @@ def build(target, src, out, work, app):
              upstream_ctest_count=3 + len(additional_tests),
              deployment_binary_count=len(inventory), deploy_tool_sha256=digest(tool),
              scope="source-built Qt diagnostic and synthetic native deployment smoke only; "
+                   "private network suites use a separate developer build of identical source; "
                    "not final release, complete advisory closure, CRT redistribution, "
                    "notarization, older OS runtime execution or private workload acceptance"),
         indent=2) + "\n", encoding="utf-8")
