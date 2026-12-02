@@ -81,7 +81,9 @@ jobs:
         run: python3 tests/publish_release_tests.py ReleaseSafety.test_documentation_current_release_links_and_artifacts
 
       - name: Verify Qt package provenance and workflow routing
-        run: python3 tests/qt_release_runtime_tests.py
+        run: |
+          python3 tests/qt_release_runtime_tests.py
+          python3 tests/benchmark_native_navigation_tests.py
 
       - name: Verify immutable v1.4.3 release
         if: steps.version.outputs.version == '1.4.4' || steps.version.outputs.version == '1.4.5'
@@ -507,14 +509,6 @@ jobs:
           python scripts/publish_release.py --smoke-windows candidate '${{ needs.prepare.outputs.version }}' x64 '${{ matrix.validation_dir }}/user-package'
           if ($LASTEXITCODE -ne 0) { throw 'User ZIP qualification failed' }
 
-      - name: Compare official and candidate QA navigation on native Windows x64
-        if: matrix.arch == 'x64' && (github.head_ref == 'fix/022-audit-remediation' || needs.prepare.outputs.version == '1.4.5')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python tests/audit022/benchmark_native_navigation.py windows candidate '${{ needs.prepare.outputs.version }}' x64 validation-windows-x64/navigation-paired
-          if ($LASTEXITCODE -ne 0) { throw 'Native paired x64 benchmark failed' }
-
       - name: Upload user and QA ZIP candidates
         uses: actions/upload-artifact@v6
         with:
@@ -523,6 +517,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+
+      - name: Compare official and candidate QA navigation on native Windows x64
+        if: matrix.arch == 'x64' && (github.head_ref == 'fix/022-audit-remediation' || needs.prepare.outputs.version == '1.4.5')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tests/audit022/benchmark_native_navigation.py windows candidate '${{ needs.prepare.outputs.version }}' x64 validation-windows-x64/navigation-paired
+          if ($LASTEXITCODE -ne 0) { throw 'Native paired x64 benchmark failed' }
 
       - name: Upload validation evidence
         if: always()

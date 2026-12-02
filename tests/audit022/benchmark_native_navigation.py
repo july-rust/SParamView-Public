@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -18,6 +19,7 @@ import zipfile
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'scripts'))
 from publish_release import verify_windows_candidate
+from qt_release_runtime import verify_zip
 
 BASE_COMMIT = '7c67adf4dd8e124ae27b109a91ba4338c111be7f'
 HARNESS_BLOB = 'bc5dc0b8be44a09f94f78ff069b395be9d106542'
@@ -249,6 +251,39 @@ def safe_extract(archive, dest):
         z.extractall(dest)
 
 
+def controlled_bundle(baseline, candidate, dest):
+    """Use the released benchmark executable with the candidate runtime.
+
+    Never modify either extracted original package. This controls runtime
+    bytes, not the compiler or headers used to build the old executable.
+    The hybrid is a disposable test fixture, never a release asset.
+    """
+    relative = Path('tests/si_navigation_tests.exe')
+    old_exe = baseline / relative
+    new_exe = candidate / relative
+    if not old_exe.is_file() or not new_exe.is_file() or dest.exists():
+        raise ValueError('Invalid controlled comparison input')
+    for name in ('NanumGothic-Regular.ttf', 'NotoSansJP-Variable.ttf'):
+        if sha(old_exe.parent/'fonts'/name) != sha(new_exe.parent/'fonts'/name):
+            raise ValueError('Font bytes differ: '+name)
+    # SParamView's benchmark links application components statically.
+    # Reject unexpected application DLLs in either package rather than
+    # accidentally replacing a baseline application dependency.
+    def dlls(root):
+        paths = sorted(root.rglob('*.dll'))
+        if not paths or any(p.name.lower().startswith(('si_', 'sparamview')) for p in paths):
+            raise ValueError('Unexpected application DLL or empty runtime')
+        return {p.relative_to(root).as_posix(): sha(p) for p in paths}
+    old_dlls, new_dlls = dlls(baseline), dlls(candidate)
+    shutil.copytree(candidate, dest)
+    shutil.copy2(old_exe, dest / relative)
+    if dlls(dest) != new_dlls or dlls(baseline) != old_dlls or sha(dest / relative) != sha(old_exe):
+        raise ValueError('Controlled runtime or baseline executable changed')
+    return dict(baseline_executable_sha256=sha(old_exe), candidate_executable_sha256=sha(new_exe),
+                baseline_original_dll_hashes=old_dlls, common_runtime_dll_hashes=new_dlls,
+                comparison='released baseline benchmark executable with identical candidate DLLs/fonts versus candidate benchmark; compiler and headers can differ; disposable hybrid only')
+
+
 def windows(candidate, version, arch, out):
     if os.name != 'nt' or platform.machine().lower() not in {'x64':('amd64','x86_64'),'ARM64':('arm64','aarch64')}[arch]:
         raise ValueError('Native Windows architecture required')
@@ -268,11 +303,22 @@ def windows(candidate, version, arch, out):
         deps={}
         for path in ('Qt6Core.dll','Qt6Gui.dll','Qt6Widgets.dll','platforms/qwindows.dll'):
             deps[path]={'baseline':sha(b/path),'candidate':sha(h/path)}
-            if deps[path]['baseline']!=deps[path]['candidate']:
-                raise ValueError('Qt runtime differs: '+path)
-        compare(b/'tests/si_navigation_tests.exe',h/'tests/si_navigation_tests.exe',b,h,out,'windows',
-                dict(baseline_qa_sha256=sha(old),candidate_qa_sha256=sha(qa),qt_module_hashes=deps,
-                     comparison='actual released QA versus candidate QA; compiler/CRT build versions can differ'))
+        package_identity = dict(baseline_qa_sha256=sha(old), candidate_qa_sha256=sha(qa), qt_module_hashes=deps)
+        if all(row['baseline'] == row['candidate'] for row in deps.values()):
+            compare(b/'tests/si_navigation_tests.exe',h/'tests/si_navigation_tests.exe',b,h,out,'windows',
+                    dict(**package_identity, comparison='actual released QA versus candidate QA; compiler/CRT build versions can differ'))
+        else:
+            # Different Qt is expected only for a verified patched package.
+            # Preserve same-runtime control and separately measure packages
+            # as shipped; never treat the latter as a same-Qt comparison.
+            verify_zip(qa, 'windows-'+arch.lower(), os.environ['GITHUB_SHA'], os.environ['GITHUB_RUN_ID'])
+            controlled = root/'controlled-baseline'
+            control_identity = controlled_bundle(b, h, controlled)
+            compare(controlled/'tests/si_navigation_tests.exe', h/'tests/si_navigation_tests.exe',
+                    controlled, h, out, 'windows', dict(**package_identity, **control_identity))
+            compare(b/'tests/si_navigation_tests.exe', h/'tests/si_navigation_tests.exe', b, h,
+                    out/'as-shipped', 'windows', dict(**package_identity,
+                        comparison='actual predecessor and patched candidate packages; Qt, CRT and compiler can differ; descriptive whole-package timings, not isolated application effect'))
 
 
 def main():
