@@ -36,9 +36,6 @@ concurrency:
   group: three-platform-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-env:
-  QT_VERSION: '6.8.3'
-
 jobs:
   prepare:
     name: Version and release consistency
@@ -389,69 +386,63 @@ jobs:
   windows:
     name: Windows ${{ matrix.arch }}
     needs: [prepare, quality]
-    runs-on: windows-2022
-    timeout-minutes: 70
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: x64
-            qt_arch: win64_msvc2022_64
-            qt_root: C:/Qt/6.8.3/msvc2022_64
+            runner: windows-2022
+            native_arch: x64
+            target: windows-x64
             validation_dir: validation-windows-x64
           - arch: ARM64
-            qt_arch: win64_msvc2022_arm64_cross_compiled
-            qt_root: C:/Qt/6.8.3/msvc2022_arm64
+            runner: windows-11-vs2026-arm
+            native_arch: arm64
+            target: windows-arm64
             validation_dir: validation-windows-arm64
     defaults:
       run:
         shell: pwsh
     steps:
+      - name: Preserve exact source line endings
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-
-      - name: Cache Qt ${{ matrix.arch }} kit
-        id: qt-cache
-        uses: actions/cache@v5
-        with:
-          path: C:/Qt/6.8.3
-          key: qt-${{ runner.os }}-${{ env.QT_VERSION }}-${{ matrix.arch }}-v1
-
-      - name: Install Qt download tooling
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: python -m pip install --disable-pip-version-check aqtinstall==3.3.0
-
-      - name: Install Qt x64 kit
-        if: steps.qt-cache.outputs.cache-hit != 'true' && matrix.arch == 'x64'
-        run: python -m aqt install-qt windows desktop $env:QT_VERSION ${{ matrix.qt_arch }} -O C:/Qt
-
-      - name: Install Qt ARM64 target and x64 host kits
-        if: steps.qt-cache.outputs.cache-hit != 'true' && matrix.arch == 'ARM64'
-        run: |
-          python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 -O C:/Qt
-          if ($LASTEXITCODE -ne 0) { throw 'Qt x64 host installation failed' }
-          python -m aqt install-qt windows desktop $env:QT_VERSION ${{ matrix.qt_arch }} -O C:/Qt
-          if ($LASTEXITCODE -ne 0) { throw 'Qt ARM64 target installation failed' }
-
+          architecture: ${{ matrix.native_arch }}
       - name: Install PE validation dependency
         run: python -m pip install --disable-pip-version-check pefile==2024.8.26
-
       - name: Verify Windows deployment routing and single-pass script
-        shell: pwsh
         run: ./tests/test_windows_deployment_plan.ps1
-
-      - name: Build, test, deploy and audit x64
-        if: matrix.arch == 'x64'
+      - name: Build pinned Qt SDK and actual native Windows package
+        env:
+          TARGET: ${{ matrix.target }}
+          VS_ARCH: ${{ matrix.native_arch }}
         run: |
-          ./scripts/build_windows.ps1 `
-            -QtRoot '${{ matrix.qt_root }}' `
-            -Compiler MSVC `
-            -Architecture x64
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $component = if ($env:VS_ARCH -eq 'arm64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+          $vs = & $vswhere -latest -products '*' -requires $component -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Native MSVC installation missing' }
+          Import-Module (Join-Path $vs 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=$env:VS_ARCH -host_arch=$env:VS_ARCH"
+          $source = "$env:RUNNER_TEMP/qt-release-src"
+          $work = "$env:RUNNER_TEMP/qt-release-build"
+          $evidence = Join-Path $PWD '${{ matrix.validation_dir }}/qt-security'
+          New-Item -ItemType Directory -Force (Split-Path $evidence) | Out-Null
+          python tests/audit022/qt_685_patch_feasibility.py $evidence --source-root $source
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Qt source trial failed' }
+          python tests/audit022/qt_685_native_build.py $env:TARGET $source $evidence $work "$env:GITHUB_WORKSPACE" --sdk-only
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Qt SDK qualification failed' }
+          $sdk = Join-Path $work 'sdk'
+          ./scripts/build_windows.ps1 -QtRoot $sdk -Compiler MSVC -Architecture '${{ matrix.arch }}' -NativeNinja
+          python scripts/qt_release_runtime.py record $sdk $evidence 'dist/SParamView-Windows-${{ matrix.arch }}' $env:TARGET
+          if ($LASTEXITCODE -ne 0) { throw 'Actual Windows runtime identity failed' }
 
       - name: Record x64 navigation performance evidence
         if: matrix.arch == 'x64'
@@ -485,16 +476,6 @@ jobs:
           Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\excel.exe' -ErrorAction SilentlyContinue | Out-File validation-windows-x64/excel-environment.txt
           python tests/run_calc_qualification.py "$bundle/tests/si_spreadsheet_probe.exe" validation-windows-x64/calc
           if ($LASTEXITCODE -ne 0) { throw 'Native Calc data-loss or formula check failed' }
-
-      - name: Cross-build, deploy and audit ARM64
-        if: matrix.arch == 'ARM64'
-        run: |
-          ./scripts/build_windows.ps1 `
-            -QtRoot '${{ matrix.qt_root }}' `
-            -HostQtRoot 'C:/Qt/6.8.3/msvc2022_64' `
-            -Compiler MSVC `
-            -Architecture ARM64 `
-            -SkipTests
 
       - name: Record bundle build provenance
         env:
@@ -702,11 +683,13 @@ jobs:
     name: macOS Apple Silicon arm64
     needs: [prepare, quality]
     runs-on: macos-15
-    timeout-minutes: 70
+    timeout-minutes: 240
     env:
-      QT_ROOT: ${{ github.workspace }}/Qt/6.8.3/macos
+      QT_ROOT: ${{ runner.temp }}/qt-release-build/sdk
       MACOS_DEPLOYMENT_TARGET: '12.0'
     steps:
+      - name: Preserve exact source line endings
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
@@ -721,20 +704,15 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Cache Qt
-        id: qt-cache
-        uses: actions/cache@v5
-        with:
-          path: ${{ github.workspace }}/Qt/6.8.3
-          key: qt-macos-arm64-${{ env.QT_VERSION }}-v1
-
-      - name: Install Qt download tooling
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: python -m pip install --disable-pip-version-check aqtinstall==3.3.0
-
-      - name: Install Qt for macOS
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: python -m aqt install-qt mac desktop "$QT_VERSION" clang_64 -O "${{ github.workspace }}/Qt"
+      - name: Build pinned Qt SDK and exact corresponding source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build-macos/package-qualification
+          evidence="$PWD/build-macos/package-qualification/qt-security"
+          python3 tests/audit022/qt_685_patch_feasibility.py "$evidence" --source-root "$RUNNER_TEMP/qt-release-src"
+          python3 tests/audit022/qt_685_native_build.py macos-arm64 "$RUNNER_TEMP/qt-release-src" "$evidence" "$RUNNER_TEMP/qt-release-build" "$GITHUB_WORKSPACE" --sdk-only
+          python3 scripts/qt_release_runtime.py source "$RUNNER_TEMP/qt-release-src" "$evidence" "$GITHUB_WORKSPACE" "$PWD/SParamView_Qt_6.8.5_Corresponding_Source.tar.gz"
 
       - name: Configure Apple Silicon build
         shell: bash
@@ -928,6 +906,19 @@ jobs:
           </dict></plist>
           PLIST
           "$QT_ROOT/bin/macdeployqt" "$app" -always-overwrite -verbose=2
+          python3 - "$app/Contents/MacOS/SParamView" <<'PYTHON'
+          import re, subprocess, sys
+          binary=sys.argv[1]
+          wanted="@executable_path/../Frameworks"
+          def rpaths():
+              return re.findall(r"(?m)^\s*cmd LC_RPATH\s*\n\s*cmdsize \d+\s*\n\s*path (.+?) \(offset \d+\)", subprocess.check_output(["otool","-l",binary],text=True))
+          for path in rpaths():
+              if path != wanted:
+                  subprocess.run(["install_name_tool","-delete_rpath",path,binary],check=True)
+          if wanted not in rpaths():
+              subprocess.run(["install_name_tool","-add_rpath",wanted,binary],check=True)
+          assert rpaths()==[wanted]
+          PYTHON
           test -s "$app/Contents/Resources/SParamView.icns"
           test "$(plutil -extract CFBundleIconFile raw -o - "$app/Contents/Info.plist")" = 'SParamView.icns'
 
@@ -995,8 +986,10 @@ jobs:
           cp -R examples "$res/"
           cp third_party/NOTICE.txt third_party/NanumGothic-OFL.txt assets/fonts/NotoSansJP-OFL.txt "$res/third_party/"
           cp -R third_party/Qt-LICENSES "$res/third_party/"
-          codesign --force --deep --sign - "$app"
+          python3 scripts/qt_release_runtime.py record "$QT_ROOT" "$PWD/build-macos/package-qualification/qt-security" "$app" macos-arm64
+          codesign --force --sign - "$app"
           codesign --verify --deep --strict "$app"
+          python3 scripts/qt_release_runtime.py verify-mac "$app"
 
       - name: Run packaged application self-test
         shell: bash
@@ -1050,6 +1043,7 @@ jobs:
             for file in LICENSE COPYRIGHT.txt examples/demo.siproject examples/REV_A.s16p examples/REV_B.s16p docs/USER_GUIDE_EN.md docs/USER_GUIDE_KO.md third_party/NOTICE.txt third_party/Qt-LICENSES/LGPL-3.0-only.txt third_party/NanumGothic-OFL.txt third_party/NotoSansJP-OFL.txt; do
               test -s "$res/$file"
             done
+            python3 "$GITHUB_WORKSPACE/scripts/qt_release_runtime.py" verify-mac "$app"
             python3 "$GITHUB_WORKSPACE/tests/audit022/package_docs.py" mac-runtime "$GITHUB_WORKSPACE" "$app" "$evidence/$(basename "$location")-runtime-and-guide-inventory.json"
             diff -qr "$GITHUB_WORKSPACE/examples" "$res/examples"
             diff -qr "$GITHUB_WORKSPACE/docs/images" "$res/docs/images"
@@ -1103,6 +1097,8 @@ jobs:
             SParamView_macOS_AppleSilicon_arm64_v${{ needs.prepare.outputs.version }}.zip.sha256
             SParamView_macOS_AppleSilicon_arm64_v${{ needs.prepare.outputs.version }}.dmg
             SParamView_macOS_AppleSilicon_arm64_v${{ needs.prepare.outputs.version }}.dmg.sha256
+            SParamView_Qt_6.8.5_Corresponding_Source.tar.gz
+            SParamView_Qt_6.8.5_Corresponding_Source.tar.gz.json
           if-no-files-found: error
           retention-days: 14
           compression-level: 0

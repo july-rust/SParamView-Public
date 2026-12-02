@@ -416,9 +416,26 @@ def main():
 
     output = Path('release-assets')
     output.mkdir(exist_ok=True)
+    if version == '1.4.5':
+        from qt_release_runtime import DIFFS, SOURCE_NAME, verify_zip
+        source = Path('package/macos') / SOURCE_NAME
+        source_receipt = json.loads(source.with_name(SOURCE_NAME+'.json').read_text(encoding='utf-8'))
+        if (source_receipt.get('source_diff_sha256_normalized') != DIFFS
+                or source_receipt.get('commit') != commit
+                or source_receipt.get('run_id') != os.environ['GITHUB_RUN_ID']
+                or source_receipt.get('name') != SOURCE_NAME
+                or source_receipt.get('sha256') != sha(source)
+                or source_receipt.get('bytes') != source.stat().st_size):
+            raise RuntimeError('Missing exact corresponding Qt source archive')
+        import shutil
+        shutil.copyfile(source, output/SOURCE_NAME)
+        shutil.copyfile(source.with_name(SOURCE_NAME+'.json'), output/(SOURCE_NAME+'.json'))
     for arch in ('x64', 'ARM64'):
         folder = Path('package/windows-' + arch.lower())
         user, qa = verify_windows_candidate(folder, version, commit, arch)
+        if version == '1.4.5':
+            for package in (user, qa):
+                verify_zip(package, 'windows-'+arch.lower(), commit, os.environ['GITHUB_RUN_ID'])
         evidence_root = Path('package/evidence')
         receipts = [json.loads(p.read_text(encoding='utf-8')) for p in evidence_root.rglob('user-package-smoke.json')]
         matching = [r for r in receipts if r.get('platform') == arch]
@@ -444,6 +461,8 @@ def main():
         shutil.copyfile(source, output/name)
     with zipfile.ZipFile(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip') as archive:
         check_provenance(json.loads(archive.read('SParamView.app/Contents/Resources/build-provenance.json')), version, commit)
+    if version == '1.4.5':
+        verify_zip(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip', 'macos-arm64', commit, os.environ['GITHUB_RUN_ID'])
     for language in ('EN', 'KO'):
         shutil.copyfile(f'docs/USER_GUIDE_{language}.md', output/f'SParamView_User_Guide_{language}_v{version}.md')
     shutil.copyfile('README_FIRST.txt', output/f'README_FIRST_v{version}.txt')

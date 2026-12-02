@@ -2,16 +2,19 @@ SI Analyzer third-party notices
 
 SI Analyzer application source: MIT, see ../LICENSE.
 
-Qt 6.8.3 (QtCore, QtGui, QtWidgets, QtNetwork, QtSvg, Qt platform/image/style plugins; QtConcurrent used by the build):
+Qt 6.8.5 (QtCore, QtGui, QtWidgets, QtNetwork, QtSvg, Qt platform/image/style plugins; QtConcurrent used by the build), built from pinned LGPL source with security backports.
 Copyright The Qt Company Ltd. and other contributors.
 Distributed as replaceable shared libraries under LGPL-3.0 with applicable
-third-party notices. License texts are in Qt-LICENSES. The corresponding Qt Base source is available from the official source archive.
-The archives are not embedded in the binary packages. Official corresponding upstream source archives:
-Qt Base: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz
-Qt SVG: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtsvg-everywhere-src-6.8.3.tar.xz
-Official upstream archive SHA-256 values (Qt download mirror metadata):
-Qt Base: 56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80
-Qt SVG: 35eb516460f00f264eb504baa253432384351cf23fb9980a5857190e8deef438
+third-party notices. License texts are in Qt-LICENSES.
+The corresponding modified Qt Base and Qt SVG source, build/reconstruction scripts,
+and patch evidence are provided as a separate archive alongside the binary packages:
+SParamView_Qt_6.8.5_Corresponding_Source.tar.gz
+Release page: https://github.com/july-rust/SParamView-Public/releases
+Exact archive SHA-256 is published with the release assets.
+The package's third_party/qt-runtime-provenance.json records the actual deployed SDK and runtime inventory.
+Upstream LGPL source revisions:
+Qt Base: https://github.com/qt/qtbase/tree/feb9556bde250306b5a1157aaccb76106844909e
+Qt SVG: https://github.com/qt/qtsvg/tree/8a5de5f011591918891e506244725347aa9c1ab4
 License terms: https://doc.qt.io/qt-6.8/licensing.html
 The exact module set depends on platform deployment and is recorded by the package runtime inventory.
 This application's license does not prohibit modification, relinking, or

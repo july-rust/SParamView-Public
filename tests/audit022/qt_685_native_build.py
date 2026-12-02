@@ -108,7 +108,7 @@ def macho(path, minimum=None):
         return versions
     return []
 
-def configure_qt_base(src, base, sdk, args, env, out, windows):
+def configure_qt_base(src, base, sdk, args, env, out, windows, log_name="qtbase-configure"):
     # Use the same explicit CMake options as the verified Linux configure
     # invocation; single-config Ninja, shared Release, no default test builds.
     flags = ["-DQT_INTERNAL_CALLED_FROM_CONFIGURE=TRUE", "-DBUILD_SHARED_LIBS=ON",
@@ -116,7 +116,7 @@ def configure_qt_base(src, base, sdk, args, env, out, windows):
              "-DQT_BUILD_TESTS_BY_DEFAULT=OFF", "-DCMAKE_BUILD_TYPE=Release",
              "-DCMAKE_INSTALL_PREFIX=" + str(sdk), *args]
     checked(["cmake", "-S", src / "qtbase", "-B", base, "-G", "Ninja", *flags],
-            base, out, "qtbase-configure", env)
+            base, out, log_name, env)
 
 def sanitized_build_environment(source, windows):
     # Windows environment names are case-insensitive, but a plain Python
@@ -136,7 +136,7 @@ def sanitized_build_environment(source, windows):
     return result
 
 
-def build(target, src, out, work, app):
+def build(target, src, out, work, app, sdk_only=False):
     windows = target.startswith("windows")
     machine = platform.machine().lower()
     if windows:
@@ -181,6 +181,8 @@ def build(target, src, out, work, app):
     if apply_bundle(src / "qtsvg", out, svg_out) != 0:
         raise ValueError("Complete official SVG bundle application failed")
     combined_diffs["qtsvg"] = normalized_diff(svg_out / "qtsvg-complete.diff")
+    if combined_diffs["qtsvg"] != "661726b8a30de6463a741f7263f5dad8a223083db6979d7c8422278451deb4d3":
+        raise ValueError("Combined SVG source differs from Native #10")
     (out / "combined-source-provenance.json").write_text(json.dumps(
         dict(known_diff_sha256_normalized=DIFFS, combined_diff_sha256_normalized=combined_diffs,
              known_patch_rows=len(rows), additional_patch_rows=len(additional_rows), svg_new_patch_rows=5), indent=2) + "\n",
@@ -255,7 +257,7 @@ def build(target, src, out, work, app):
     developer_env["PATH"] = str(developer / "bin") + os.pathsep + env["PATH"].split(os.pathsep, 1)[1]
     configure_qt_base(src, developer, work / "private-test-sdk",
                       [*args, "-DFEATURE_developer_build=ON", "-DFEATURE_private_tests=ON"],
-                      developer_env, out, windows)
+                      developer_env, out, windows, "private-test-configure")
     cache = (developer / "CMakeCache.txt").read_text(encoding="utf-8")
     for feature in ("developer_build", "private_tests"):
         if not re.search(r"(?m)^QT_FEATURE_" + feature + r":[^=\n]+=(ON|TRUE|1)$", cache):
@@ -323,6 +325,21 @@ def build(target, src, out, work, app):
     if len(passed_rows) != len(expected_rows) or set(passed_rows) != expected_rows or re.search(
             r"(?m)^(FAIL!|SKIP)\s*:", detail):
         raise ValueError("Required official SVG security test rows not all PASS")
+    if sdk_only:
+        for module, expected in combined_diffs.items():
+            diff = out / (module + "-final-source.diff")
+            diff.write_bytes(subprocess.check_output(
+                ["git", "diff", "--binary", "HEAD"], cwd=src / module))
+            if normalized_diff(diff) != expected:
+                raise ValueError("Source changed during SDK build: " + module)
+        (out / "release-sdk-receipt.json").write_text(json.dumps(
+            dict(status="PINNED_RELEASE_SDK_UPSTREAM_TESTS_PASS",
+                 target=target, machine=machine, qt_version="6.8.5",
+                 source_diff_sha256_normalized=combined_diffs, patches=35,
+                 upstream_ctest_count=8, svg_deeply_nested_rows=8,
+                 commit=os.environ["GITHUB_SHA"], run_id=os.environ["GITHUB_RUN_ID"]),
+            indent=2) + "\n", encoding="utf-8")
+        return
     checked(["cmake", "-S", app, "-B", product, "-G", "Ninja",
              "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=" + str(sdk),
              "-DQt6_DIR=" + str(sdk / "lib/cmake/Qt6"),
@@ -471,5 +488,6 @@ if __name__ == "__main__":
     parser.add_argument("target", choices=ARCH)
     for name in ("source", "evidence", "work", "app"):
         parser.add_argument(name, type=pathlib.Path)
+    parser.add_argument("--sdk-only", action="store_true")
     args = parser.parse_args()
-    build(args.target, *(getattr(args, n).resolve() for n in ("source", "evidence", "work", "app")))
+    build(args.target, *(getattr(args, n).resolve() for n in ("source", "evidence", "work", "app")), sdk_only=args.sdk_only)

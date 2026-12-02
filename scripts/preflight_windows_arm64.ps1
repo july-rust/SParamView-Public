@@ -1,7 +1,8 @@
 param(
   [Parameter(Mandatory=$true)][string]$QtRoot,
   [string]$HostQtRoot = $env:QT_HOST_PATH,
-  [string]$Report = ""
+  [string]$Report = "",
+  [ValidateSet("6.8.3","6.8.5")][string]$ExpectedQtVersion = "6.8.3"
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -49,7 +50,7 @@ $targetMachine = Get-PEMachine $qtCore
 if ($targetMachine -ne 0xAA64) { throw ("Target Qt is not ARM64. Qt6Core.dll machine=0x{0:X4}; expected 0xAA64" -f $targetMachine) }
 $checks['target_qt_machine'] = ('0x{0:X4}' -f $targetMachine)
 $checks['target_qt_version'] = Get-QtVersion $QtRoot
-if ($checks['target_qt_version'] -ne '6.8.3') { throw "SParamView ARM64 release is pinned to Qt 6.8.3 so runtime, notices, and included corresponding source stay aligned. Found: $($checks['target_qt_version'])" }
+if ($checks['target_qt_version'] -ne $ExpectedQtVersion) { throw "Qt version mismatch: expected $ExpectedQtVersion; found $($checks['target_qt_version'])" }
 
 if ($HostQtRoot) {
   if (-not (Test-Path $HostQtRoot)) { throw "Host Qt path does not exist: $HostQtRoot" }

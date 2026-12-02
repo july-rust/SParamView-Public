@@ -1,0 +1,184 @@
+"""Verify pinned release SDK, actual runtime and corresponding source delivery."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tarfile
+import zipfile
+
+DIFFS = {
+    "qtbase": "cd691f8ece069381aff62464a43e6bdd9e07f76f6aadf8c7cac7215bac5811fe",
+    "qtsvg": "661726b8a30de6463a741f7263f5dad8a223083db6979d7c8422278451deb4d3",
+}
+SOURCE_NAME = "SParamView_Qt_6.8.5_Corresponding_Source.tar.gz"
+RECEIPT = "third_party/qt-runtime-provenance.json"
+
+
+def sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def require_sdk(data, target, commit, run):
+    expected = dict(status="PINNED_RELEASE_SDK_UPSTREAM_TESTS_PASS", target=target,
+                    qt_version="6.8.5", patches=35, upstream_ctest_count=8,
+                    svg_deeply_nested_rows=8, source_diff_sha256_normalized=DIFFS,
+                    commit=commit, run_id=run)
+    if any(data.get(k) != v for k, v in expected.items()):
+        raise ValueError("Invalid pinned Qt SDK receipt")
+    return data
+
+
+def read_sdk(evidence, target):
+    return require_sdk(json.loads((evidence / "release-sdk-receipt.json").read_text(encoding="utf-8")),
+                       target, os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"])
+
+
+def mac_uuid(path):
+    value = subprocess.check_output(["dwarfdump", "--uuid", str(path)], text=True)
+    match = re.fullmatch(r"UUID: ([0-9A-Fa-f-]+) \(arm64\) .+\n?", value)
+    if not match:
+        raise ValueError("Missing unique arm64 Mach-O UUID: " + str(path))
+    return match[1].lower()
+
+
+def record(sdk, evidence, root, target):
+    data = read_sdk(evidence, target)
+    rows = []
+    if target.startswith("windows"):
+        for file in sorted(root.rglob("*.dll")):
+            rel = file.relative_to(root)
+            if file.name.lower().startswith("qt6"):
+                original = sdk / "bin" / file.name
+            elif len(rel.parts) > 1 and (sdk / "plugins" / rel).is_file():
+                original = sdk / "plugins" / rel
+            elif rel.parts[0].lower() in ("platforms", "imageformats", "styles",
+                                            "iconengines", "tls", "networkinformation", "generic"):
+                raise ValueError("Unknown deployed Qt plugin: " + str(rel))
+            else:
+                continue
+            if not original.is_file() or sha(file) != sha(original):
+                raise ValueError("Deployed DLL differs from pinned SDK: " + str(rel))
+            rows.append(dict(path=rel.as_posix(), sha256=sha(file), sdk_sha256=sha(original)))
+        dest = root / RECEIPT
+    else:
+        contents = root / "Contents"
+        for folder, prefix in ((contents / "Frameworks", "lib"), (contents / "PlugIns", "plugins")):
+            if not folder.is_dir():
+                raise ValueError("Missing Qt deployment directory: " + str(folder))
+            for file in sorted(folder.rglob("*")):
+                if not file.is_file() or file.is_symlink():
+                    continue
+                if "Mach-O" not in subprocess.check_output(["file", "-b", str(file)], text=True):
+                    continue
+                rel = file.relative_to(folder)
+                original = sdk / prefix / rel
+                if not original.is_file() or mac_uuid(file) != mac_uuid(original):
+                    raise ValueError("Relocated binary differs from SDK UUID: " + str(rel))
+                if str(sdk) in subprocess.check_output(["otool", "-L", str(file)], text=True):
+                    raise ValueError("SDK path leaked into deployed binary")
+                rows.append(dict(path=file.relative_to(root).as_posix(), sha256=sha(file),
+                                 sdk_sha256=sha(original), uuid=mac_uuid(file)))
+        dest = contents / "Resources" / RECEIPT
+    result = dict(sdk_receipt=data, source_asset=SOURCE_NAME, runtime=rows,
+                  mac_identity="Mach-O UUID plus same-run SDK/deployment route; signed bytes differ"
+                  if target == "macos-arm64" else None)
+    validate_record(result, target, os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"])
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+
+
+def validate_record(data, target, commit, run):
+    require_sdk(data["sdk_receipt"], target, commit, run)
+    if data.get("source_asset") != SOURCE_NAME:
+        raise ValueError("Incorrect corresponding source reference")
+    rows = data.get("runtime", [])
+    names = [row["path"] for row in rows]
+    required = ({"Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "platforms/qwindows.dll"}
+                if target.startswith("windows") else
+                {"Contents/Frameworks/Qt" + mod + ".framework/Versions/A/Qt" + mod
+                 for mod in ("Core", "Gui", "Widgets")})
+    if not required <= set(names) or len(names) != len(set(names)):
+        raise ValueError("Missing or duplicate Qt runtime inventory")
+    for row in rows:
+        path = Path(row["path"])
+        if path.is_absolute() or ".." in path.parts or not re.fullmatch(r"[a-f0-9]{64}", row["sha256"]):
+            raise ValueError("Invalid Qt runtime inventory row")
+        if target.startswith("windows") and row["sha256"] != row["sdk_sha256"]:
+            raise ValueError("Windows SDK byte mismatch")
+    return rows
+
+
+def verify_zip(path, target, commit, run):
+    mac = target == "macos-arm64"
+    prefix = "SParamView.app/" if mac else ""
+    key = prefix + ("Contents/Resources/" if mac else "") + RECEIPT
+    with zipfile.ZipFile(path) as archive:
+        data = json.loads(archive.read(key))
+        for row in validate_record(data, target, commit, run):
+            if hashlib.sha256(archive.read(prefix + row["path"])).hexdigest() != row["sha256"]:
+                raise ValueError("Packaged Qt binary hash mismatch: " + row["path"])
+    return data
+
+
+def verify_mac_tree(root):
+    data = json.loads((root / "Contents/Resources" / RECEIPT).read_text(encoding="utf-8"))
+    for row in validate_record(data, "macos-arm64", os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"]):
+        if sha(root / row["path"]) != row["sha256"]:
+            raise ValueError("Extracted Qt binary hash mismatch: " + row["path"])
+
+
+def source_archive(src, evidence, app, output):
+    read_sdk(evidence, "macos-arm64")
+    with tarfile.open(output, "w:gz", compresslevel=6, dereference=False) as archive:
+        for module, expected in DIFFS.items():
+            root = src / module
+            diff = subprocess.check_output(["git", "diff", "--binary", "HEAD"], cwd=root)
+            actual = hashlib.sha256(re.sub(rb"(?m)^index [0-9a-f]+\.\.[0-9a-f]+(?= |$)",
+                                           b"index <normalized>", diff)).hexdigest()
+            if actual != expected:
+                raise ValueError("Corresponding source fingerprint mismatch: " + module)
+            files = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).split(b"\0")
+            for name in sorted(set(files) - {b""}):
+                rel = os.fsdecode(name)
+                file = root / rel
+                if file.is_dir() and not file.is_symlink():
+                    raise ValueError("Unresolved source submodule: " + rel)
+                archive.add(file, arcname=module + "/" + rel, recursive=False)
+        for path in sorted((app / "tests/audit022").glob("qt_*.py")):
+            archive.add(path, arcname="build-scripts/" + path.name)
+        for path in sorted(evidence.rglob("*")):
+            if path.is_file() and (path.suffix in (".diff", ".json", ".csv", ".log", ".txt", ".xml")
+                                  or path.name == "CVE-2026-8168-qtsvg-6.8.zip"):
+                archive.add(path, arcname="evidence/" + path.relative_to(evidence).as_posix())
+        for name in (".github/workflows/release-3platform.yml", "third_party/NOTICE.txt"):
+            archive.add(app / name, arcname="build-scripts/" + name)
+    receipt = dict(name=output.name, sha256=sha(output), bytes=output.stat().st_size,
+                   source_diff_sha256_normalized=DIFFS, commit=os.environ["GITHUB_SHA"],
+                   run_id=os.environ["GITHUB_RUN_ID"])
+    output.with_name(output.name + ".json").write_text(json.dumps(receipt, indent=2) + "\n",
+                                                       encoding="utf-8")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="command", required=True)
+    r = sub.add_parser("record")
+    for arg in ("sdk", "evidence", "root"):
+        r.add_argument(arg, type=Path)
+    r.add_argument("target", choices=("windows-x64", "windows-arm64", "macos-arm64"))
+    s = sub.add_parser("source")
+    for arg in ("src", "evidence", "app", "output"):
+        s.add_argument(arg, type=Path)
+    v = sub.add_parser("verify-mac")
+    v.add_argument("root", type=Path)
+    args = p.parse_args()
+    if args.command == "record":
+        record(args.sdk.resolve(), args.evidence.resolve(), args.root.resolve(), args.target)
+    elif args.command == "source":
+        source_archive(args.src.resolve(), args.evidence.resolve(), args.app.resolve(), args.output.resolve())
+    else:
+        verify_mac_tree(args.root.resolve())
