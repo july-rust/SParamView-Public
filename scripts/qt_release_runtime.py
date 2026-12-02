@@ -3,7 +3,8 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import stat
 import re
 import subprocess
 import tarfile
@@ -15,6 +16,20 @@ DIFFS = {
 }
 SOURCE_NAME = "SParamView_Qt_6.8.5_Corresponding_Source.tar.gz"
 RECEIPT = "third_party/qt-runtime-provenance.json"
+WINDOWS_PLUGIN_DIRS = frozenset(("platforms", "imageformats", "styles", "iconengines",
+                                 "tls", "networkinformation", "generic"))
+MACHO_MAGIC = {bytes.fromhex(x) for x in ("feedface", "cefaedfe", "feedfacf", "cffaedfe",
+                                         "cafebabe", "bebafeca", "cafebabf", "bfbafeca")}
+
+
+def windows_qt_member(name):
+    path = PurePosixPath(name.lower())
+    return path.suffix == ".dll" and (path.name.startswith("qt6") or
+                                      path.parts[0] in WINDOWS_PLUGIN_DIRS)
+
+
+def mac_qt_member(name):
+    return name.startswith(("Contents/Frameworks/", "Contents/PlugIns/"))
 
 
 def sha(path):
@@ -27,7 +42,9 @@ def require_sdk(data, target, commit, run):
                     qt_version="6.8.5", patches=35, upstream_ctest_count=8,
                     svg_deeply_nested_rows=8, source_diff_sha256_normalized=DIFFS,
                     commit=commit, run_id=run)
-    if any(data.get(k) != v for k, v in expected.items()):
+    machines = {"windows-x64": {"amd64", "x86_64"},
+                "windows-arm64": {"arm64", "aarch64"}, "macos-arm64": {"arm64"}}
+    if any(data.get(k) != v for k, v in expected.items()) or data.get("machine") not in machines[target]:
         raise ValueError("Invalid pinned Qt SDK receipt")
     return data
 
@@ -97,15 +114,20 @@ def validate_record(data, target, commit, run):
         raise ValueError("Incorrect corresponding source reference")
     rows = data.get("runtime", [])
     names = [row["path"] for row in rows]
-    required = ({"Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "platforms/qwindows.dll"}
-                if target.startswith("windows") else
+    required = ({"Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Network.dll",
+                 "Qt6Svg.dll", "platforms/qwindows.dll"} if target.startswith("windows") else
                 {"Contents/Frameworks/Qt" + mod + ".framework/Versions/A/Qt" + mod
-                 for mod in ("Core", "Gui", "Widgets")})
+                 for mod in ("Core", "Gui", "Widgets", "Svg")}
+                | {"Contents/PlugIns/platforms/libqcocoa.dylib"})
     if not required <= set(names) or len(names) != len(set(names)):
         raise ValueError("Missing or duplicate Qt runtime inventory")
     for row in rows:
-        path = Path(row["path"])
-        if path.is_absolute() or ".." in path.parts or not re.fullmatch(r"[a-f0-9]{64}", row["sha256"]):
+        name = row["path"]
+        path = PurePosixPath(name)
+        if (path.is_absolute() or ".." in path.parts or "\\" in name or ":" in name
+                or path.as_posix() != name
+                or not re.fullmatch(r"[a-f0-9]{64}", row["sha256"])
+                or not re.fullmatch(r"[a-f0-9]{64}", row["sdk_sha256"])):
             raise ValueError("Invalid Qt runtime inventory row")
         if target.startswith("windows") and row["sha256"] != row["sdk_sha256"]:
             raise ValueError("Windows SDK byte mismatch")
@@ -117,8 +139,26 @@ def verify_zip(path, target, commit, run):
     prefix = "SParamView.app/" if mac else ""
     key = prefix + ("Contents/Resources/" if mac else "") + RECEIPT
     with zipfile.ZipFile(path) as archive:
+        entries = archive.infolist()
+        names = [entry.filename for entry in entries]
+        if len(names) != len(set(names)) or (not mac and len(names) != len({n.casefold() for n in names})):
+            raise ValueError("Duplicate package member")
         data = json.loads(archive.read(key))
-        for row in validate_record(data, target, commit, run):
+        rows = validate_record(data, target, commit, run)
+        actual = set()
+        for entry in entries:
+            if entry.is_dir() or not entry.filename.startswith(prefix):
+                continue
+            name = entry.filename[len(prefix):]
+            if not mac and windows_qt_member(name):
+                actual.add(name)
+            elif mac and mac_qt_member(name) and not stat.S_ISLNK(entry.external_attr >> 16):
+                with archive.open(entry) as f:
+                    if f.read(4) in MACHO_MAGIC:
+                        actual.add(name)
+        if actual != {row["path"] for row in rows}:
+            raise ValueError("Packaged Qt binary inventory differs from receipt")
+        for row in rows:
             if hashlib.sha256(archive.read(prefix + row["path"])).hexdigest() != row["sha256"]:
                 raise ValueError("Packaged Qt binary hash mismatch: " + row["path"])
     return data
@@ -126,7 +166,17 @@ def verify_zip(path, target, commit, run):
 
 def verify_mac_tree(root):
     data = json.loads((root / "Contents/Resources" / RECEIPT).read_text(encoding="utf-8"))
-    for row in validate_record(data, "macos-arm64", os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"]):
+    rows = validate_record(data, "macos-arm64", os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"])
+    actual = set()
+    for folder in (root / "Contents/Frameworks", root / "Contents/PlugIns"):
+        for file in folder.rglob("*"):
+            if file.is_file() and not file.is_symlink():
+                with file.open("rb") as f:
+                    if f.read(4) in MACHO_MAGIC:
+                        actual.add(file.relative_to(root).as_posix())
+    if actual != {row["path"] for row in rows}:
+        raise ValueError("Extracted Qt binary inventory differs from receipt")
+    for row in rows:
         if sha(root / row["path"]) != row["sha256"]:
             raise ValueError("Extracted Qt binary hash mismatch: " + row["path"])
 

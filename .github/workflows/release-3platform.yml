@@ -80,6 +80,9 @@ jobs:
       - name: Verify release documentation and internal links
         run: python3 tests/publish_release_tests.py ReleaseSafety.test_documentation_current_release_links_and_artifacts
 
+      - name: Verify Qt package provenance and workflow routing
+        run: python3 tests/qt_release_runtime_tests.py
+
       - name: Verify immutable v1.4.3 release
         if: steps.version.outputs.version == '1.4.4' || steps.version.outputs.version == '1.4.5'
         env:
@@ -689,7 +692,6 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 240
     env:
-      QT_ROOT: ${{ runner.temp }}/qt-release-build/sdk
       MACOS_DEPLOYMENT_TARGET: '12.0'
     steps:
       - name: Preserve exact source line endings
@@ -717,6 +719,7 @@ jobs:
           python3 tests/audit022/qt_685_patch_feasibility.py "$evidence" --source-root "$RUNNER_TEMP/qt-release-src"
           python3 tests/audit022/qt_685_native_build.py macos-arm64 "$RUNNER_TEMP/qt-release-src" "$evidence" "$RUNNER_TEMP/qt-release-build" "$GITHUB_WORKSPACE" --sdk-only
           python3 scripts/qt_release_runtime.py source "$RUNNER_TEMP/qt-release-src" "$evidence" "$GITHUB_WORKSPACE" "$PWD/SParamView_Qt_6.8.5_Corresponding_Source.tar.gz"
+          printf 'QT_ROOT=%s\n' "$RUNNER_TEMP/qt-release-build/sdk" >> "$GITHUB_ENV"
 
       - name: Configure Apple Silicon build
         shell: bash
