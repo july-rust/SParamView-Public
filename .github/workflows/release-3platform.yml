@@ -490,6 +490,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Offline guide staging failed' }
           python scripts/publish_release.py --stage-windows 'dist/SParamView-Windows-${{ matrix.arch }}' 'candidate' '${{ needs.prepare.outputs.version }}' '${{ matrix.arch }}'
           if ($LASTEXITCODE -ne 0) { throw 'Package staging failed' }
+          foreach ($zip in (Get-ChildItem candidate -Filter '*.zip' -File)) {
+            python scripts/qt_release_runtime.py verify-zip $zip.FullName '${{ matrix.target }}'
+            if ($LASTEXITCODE -ne 0) { throw 'Actual Windows ZIP Qt runtime identity failed' }
+          }
           Copy-Item candidate/inventory.json '${{ matrix.validation_dir }}/package-inventory.json'
           python tests/audit022/package_docs.py windows-zip . 'candidate/SParamView_Windows_${{ matrix.arch }}_v${{ needs.prepare.outputs.version }}.zip' '${{ matrix.validation_dir }}/runtime-and-guide-inventory.json'
           if ($LASTEXITCODE -ne 0) { throw 'Actual Windows ZIP documentation/runtime inventory failed' }
@@ -1010,6 +1014,7 @@ jobs:
           zipname="SParamView_macOS_AppleSilicon_arm64_v${SPARAMVIEW_VERSION}.zip"
           dmgname="SParamView_macOS_AppleSilicon_arm64_v${SPARAMVIEW_VERSION}.dmg"
           ditto -c -k --sequesterRsrc --keepParent package/SParamView.app "$zipname"
+          python3 scripts/qt_release_runtime.py verify-zip "$zipname" macos-arm64
           rm -rf dmg-root && mkdir dmg-root
           cp -R package/SParamView.app dmg-root/
           hdiutil create -volname "SParamView ${SPARAMVIEW_VERSION}" -srcfolder dmg-root -ov -format UDZO "$dmgname"

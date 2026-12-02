@@ -175,10 +175,15 @@ if __name__ == "__main__":
         s.add_argument(arg, type=Path)
     v = sub.add_parser("verify-mac")
     v.add_argument("root", type=Path)
+    z = sub.add_parser("verify-zip")
+    z.add_argument("path", type=Path)
+    z.add_argument("target", choices=("windows-x64", "windows-arm64", "macos-arm64"))
     args = p.parse_args()
     if args.command == "record":
         record(args.sdk.resolve(), args.evidence.resolve(), args.root.resolve(), args.target)
     elif args.command == "source":
         source_archive(args.src.resolve(), args.evidence.resolve(), args.app.resolve(), args.output.resolve())
-    else:
+    elif args.command == "verify-mac":
         verify_mac_tree(args.root.resolve())
+    else:
+        verify_zip(args.path.resolve(), args.target, os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"])

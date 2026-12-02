@@ -76,7 +76,7 @@ if ($NativeNinja) {
       $env:VSCMD_ARG_HOST_ARCH -ne $nativeArch -or $env:VSCMD_ARG_TGT_ARCH -ne $nativeArch -or $HostQtRoot) {
     throw 'Patched Qt route requires native MSVC and native target SDK'
   }
-  $cmakeArgs += @('-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=cl','-DCMAKE_CXX_COMPILER=cl','-DCMAKE_OBJECT_PATH_MAX=220')
+  $cmakeArgs += @('-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=cl','-DCMAKE_CXX_COMPILER=cl','-DCMAKE_OBJECT_PATH_MAX=220',"-DPython3_EXECUTABLE=$((Get-Command python).Source)")
 } elseif ($Compiler -eq 'MSVC') {
   $cmakeArgs += @('-G','Visual Studio 17 2022','-A',$Architecture)
 } else {
@@ -166,88 +166,7 @@ if (-not $SkipDeploy -and $deploymentPlan.UseHostDeploy) {
         throw 'Selected MSVC toolset redistributable directory missing'
       }
       $toolsetCrt = @(Get-ChildItem -LiteralPath (Join-Path $env:VCToolsRedistDir $deploymentPlan.CrtArch) -Directory |
-        Where-Object { $_.Name -match '^Microsoft\.VC\d+\.CRT
-    foreach ($crt in @('msvcp140.dll','vcruntime140.dll')) {
-      if (-not (Test-Path (Join-Path $runtimeDir $crt))) {
-        throw "Missing required native $Architecture CRT: $crt"
-      }
-    }
-    try {
-      $deployArgs = @('--release','--no-translations','--no-system-dxc-compiler','--no-compiler-runtime')
-      if ($Architecture -eq 'ARM64') { $deployArgs += '--no-opengl-sw' }
-      $deployArgs += (Join-Path $deployRoot 'SParamView.exe')
-      Invoke-Checked $deployQt $deployArgs
-      # ARM64 SDK CRT folders can contain an x64 vcruntime140_1.dll.
-      # Reuse the same native selection/dependency check as cross deployment.
-      if ($Architecture -eq 'ARM64') {
-        Invoke-Checked $python.Source @((Join-Path $PSScriptRoot 'deploy_arm64_crt.py'),$runtimeDir,'--bundle',$deployRoot)
-      } else {
-        Invoke-Checked $python.Source @((Join-Path $PSScriptRoot 'verify_pe_machine.py'),$runtimeDir,$Architecture,(Join-Path $validationRoot 'source_crt_architecture.json'))
-        Get-ChildItem -LiteralPath $runtimeDir -Filter '*.dll' -File | Copy-Item -Destination $deployRoot -Force
-      }
-      $offscreen = Join-Path $QtRoot 'plugins\platforms\qoffscreen.dll'
-      if (Test-Path $offscreen) {
-        New-Item -ItemType Directory -Path (Join-Path $deployRoot 'platforms') -Force | Out-Null
-        Copy-Item $offscreen (Join-Path $deployRoot 'platforms') -Force
-      }
-    } catch {
-      if ($Architecture -eq 'ARM64' -and $osArch -ne 'Arm64') {
-        throw 'ARM64 build succeeded, but windeployqt could not run on this x64 host. Re-run with -SkipDeploy and perform deployment on a native Windows ARM64 machine, or use compatible Qt host deployment tooling.'
-      }
-      throw
-    }
-  } else {
-    throw "windeployqt.exe not found under target Qt: $QtRoot"
-  }
-}
-
-Copy-Item (Join-Path $projectRoot 'README_KO.md') $deployRoot -Force
-Copy-Item (Join-Path $projectRoot 'README_FIRST.txt') $deployRoot -Force
-Copy-Item (Join-Path $projectRoot 'Run_Windows_Verification.cmd') $deployRoot -Force
-Copy-Item (Join-Path $projectRoot 'LICENSE') $deployRoot -Force
-Copy-Item (Join-Path $projectRoot 'COPYRIGHT.txt') $deployRoot -Force
-Copy-Item (Join-Path $projectRoot 'third_party') $deployRoot -Recurse -Force
-
-# Only the GUI launcher belongs at the top level. Qt/MSVC DLLs stay here.
-$topLevelExe = @(Get-ChildItem -LiteralPath $deployRoot -File -Filter '*.exe')
-if ($topLevelExe.Count -ne 1 -or $topLevelExe[0].Name -ne 'SParamView.exe') {
-  throw 'Only SParamView.exe may be installed at the package root'
-}
-if (-not (Test-Path (Join-Path $deployRoot 'tools\si_cli.exe')) -or
-    -not (Test-Path (Join-Path $deployRoot 'tests\si_v130_touchstone_tests.exe'))) {
-  throw 'Relocated CLI or tests missing from Windows package'
-}
-
-# Every bundled EXE/DLL must match the release architecture. This catches an
-# accidental x64 Qt DLL in an ARM64 bundle before native testing.
-Invoke-Checked $python.Source @((Join-Path $PSScriptRoot 'verify_pe_machine.py'),$deployRoot,$Architecture,(Join-Path $validationRoot 'bundle_architecture.json'))
-
-$binaryFiles = Get-ChildItem -Path $deployRoot -Recurse -File | Where-Object { $_.Extension -in @('.exe','.dll') }
-$manifest = [ordered]@{
-  application = 'SParamView'
-  version = $releaseVersion
-  architecture = $Architecture
-  compiler = $Compiler
-  os_architecture = $osArch
-  qt_root = (Resolve-Path $QtRoot).Path
-  qt_host_root = if ($HostQtRoot) { (Resolve-Path $HostQtRoot).Path } else { $null }
-  generated_utc = [DateTime]::UtcNow.ToString('o')
-  binaries = @($binaryFiles | ForEach-Object {
-    [ordered]@{ path = $_.FullName.Substring($deployRoot.Length).TrimStart([char]'\'); bytes = $_.Length; sha256 = Get-FileSha256 $_.FullName }
-  })
-}
-$manifest | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $validationRoot 'build_manifest.json') -Encoding UTF8
-# Execute the actual deployed bundle as well as the build-tree CTest suite.
-if ($canRunTarget -and -not $SkipTests) {
-  $env:PATH = $deployRoot + [IO.Path]::PathSeparator + $env:PATH
-  $env:QT_PLUGIN_PATH = $deployRoot
-  $env:QT_QPA_PLATFORM = 'offscreen'
-  Invoke-Checked (Join-Path $deployRoot 'SParamView.exe') @('--selftest',(Join-Path $deployRoot 'examples'),(Join-Path $validationRoot 'packaged-selftest'))
-}
-
-Write-Host "Ready: $deployRoot\SParamView.exe ($Architecture)"
-Write-Host "Validation metadata: $validationRoot"
- })
+        Where-Object { $_.Name -match '^Microsoft\.VC\d+\.CRT$' })
       if ($toolsetCrt.Count -ne 1) { throw 'Ambiguous or missing selected MSVC CRT directory' }
       $runtimeDir = $toolsetCrt[0].FullName
     }
