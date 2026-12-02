@@ -1,4 +1,4 @@
-"""Native diagnostic source builds of the exact Linux-qualified Qt trial.
+"""Native diagnostic source builds of the pinned Qt trial and additional patches.
 
 No final package, release receipt or claim of exhaustive CVE remediation.
 Only public inputs. Verify native compiler, deployment tools and app binaries.
@@ -19,6 +19,7 @@ import xml.etree.ElementTree as ET
 
 from qt_685_source_build import checked, validate_source
 from qt_security_patch_trial import digest
+from qt_685_additional_trial import collect, PATCHES as ADDITIONAL_PATCHES, TEST_CONTEXTS
 
 # Exact Linux #18 build diffs, normalized only for Git abbreviation width.
 DIFFS = {
@@ -153,6 +154,30 @@ def build(target, src, out, work, app):
     for module, expected in DIFFS.items():
         if normalized_diff(out / (module + "-build-source.diff")) != expected:
             raise ValueError("Patched source differs from #18 Linux source: " + module)
+    # Only after verifying the known 18-patch baseline, apply the 12
+    # independently pinned additional patches to the very source built below.
+    additional_out = out / "additional-patches"
+    if collect(src / "qtbase", additional_out) != 0:
+        raise ValueError("Additional QtBase patch integration failed")
+    with (additional_out / "additional-results.csv").open(newline="", encoding="utf-8") as f:
+        additional_rows = list(csv.DictReader(f))
+    if len(additional_rows) != len(ADDITIONAL_PATCHES):
+        raise ValueError("Incomplete additional patch evidence")
+    for row, (name, expected) in zip(additional_rows, ADDITIONAL_PATCHES, strict=True):
+        status = ("APPLIED_CONTEXT_ADJUSTED_TEST_ONLY" if name in TEST_CONTEXTS else
+                  "EXISTING_SOURCE_FIX_REGRESSION_REQUIRED" if name == "CVE-2026-11573-qtbase-6.8.diff" else
+                  "APPLIED_DIAGNOSTIC_PIN_MATCH")
+        if (row["patch"], row["expected_sha256"], row["observed_sha256"], row["status"]) != (
+                name, expected, expected, status):
+            raise ValueError("Unexpected additional patch disposition: " + name)
+        if digest(additional_out / name) != expected:
+            raise ValueError("Additional patch bytes changed")
+    combined_diffs = dict(DIFFS)
+    combined_diffs["qtbase"] = normalized_diff(additional_out / "qtbase-additional-trial.diff")
+    (out / "combined-source-provenance.json").write_text(json.dumps(
+        dict(known_diff_sha256_normalized=DIFFS, combined_diff_sha256_normalized=combined_diffs,
+             known_patch_rows=len(rows), additional_patch_rows=len(additional_rows)), indent=2) + "\n",
+        encoding="utf-8")
     work.mkdir(parents=True, exist_ok=False)
     sdk, base, svg, product, stage = (work / n for n in ("sdk", "base", "svg", "app", "stage"))
     base.mkdir()
@@ -208,6 +233,17 @@ def build(target, src, out, work, app):
                 shutil.copy2(file, out / file.name)
         raise
     require_tests(out / "qtbase-regressions.xml", {"tst_qtextmarkdownimporter", "tst_qdom"})
+    # Additional affected module regression suites, retaining actual CTest
+    # output and XML. Do not silently omit unavailable targets/tests.
+    additional_tests = ("tst_qhttpnetworkreply", "tst_qhttp2connection",
+                        "tst_qauthenticator", "tst_qxmlstream", "tst_qcborvalue")
+    checked(["cmake", "--build", base, "--target", *additional_tests, "--parallel", "2"],
+            work, out, "additional-regression-build", env)
+    checked(["ctest", "--test-dir", base, "--verbose", "--output-on-failure",
+             "--no-tests=error", "-R", "^(" + "|".join(additional_tests) + ")$",
+             "--output-junit", out / "additional-regressions.xml"],
+            work, out, "additional-regression", base_test_env)
+    require_tests(out / "additional-regressions.xml", set(additional_tests))
     checked(["cmake", "-S", src / "qtsvg", "-B", svg, "-G", "Ninja",
              "-DQT_INTERNAL_CALLED_FROM_CONFIGURE=TRUE", "-DBUILD_SHARED_LIBS=ON",
              "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_PREFIX=" + str(sdk),
@@ -370,8 +406,10 @@ def build(target, src, out, work, app):
         json.dumps(smoke_products, indent=2) + "\n", encoding="utf-8")
     (out / "native-build-scope.json").write_text(json.dumps(
         dict(status="SCOPED_NATIVE_BUILD_DEPLOY_REGRESSION_PASS", target=target,
-             machine=machine, source_diff_sha256_normalized=DIFFS,
-             patches=len(rows), app_ctest_count=count, upstream_ctest_count=3,
+             machine=machine, source_diff_sha256_normalized=combined_diffs,
+             known_patch_rows=len(rows), additional_patch_rows=len(additional_rows),
+             patches=len(rows) + len(additional_rows), app_ctest_count=count,
+             upstream_ctest_count=3 + len(additional_tests),
              deployment_binary_count=len(inventory), deploy_tool_sha256=digest(tool),
              scope="source-built Qt diagnostic and synthetic native deployment smoke only; "
                    "not final release, complete advisory closure, CRT redistribution, "

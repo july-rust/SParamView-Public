@@ -39,6 +39,13 @@ TEST_CONTEXTS = {
         "    void parseEndOfHeader();",
         "    void statusLineSizeLimit();",
     ),
+    "CVE-2026-116337-qtbase-6.8-0002.diff": (
+        "tests/auto/network/access/qhttpnetworkreply/tst_qhttpnetworkreply.cpp",
+        "dac4c2cff88d9e6e947b2b68e2be503267ee1ef9e142538389d9df04ce912631",
+        "655ad7c7ff38cec5b62a0e95adb36e8bcef53887792c1960141951b74661aff3",
+        "    void statusLineSizeLimit();",
+        "    void headerSizeLimit_data();\n    void headerSizeLimit();",
+    ),
     "CVE-2026-96432-qtbase-6.8.diff": (
         "tests/auto/network/access/qhttp2connection/tst_qhttp2connection.cpp",
         "5c12bae882544d4d3c6af6a538ddcb3bf7ae05057529ef5c0c0cefd2ed324da1",
@@ -65,7 +72,10 @@ def apply_test_context(root, out, patch, name):
     if original.count(marker) != 1:
         raise ValueError("Unexpected upstream test patch structure")
     production, test = original.split(marker)
-    if "\ndiff --git " in test or not production.count("\ndiff --git a/src/") == 1:
+    expected_production = 2 if name == "CVE-2026-116337-qtbase-6.8-0002.diff" else 1
+    if ("\ndiff --git " in test
+            or production.count("\ndiff --git ") != expected_production
+            or production.count("\ndiff --git a/src/") != expected_production):
         raise ValueError("Unexpected non-test patch structure")
     added = "\n".join(line[1:] for line in test.splitlines()
                       if line.startswith("+") and not line.startswith("+++"))
