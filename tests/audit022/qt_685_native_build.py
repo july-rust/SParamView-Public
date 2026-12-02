@@ -298,6 +298,8 @@ def build(target, src, out, work, app):
         executable = macos / "SParamView"
         shutil.copy2(stage / "SParamView", executable)
         shutil.copytree(stage / "fonts", macos / "fonts")
+        # Exercise the same packaged demo route as the official Cocoa smoke.
+        shutil.copytree(stage / "examples", resources / "examples")
         (bundle / "Contents/Info.plist").write_bytes(plistlib.dumps(
             dict(CFBundleExecutable="SParamView", CFBundleIdentifier="com.july.sparamview.audit",
                  CFBundleName="SParamView", CFBundlePackageType="APPL",
@@ -344,8 +346,28 @@ def build(target, src, out, work, app):
         writer = csv.writer(f)
         writer.writerow(("relative_path", "bytes", "sha256", "min_os"))
         writer.writerows(inventory)
-    # The application self-test uses synthetic fixtures only.
-    checked([executable, "--selftest"], stage, out, "deployed-native-selftest", clean)
+    # main.cpp requires both example and output arguments. With only the
+    # flag it opens the ordinary GUI and never enters the automated test.
+    # Exercise a fresh output directory and require the actual test products.
+    examples = stage / "examples" if windows else resources / "examples"
+    if not (examples / "demo.siproject").is_file():
+        raise ValueError("Packaged selftest fixture missing")
+    smoke_out = out / "deployed-native-selftest-output"
+    smoke_out.mkdir(exist_ok=False)
+    example_arg = str(examples) if windows else "@packaged"
+    checked([executable, "--selftest", example_arg, smoke_out],
+            smoke_out, out, "deployed-native-selftest", clean)
+    products = ("SParamView_screen.png", "SParamView_graph.png",
+                "SParamView_sample.xlsx", "roundtrip.siproject")
+    smoke_products = []
+    for name in products:
+        file = smoke_out / name
+        if not file.is_file() or file.stat().st_size == 0:
+            raise ValueError("Missing deployed selftest product: " + name)
+        smoke_products.append(dict(name=name, bytes=file.stat().st_size,
+                                   sha256=digest(file)))
+    (out / "deployed-native-selftest-products.json").write_text(
+        json.dumps(smoke_products, indent=2) + "\n", encoding="utf-8")
     (out / "native-build-scope.json").write_text(json.dumps(
         dict(status="SCOPED_NATIVE_BUILD_DEPLOY_REGRESSION_PASS", target=target,
              machine=machine, source_diff_sha256_normalized=DIFFS,
