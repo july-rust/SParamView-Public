@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 from qt_685_source_build import checked, validate_source
 from qt_security_patch_trial import digest
 from qt_685_additional_trial import collect, PATCHES as ADDITIONAL_PATCHES, TEST_CONTEXTS
+from qt_685_svg_bundle_review import apply_bundle
 
 # Exact Linux #18 build diffs, normalized only for Git abbreviation width.
 DIFFS = {
@@ -176,9 +177,13 @@ def build(target, src, out, work, app):
     combined_diffs["qtbase"] = normalized_diff(additional_out / "qtbase-additional-trial.diff")
     if combined_diffs["qtbase"] != "cd691f8ece069381aff62464a43e6bdd9e07f76f6aadf8c7cac7215bac5811fe":
         raise ValueError("Combined source differs from independently verified Native #7")
+    svg_out = out / "svg-bundle-review"
+    if apply_bundle(src / "qtsvg", out, svg_out) != 0:
+        raise ValueError("Complete official SVG bundle application failed")
+    combined_diffs["qtsvg"] = normalized_diff(svg_out / "qtsvg-complete.diff")
     (out / "combined-source-provenance.json").write_text(json.dumps(
         dict(known_diff_sha256_normalized=DIFFS, combined_diff_sha256_normalized=combined_diffs,
-             known_patch_rows=len(rows), additional_patch_rows=len(additional_rows)), indent=2) + "\n",
+             known_patch_rows=len(rows), additional_patch_rows=len(additional_rows), svg_new_patch_rows=5), indent=2) + "\n",
         encoding="utf-8")
     work.mkdir(parents=True, exist_ok=False)
     sdk, base, svg, product, stage = (work / n for n in ("sdk", "base", "svg", "app", "stage"))
@@ -305,6 +310,19 @@ def build(target, src, out, work, app):
                 shutil.copy2(file, out / file.name)
         raise
     require_tests(out / "qtsvg-regressions.xml", {"tst_qsvgrenderer"})
+    # Require the eight new official SVG security regression data rows
+    # explicitly, including on Windows where CTest may hide QTest output.
+    svg_test_dir = svg / "tests/auto/qsvgrenderer"
+    svg_test = svg_test_dir / ("tst_qsvgrenderer.exe" if windows else "tst_qsvgrenderer")
+    svg_detail = out / "svg-deeply-nested-qt-test.txt"
+    checked([svg_test, "testDeeplyNested", "-o", str(svg_detail) + ",txt"],
+            svg_test_dir, out, "svg-deeply-nested-security", base_test_env)
+    detail = svg_detail.read_text(encoding="utf-8", errors="replace")
+    expected_rows = {str(i) + " groups" for i in (8, 16, 32, 64, 128, 256, 512, 1024)}
+    passed_rows = re.findall(r"(?m)^PASS\s*:\s*tst_QSvgRenderer::testDeeplyNested\(([^)]*)\)", detail)
+    if len(passed_rows) != len(expected_rows) or set(passed_rows) != expected_rows or re.search(
+            r"(?m)^(FAIL!|SKIP)\s*:", detail):
+        raise ValueError("Required official SVG security test rows not all PASS")
     checked(["cmake", "-S", app, "-B", product, "-G", "Ninja",
              "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=" + str(sdk),
              "-DQt6_DIR=" + str(sdk / "lib/cmake/Qt6"),
@@ -439,7 +457,7 @@ def build(target, src, out, work, app):
         dict(status="SCOPED_NATIVE_BUILD_DEPLOY_REGRESSION_PASS", target=target,
              machine=machine, source_diff_sha256_normalized=combined_diffs,
              known_patch_rows=len(rows), additional_patch_rows=len(additional_rows),
-             patches=len(rows) + len(additional_rows), app_ctest_count=count,
+             patches=len(rows) + len(additional_rows) + 5, svg_new_patch_rows=5, svg_deeply_nested_rows=8, app_ctest_count=count,
              upstream_ctest_count=3 + len(additional_tests),
              deployment_binary_count=len(inventory), deploy_tool_sha256=digest(tool),
              scope="source-built Qt diagnostic and synthetic native deployment smoke only; "
