@@ -91,6 +91,9 @@ jobs:
         run: python3 tests/audit022/qt_685_patch_feasibility.py "$RUNNER_TEMP/qt23-known" --source-root "$RUNNER_TEMP/qt23-src"
       - name: Download official additional patches and preserve dispositions
         run: python3 tests/audit022/qt_685_additional_trial.py "$RUNNER_TEMP/qt23-src" "$RUNNER_TEMP/qt23-extra"
+      - name: Compare updated official QtSvg advisory bundle against qualified source
+        if: always()
+        run: python3 tests/audit022/qt_685_svg_bundle_review.py "$RUNNER_TEMP/qt23-src/qtsvg" "$RUNNER_TEMP/qt23-known" "$RUNNER_TEMP/qt23-extra/svg-bundle-review"
       - name: Retain diagnostic evidence even on conflict
         if: always()
         uses: actions/upload-artifact@v6
