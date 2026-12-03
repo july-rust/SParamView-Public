@@ -88,6 +88,72 @@ struct WorkspaceProbe {
    w.projectName="fixture";w.projectPath=original;w.dirty=true;
    w.saveProject();require(!w.dirty,"Normal save after rejection failed");
    w.loadProject(original);settle(w);require(!w.dirty&&w.revisions.size()==1,"Normal saved project failed to restore");
+
+   // Exercise the real Limit Preset action, including its file selection,
+   // error path and preservation of an existing readable preset.
+   const bool nativeDialogsDisabled=QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+   QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs,true);
+   const auto runPreset=[&](bool save,const QString &file,int expectedErrors) {
+    bool selected=false,timedOut=false;
+    int errors=0;
+    QElapsedTimer deadline;deadline.start();
+    QTimer responder;
+    QObject::connect(&responder,&QTimer::timeout,&w,[&]{
+     auto *modal=QApplication::activeModalWidget();
+     if(deadline.elapsed()>15000) {
+      timedOut=true;
+      if(auto *d=qobject_cast<QDialog*>(modal))d->reject();
+      return;
+     }
+     if(auto *d=qobject_cast<QFileDialog*>(modal)) {
+      if(!selected) {
+       // Bypass only the dialog's overwrite confirmation; the application's
+       // protected save and size checks must still run unchanged.
+       d->setOption(QFileDialog::DontConfirmOverwrite,true);
+       d->selectFile(file);
+       selected=true;
+       QMetaObject::invokeMethod(d,"accept",Qt::QueuedConnection);
+      }
+     } else if(auto *box=qobject_cast<QMessageBox*>(modal)) {
+      ++errors;box->accept();
+     }
+    });
+    responder.start(10);w.preset(save);responder.stop();
+    require(selected&&!timedOut,"Preset file dialog did not complete");
+    require(errors==expectedErrors,"Unexpected preset error count");
+   };
+   const auto presetPath=QDir(isolated.path()).filePath("valid-preset.json");
+   w.limitValues[0]->setValue(-13);
+   w.settings.rl.points={{1e9,-13},{2e9,-15}};
+   const auto normalPoints=w.settings.rl.points;
+   runPreset(true,presetPath,0);
+   const auto presetBefore=readFile(presetPath);
+   require(sparamview::readBoundedProjectJson(presetPath,"open","size","format").value("format").toString()=="SIAnalyzerLimitPreset","Normal preset not readable");
+   w.limitValues[0]->setValue(-8);w.settings.rl.points.clear();
+   runPreset(false,presetPath,0);
+   require(w.settings.rl.constant==-13&&w.settings.rl.points==normalPoints,"Normal preset roundtrip changed limits");
+
+   // A large, valid piecewise limit yields serialized output above 16 MiB.
+   w.settings.rl.points.clear();
+   w.settings.rl.points.reserve(350000);
+   for(int i=0;i<350000;++i)
+    w.settings.rl.points.emplace_back(1e9+i,-13.125);
+   require(QJsonDocument(QJsonObject{{"limits",settingsJson(w.settings).value("limits")}}).toJson().size()>sparamview::maxProjectJsonBytes,"Preset boundary fixture is not oversized");
+   runPreset(true,presetPath,1);
+   require(readFile(presetPath)==presetBefore,"Oversized preset replaced previous readable bytes");
+   const auto missingPreset=QDir(isolated.path()).filePath("absent-preset.json");
+   runPreset(true,missingPreset,1);
+   require(!QFileInfo::exists(missingPreset),"Oversized preset created unreadable file");
+   w.settings.rl.points=normalPoints;
+   const auto beforeRejectedLoad=settingsJson(w.settings);
+   w.dirty=false;
+   runPreset(false,path,1); // original oversized input.json fixture
+   require(settingsJson(w.settings)==beforeRejectedLoad&&!w.dirty,"Oversized preset load changed settings");
+   require(readFile(path)==exact,"Rejected oversized preset input changed");
+   runPreset(false,presetPath,0);
+   require(w.settings.rl.constant==-13&&w.settings.rl.points==normalPoints,"Valid preset failed after rejection");
+   w.dirty=false;
+   QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs,nativeDialogsDisabled);
    return;
   }
   MainWindow w;setup(w,dir);
