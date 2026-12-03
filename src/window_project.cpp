@@ -121,6 +121,7 @@ void MainWindow::saveProject(bool as) {
                            {"geometry",
                             QString::fromLatin1(saveGeometry().toBase64())}}}};
     const auto projectJsonBytes = QJsonDocument(obj).toJson();
+    sparamview::requireProjectJsonSize(projectJsonBytes.size(), "Project file is too large");
     ProtectedSaveFile file(path, protectedOutputPaths(false));
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(projectJsonBytes) != projectJsonBytes.size() || !file.commit())
@@ -311,6 +312,7 @@ void MainWindow::preset(bool save) {
                        {"tdrLimit", obj["tdrLimit"]},
                        {"tolerancePercent", obj["tolerancePercent"]}};
       const auto bytes = QJsonDocument(only).toJson();
+      sparamview::requireProjectJsonSize(bytes.size(), "Preset file is too large");
       ProtectedSaveFile f(path, protectedOutputPaths());
       if (!f.open(QIODevice::WriteOnly) ||
           f.write(bytes) != bytes.size() || !f.commit())

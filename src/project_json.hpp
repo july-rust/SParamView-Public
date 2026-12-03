@@ -11,6 +11,11 @@ namespace sparamview {
 // A size check alone is not sufficient if the file grows after it is opened.
 inline constexpr qint64 maxProjectJsonBytes = 16 * 1024 * 1024;
 
+inline void requireProjectJsonSize(qint64 bytes, const char *sizeError) {
+  if (bytes > maxProjectJsonBytes)
+    throw si::Error(sizeError);
+}
+
 inline QJsonObject readBoundedProjectJson(const QString &path,
                                          const char *openError,
                                          const char *sizeError,
@@ -18,12 +23,12 @@ inline QJsonObject readBoundedProjectJson(const QString &path,
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly))
     throw si::Error(openError);
-  if (file.size() > maxProjectJsonBytes)
-    throw si::Error(sizeError);
+  requireProjectJsonSize(file.size(), sizeError);
   const auto bytes = file.read(maxProjectJsonBytes + 1);
   if (file.error() != QFileDevice::NoError)
     throw si::Error(openError);
-  if (bytes.size() > maxProjectJsonBytes || !file.atEnd())
+  requireProjectJsonSize(bytes.size(), sizeError);
+  if (!file.atEnd())
     throw si::Error(sizeError);
   QJsonParseError parseError;
   const auto doc = QJsonDocument::fromJson(bytes, &parseError);

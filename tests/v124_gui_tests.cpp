@@ -53,6 +53,41 @@ struct WorkspaceProbe {
    QFile saved(path);
    require(saved.open(QIODevice::ReadOnly),"JSON fixture lost");
    require(saved.readAll()==exact,"Rejected JSON input was modified");
+   saved.close();
+   sparamview::requireProjectJsonSize(sparamview::maxProjectJsonBytes,"size");
+   bool oversized=false;
+   try { sparamview::requireProjectJsonSize(sparamview::maxProjectJsonBytes+1,"size"); }
+   catch (const si::Error &e) { oversized=std::string(e.what())=="size"; }
+   require(oversized,"Oversized JSON output size accepted");
+
+   // Exercise the actual project-save caller, not merely the shared guard.
+   MainWindow w;setup(w,isolated.path());
+   const auto original=QDir(isolated.path()).filePath("original.siproject");
+   w.projectPath=original;w.saveProject();
+   require(!w.dirty,"Normal project save failed");
+   const auto readFile=[&](const QString &name) {
+    QFile f(name);require(f.open(QIODevice::ReadOnly),"Project fixture missing");
+    return f.readAll();
+   };
+   const auto before=readFile(original);
+   require(sparamview::readBoundedProjectJson(original,"open","size","format").value("format").toString()=="SIAnalyzerProject","Normal saved project unreadable");
+   w.projectName=QString(qsizetype(sparamview::maxProjectJsonBytes),QLatin1Char('x'));
+   w.dirty=true;
+   QTimer dismiss;
+   QObject::connect(&dismiss,&QTimer::timeout,&w,[]{if(auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))box->accept();});
+   dismiss.start(10);w.saveProject();dismiss.stop();
+   const bool retainedDirty=w.dirty;
+   w.dirty=false;
+   require(retainedDirty && w.projectPath==original,"Oversized project save changed saved state");
+   require(readFile(original)==before,"Oversized project save replaced the previous readable file");
+   const auto absent=QDir(isolated.path()).filePath("absent.siproject");
+   w.projectPath=absent;w.dirty=true;
+   dismiss.start(10);w.saveProject();dismiss.stop();
+   const bool stillDirty=w.dirty;w.dirty=false;
+   require(stillDirty&&!QFileInfo::exists(absent),"Oversized project save created unreadable file");
+   w.projectName="fixture";w.projectPath=original;w.dirty=true;
+   w.saveProject();require(!w.dirty,"Normal save after rejection failed");
+   w.loadProject(original);settle(w);require(!w.dirty&&w.revisions.size()==1,"Normal saved project failed to restore");
    return;
   }
   MainWindow w;setup(w,dir);
