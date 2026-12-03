@@ -89,38 +89,18 @@ struct WorkspaceProbe {
    w.saveProject();require(!w.dirty,"Normal save after rejection failed");
    w.loadProject(original);settle(w);require(!w.dirty&&w.revisions.size()==1,"Normal saved project failed to restore");
 
-   // Exercise the real Limit Preset action, including its file selection,
-   // error path and preservation of an existing readable preset.
-   const bool nativeDialogsDisabled=QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
-   QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs,true);
+   // Exercise the production selected-path operation without depending on
+   // platform file-dialog event delivery. The menu invokes this same method.
    const auto runPreset=[&](bool save,const QString &file,int expectedErrors) {
-    bool selected=false,timedOut=false;
-    int errors=0;
-    QElapsedTimer deadline;deadline.start();
-    QTimer responder;
-    QObject::connect(&responder,&QTimer::timeout,&w,[&]{
-     auto *modal=QApplication::activeModalWidget();
-     if(deadline.elapsed()>15000) {
-      timedOut=true;
-      if(auto *d=qobject_cast<QDialog*>(modal))d->reject();
-      return;
-     }
-     if(auto *d=qobject_cast<QFileDialog*>(modal)) {
-      if(!selected) {
-       // Bypass only the dialog's overwrite confirmation; the application's
-       // protected save and size checks must still run unchanged.
-       d->setOption(QFileDialog::DontConfirmOverwrite,true);
-       d->selectFile(file);
-       selected=true;
-       QMetaObject::invokeMethod(d,"accept",Qt::QueuedConnection);
-      }
-     } else if(auto *box=qobject_cast<QMessageBox*>(modal)) {
-      ++errors;box->accept();
-     }
-    });
-    responder.start(10);w.preset(save);responder.stop();
-    require(selected&&!timedOut,"Preset file dialog did not complete");
-    require(errors==expectedErrors,"Unexpected preset error count");
+    bool rejected=false;
+    try {
+     if(save)w.syncSettings();
+     w.presetFile(save,file);
+    } catch(const si::Error &e) {
+     require(std::string(e.what())=="Preset file is too large","Wrong preset failure reason");
+     rejected=true;
+    }
+    require(rejected==(expectedErrors==1),"Unexpected preset operation outcome");
    };
    const auto presetPath=QDir(isolated.path()).filePath("valid-preset.json");
    w.limitValues[0]->setValue(-13);
@@ -153,7 +133,6 @@ struct WorkspaceProbe {
    runPreset(false,presetPath,0);
    require(w.settings.rl.constant==-13&&w.settings.rl.points==normalPoints,"Valid preset failed after rejection");
    w.dirty=false;
-   QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs,nativeDialogsDisabled);
    return;
   }
   MainWindow w;setup(w,dir);
