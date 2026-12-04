@@ -204,7 +204,7 @@ For RL and IL, when both directional results are available, the Results table ca
 
 ### 8.1 Return Loss
 
-SParamView uses RL together with **S11** for single-ended data and **Sdd11** for differential data where applicable. The current limit relation is `≤`. For example, with a `-10 dB` limit, values at or below `-10 dB` satisfy the limit.
+Quick RL displays signed S-parameter magnitude in dB, not the conventional positive return-loss value. Forward uses the victim Near reflection (S11/Sdd11); Reverse uses the victim Far reflection (S22/Sdd22). With an enabled `-10 dB` upper limit, values at or below `-10 dB` satisfy the limit at evaluated points. A reflection-only Near mapping can support Forward RL without a Far endpoint.
 
 The automatically generated validation plot below shows an **Sdd11 Return Loss** example using synthetic differential sample data. The red dashed line is the enabled limit, and the plot shows worst points together with OK/NG status.
 
@@ -215,23 +215,23 @@ The automatically generated validation plot below shows an **Sdd11 Return Loss**
 ![v1.4.2 signed insertion-loss plot](images/08_IL.png)
 
 
-IL corresponds to **S21** for single-ended data and **Sdd21** for differential data where applicable. The current limit relation is `≥`. For example, with a `-3 dB` limit, values at or above `-3 dB` satisfy the limit.
+Quick IL displays signed S-parameter magnitude in dB. Forward uses S21/Sdd21 (Near drive, Far response); Reverse uses S12/Sdd12 (Far drive, Near response). Both endpoints must be mapped. With an enabled `-3 dB` lower limit, values at or above `-3 dB` satisfy the limit at evaluated points.
 
 ### 8.3 NEXT
 
 ![v1.4.2 NEXT plot](images/09_NEXT.png)
 
 
-NEXT represents coupling from a near-end aggressor to a near-end victim. Its limit relation is `≤`.
+NEXT represents coupling from the aggressor to the victim at the same end: Near to Near in Forward, Far to Far in Reverse. Its enabled limit relation is `≤`.
 
 ### 8.4 FEXT
 
 ![v1.4.2 FEXT plot](images/10_FEXT.png)
 
 
-FEXT represents coupling from a near-end aggressor to a far-end victim. Its limit relation is `≤`.
+FEXT represents coupling from the aggressor to the victim at the opposite end: Near to Far in Forward, Far to Near in Reverse. Its enabled limit relation is `≤`.
 
-By default, NEXT/FEXT considers other channels in the **same Group** as aggressor candidates. A specific aggressor can be selected in **Advanced > Aggressor**.
+**AUTO (same group)** evaluates each eligible other channel in the victim's Group as a separate aggressor path, not a summed crosstalk result. **Advanced > Aggressor** restricts this selection to the named channel; the same-Group restriction still applies. Victim and aggressor must be distinct, both Single-ended or both Differential, with the required endpoints mapped for that direction. Unavailable paths are skipped by Quick job selection; if there are no eligible jobs, the request reports an error rather than a passing trace. A missing path is not PASS. The IL/NEXT/FEXT figures above are historical v1.4.2 examples, not screenshots of the current candidate.
 
 ---
 
@@ -265,7 +265,7 @@ Use **Limit > Edit Frequency Limits...** or **Advanced > Frequency Limit...** to
 6, -15
 ```
 
-The defined limit is not extrapolated beyond its specified frequency range; values outside that range are treated as N/A for that limit. Clear the text to return to a constant limit.
+A frequency-dependent limit requires at least two finite points at strictly increasing, nonnegative frequencies. The defined dB limit is linearly interpolated between points, not extrapolated beyond its endpoints. Outside the defined range the limit is unavailable. If any evaluated point violates the enabled limit, the result is NG; otherwise missing limit coverage gives N/A. Clear the text to return to a constant limit. See 24.3 for the response evaluation grid.
 
 Limit settings can be saved and loaded as JSON presets.
 
@@ -616,6 +616,8 @@ For example, $|S_{11}|=0.1$ gives -20 dB (positive return loss 20 dB) and reflec
 
 For **Both** direction, RL/IL directional delta is $\max_f|D_{\rm forward}(f)-D_{\rm reverse}(f)|$ over the common frequency interval, with complex interpolation on the union of frequency bins. A large delta can reveal asymmetry or mapping issues; it is not a standalone compliance criterion. Equal transmission in a reciprocal network is expected for compatible port normalization, but reflection at the two ends need not be equal.
 
+For Quick frequency metrics, verify P/N polarity and physical Near/Far mapping independently. Physical port references must be finite and positive; P and N within each pair must match within the relative tolerance of 1e-10, or mapping is rejected (no arbitrary unequal-pair renormalization). Each differential endpoint uses twice its P-port reference; stimulus and response references may differ. The physical projection in 24.1 uses weights +1/sqrt(2) and -1/sqrt(2), while a Single-ended endpoint uses weight 1. For supported mixed-mode input, the cache projects the physical endpoint vectors into the declared basis; mixed-mode order alone does not establish Near/Far direction. Quick NEXT/FEXT excludes mixed SE/Differential paths. With other ports matched to their source references, these are scattering-wave ratios, not a loaded-circuit voltage transfer.
+
 Implementation: [trace.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/trace.cpp).
 
 ### 24.3 Limit, worst margin and interpretation
@@ -629,6 +631,10 @@ $$m(f)=\begin{cases}D(f)-L(f),&\text{IL}\\ L(f)-D(f),&\text{RL, NEXT, FEXT}\end{
 The displayed worst margin is the minimum evaluated margin. Piecewise-linear frequency limits are interpolated in their given dB values; no limit extrapolation is allowed outside the defined interval. For TDR, $m(t)=Z_{\rm target}p/100-|Z(t)-Z_{\rm target}|$ in Ω, where $p$ is the tolerance percentage.
 
 Example: RL -14 dB with limit -10 dB has +4 dB margin. IL -4 dB with limit -3 dB has -1 dB margin. TDR target 100 Ω and tolerance 10% gives the 90–110 Ω range; a point at 112 Ω has -2 Ω margin. A detected violation is NG even if other samples are unknown; otherwise incomplete coverage, unknown samples or unsuitable results are N/A, not OK. OK only means the enabled engineering limit was evaluated and satisfied.
+
+For Quick frequency metrics, Start = 0 means use the first available source frequency (no measured-DC requirement); automatic/unbounded Stop uses the last available sample. A positive requested Start or finite Stop beyond source coverage is incomplete (subject to the frequency comparison tolerance); no overlap is an error. Crop endpoints inside measured coverage use complex linear interpolation. The verdict grid consists of source samples within the cropped band and its endpoints, plus interior first/last frequency-limit boundaries and genuine piecewise-linear limit kinks when the limit is enabled. Redundant collinear limit points (within the implemented tolerance) do not add response samples. Response interpolation is complex, whereas limit interpolation is in dB. Manual markers between source samples use complex interpolation for display only and do not affect pass/fail. A sampled/interpolated verdict is not a guarantee of continuous-frequency compliance; sparse measured grids can miss narrow notches.
+
+Worst Value is the largest evaluated signed dB for RL/NEXT/FEXT and the smallest for IL. Worst Margin is the minimum available evaluated margin and may occur at a different frequency. A finite dB margin within 8 * double machine epsilon * max(1, |D|, |L|) of zero is normalized to zero for comparison only; displayed rounding does not determine the verdict. Exactly zero magnitude gives negative infinity dB: it satisfies a finite RL/NEXT/FEXT upper limit and violates a finite IL lower limit at that point. It is not missing data. Invalid trace inputs are rejected; a failed per-path computation is N/A with its error note. For an enabled limit, NG takes precedence over unknown samples or incomplete requested coverage; with no violation, missing required coverage or unavailable margins prevent OK. A partial requested band may still show its evaluated margin, which must not be interpreted as a whole-band PASS.
 
 Implementation: [analysis.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/analysis.cpp), [limit interpolation](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/termination.cpp).
 

@@ -204,7 +204,7 @@ RL/IL의 경우 양 방향 결과가 존재하면 Results의 `Max ΔDir [dB]`, `
 
 ### 8.1 Return Loss
 
-SParamView는 RL 결과를 Single-ended에서는 **S11**, Differential에서는 **Sdd11** 표기와 함께 사용합니다. 현재 Limit 입력은 `≤` 조건입니다. 예를 들어 Limit이 `-10 dB`라면 `-10 dB 이하`의 값이 기준을 만족합니다.
+Quick RL은 일반적인 양수 Return Loss가 아니라 부호가 있는 S-parameter 크기의 dB 값을 표시합니다. Forward는 Victim Near 반사(S11/Sdd11), Reverse는 Victim Far 반사(S22/Sdd22)입니다. `-10 dB` 상한 Limit을 활성화하면 평가 지점에서 `-10 dB 이하`가 기준을 만족합니다. Near만 매핑된 반사 전용 채널은 Far 없이 Forward RL을 계산할 수 있습니다.
 
 아래 자동 검증 그래프는 synthetic differential sample의 **Sdd11 Return Loss** 예시입니다. 붉은 점선은 활성 Limit이고, 각 trace의 Worst point와 OK/NG 상태를 함께 확인할 수 있습니다.
 
@@ -215,23 +215,23 @@ SParamView는 RL 결과를 Single-ended에서는 **S11**, Differential에서는 
 ![v1.4.2 Insertion Loss 그래프](images/08_IL.png)
 
 
-IL은 Single-ended의 **S21**, Differential의 **Sdd21**에 대응하여 표시합니다. 현재 Limit 입력은 `≥` 조건입니다. 예를 들어 `-3 dB` Limit이면 `-3 dB 이상`이 기준을 만족합니다.
+Quick IL은 부호가 있는 S-parameter 크기의 dB 값을 표시합니다. Forward는 S21/Sdd21(Near 입력, Far 응답), Reverse는 S12/Sdd12(Far 입력, Near 응답)입니다. 양쪽 Endpoint가 모두 매핑되어야 합니다. `-3 dB` 하한 Limit을 활성화하면 평가 지점에서 `-3 dB 이상`이 기준을 만족합니다.
 
 ### 8.3 NEXT
 
 ![v1.4.2 NEXT 그래프](images/09_NEXT.png)
 
 
-NEXT는 Near-end aggressor가 Near-end victim에 미치는 누화 응답입니다. Limit은 `≤` 조건입니다.
+NEXT는 Aggressor에서 같은 쪽 Victim으로 전달되는 누화 응답입니다. Forward는 Near → Near, Reverse는 Far → Far입니다. 활성화된 Limit은 `≤` 조건입니다.
 
 ### 8.4 FEXT
 
 ![v1.4.2 FEXT 그래프](images/10_FEXT.png)
 
 
-FEXT는 Near-end aggressor가 Far-end victim에 미치는 누화 응답입니다. Limit은 `≤` 조건입니다.
+FEXT는 Aggressor에서 반대쪽 Victim으로 전달되는 누화 응답입니다. Forward는 Near → Far, Reverse는 Far → Near입니다. 활성화된 Limit은 `≤` 조건입니다.
 
-NEXT/FEXT는 기본적으로 **같은 Group에 속한 다른 채널**을 Aggressor 후보로 사용합니다. Advanced의 **Aggressor**에서 특정 채널을 선택할 수도 있습니다.
+**AUTO (same group)**은 Victim과 같은 Group의 다른 유효 채널을 개별 Aggressor 경로로 평가하며 누화를 합산하지 않습니다. **Advanced > Aggressor**에서 특정 이름을 선택하면 해당 채널로 제한되며, 같은 Group 조건은 그대로 적용됩니다. Victim과 Aggressor는 서로 달라야 하고 둘 다 Single-ended이거나 둘 다 Differential이어야 하며, 해당 방향에 필요한 Endpoint가 매핑되어야 합니다. Quick 작업 선택에서 유효하지 않은 경로는 제외하고, 유효한 작업이 하나도 없으면 PASS trace 대신 오류를 표시합니다. 누락된 경로를 PASS로 해석하지 마십시오. 위 IL/NEXT/FEXT 그림은 v1.4.2의 과거 예시이며 현재 개발 버전의 화면을 새로 촬영한 것이 아닙니다.
 
 ---
 
@@ -265,7 +265,7 @@ Pass/Fail 판정은 사용자가 해당 Limit 체크박스를 활성화했을 �
 6, -15
 ```
 
-정의된 점 사이에서는 Limit을 구성할 수 있지만 **정의 범위 밖으로 Limit을 외삽하지 않으며 해당 구간은 N/A**로 취급됩니다. 텍스트를 비우면 constant limit 방식으로 돌아갑니다.
+주파수별 Limit은 음수가 아닌 주파수가 엄격하게 증가하는 유한한 점이 최소 두 개 필요합니다. 정의된 점 사이의 dB Limit을 선형 보간하며, 양 끝 범위를 벗어나면 외삽하지 않아 Limit을 사용할 수 없습니다. 활성 Limit을 위반한 평가 지점이 있으면 NG이며, 위반 없이 Limit 범위가 부족하면 N/A입니다. 텍스트를 비우면 constant limit 방식으로 돌아갑니다. 응답 평가 주파수의 구성은 24.3장을 참조하십시오.
 
 Limit 설정은 JSON Preset으로 저장/불러올 수 있습니다.
 
@@ -618,6 +618,8 @@ $r$은 응답, $s$는 입력 Endpoint입니다. S-parameter의 행은 응답 Por
 
 Both 방향을 선택했을 때 RL/IL의 방향 차이는 공통 주파수 범위에서 복소 보간을 적용한 $\max_f|D_{\rm forward}(f)-D_{\rm reverse}(f)|$입니다. 차이가 크면 비대칭이나 매핑 이상을 확인할 수 있으나 독립적인 적합성 판정 기준은 아닙니다. 호환되는 정규화 조건에서 상호적인 회로의 전달 응답은 같을 수 있지만 양단 반사는 다를 수 있습니다.
 
+Quick 주파수 분석에서는 P/N 극성과 물리적 Near/Far 매핑을 각각 확인합니다. 물리 Port의 기준 임피던스는 유한한 양수여야 하며 각 Pair 내 P와 N의 Reference는 상대 허용 오차 1e-10 이내에서 일치해야 합니다. 다르면 매핑을 거부하며 임의의 불일치 Pair Renormalization을 수행하지 않습니다. 각 차동 Endpoint의 Reference는 P-port Reference의 두 배이며, 입력과 응답 Reference는 서로 다를 수 있습니다. 24.1장의 물리적 Projection은 +1/sqrt(2), -1/sqrt(2) 가중치를 사용하고 Single-ended Endpoint는 1을 사용합니다. 지원되는 Mixed-mode 입력은 Cache에서 물리적 Endpoint 벡터를 선언된 Basis로 Projection하며 Mixed-mode Order만으로 Near/Far 방향을 확정하지 않습니다. Quick NEXT/FEXT는 SE/Differential 간 경로를 제외합니다. 다른 Port가 원본 Reference에 정합된 조건의 산란파 비율이며 실제 부하 회로의 전압 전달비는 아닙니다.
+
 구현 근거: [trace.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/trace.cpp).
 
 ### 24.3 Limit 및 Worst Margin 계산
@@ -631,6 +633,10 @@ $$m(f)=\begin{cases}D(f)-L(f),&\text{IL}\\ L(f)-D(f),&\text{RL, NEXT, FEXT}\end{
 이며 Worst Margin은 평가된 Margin의 최솟값입니다. 주파수별 Limit는 입력된 dB 값 사이를 선형 보간하며 정의된 범위를 벗어나면 외삽하지 않습니다. TDR Margin은 Ω 단위의 $m(t)=Z_{\rm target}p/100-|Z(t)-Z_{\rm target}|$입니다 ($p$: 허용 오차 %).
 
 예시: RL -14 dB, Limit -10 dB이면 +4 dB입니다. IL -4 dB, Limit -3 dB이면 -1 dB입니다. TDR Target 100 Ω, 허용 오차 10%이면 범위는 90~110 Ω이며 112 Ω 지점의 Margin은 -2 Ω입니다. 위반이 검출되면 다른 결과 일부가 없더라도 NG이고, 위반이 없지만 데이터 부족·유효하지 않은 값·범위 부족 등이 있으면 N/A입니다. OK는 설정된 공학적 Limit를 만족했다는 뜻이지 표준 인증을 의미하지 않습니다.
+
+Quick 주파수 분석에서 Start = 0은 원본의 첫 주파수부터 사용한다는 의미이며 측정 DC를 요구하지 않습니다. 자동/무제한 Stop은 원본의 마지막 주파수를 사용합니다. 요청한 양수 Start 또는 유한 Stop이 원본 범위를 벗어나면(주파수 비교 허용 오차 적용) 범위 부족이며, 겹치는 범위가 없으면 오류입니다. 측정 범위 안의 분석 양 끝점은 복소 선형 보간합니다. 판정 주파수는 분석 범위 내 원본 샘플과 양 끝점에 더하여, Limit 활성 시 분석 구간 내부에 있는 주파수 Limit의 처음/마지막 경계 및 실제 기울기 변화점을 포함합니다. 구현 허용 오차 안의 중복 직선상 Limit 점은 응답 샘플을 추가하지 않습니다. 응답은 복소수로, Limit은 dB로 보간합니다. 원본 주파수 사이의 Manual Marker는 복소 보간을 이용한 표시 전용이며 Pass/Fail을 변경하지 않습니다. 샘플/보간 기반 판정이 연속 주파수 전체의 규격 충족을 보장하지는 않으며 성긴 측정 간격은 좁은 Notch를 놓칠 수 있습니다.
+
+Worst Value는 RL/NEXT/FEXT에서 평가된 부호 있는 dB의 최댓값, IL에서 최솟값입니다. Worst Margin은 사용 가능한 평가 Margin의 최솟값이며 다른 주파수에서 발생할 수 있습니다. 유한 dB Margin이 8 * double Machine Epsilon * max(1, |D|, |L|) 이내에서 0에 가까우면 비교 시에만 0으로 정규화하며 표시 자릿수 반올림으로 판정하지 않습니다. 정확히 크기가 0이면 음의 무한대 dB로, 해당 지점에서 유한한 RL/NEXT/FEXT 상한은 만족하고 유한한 IL 하한은 위반합니다. 이는 데이터 누락이 아닙니다. 유효하지 않은 Trace 입력은 거부하며 개별 경로 계산 오류는 오류 설명과 함께 N/A로 처리합니다. 활성 Limit에서는 NG가 미확인 샘플이나 요청 범위 부족보다 우선합니다. 위반이 없더라도 필수 범위 부족 또는 Margin을 사용할 수 없는 조건은 OK를 허용하지 않습니다. 요청 구간 일부의 평가 Margin이 표시될 수 있지만 전체 구간 PASS로 해석하면 안 됩니다.
 
 구현 근거: [analysis.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/analysis.cpp), [Limit 보간](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/termination.cpp).
 
