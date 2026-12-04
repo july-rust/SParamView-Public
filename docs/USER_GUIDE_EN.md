@@ -64,9 +64,9 @@ For a first analysis, follow this sequence:
 
 1. Open files with **+ Open Touchstone**.
 2. Review Near/Far and P/N assignments and confirm **Channel Mapping**.
-3. Select the Revision and Channels.
+3. Select the active Revision and check the channels to analyze; only visible, checked channels are requested. Matching channels in the other loaded revisions are also analyzed.
 4. Choose the required metrics and press **QUICK ANALYSIS**.
-5. Review Plot and Results.
+5. Review Plot and Results for the active Revision and displayed direction. A new analysis request that fails or is cancelled does not retain old results as current; an identical completed request may reuse its results.
 6. Adjust Limits or analysis ranges if needed, then rerun analysis.
 7. Use **Save Project** or export XLSX / PNG / CSV.
 
@@ -82,7 +82,7 @@ The status guidance at the bottom of the main window follows the same basic sequ
 
 ### 4.1 Header shortcuts
 
-The v1.4.2 main window provides the following header shortcuts; placement can vary with OS, DPI and window size:
+The v1.4.5 candidate source retains the following header shortcuts; the image above is historical, and placement can vary with OS, DPI and window size:
 
 - **+ Open Touchstone**: open one or more Touchstone files
 - **Open Project**: open an SParamView `.siproject`
@@ -95,7 +95,7 @@ The v1.4.2 main window provides the following header shortcuts; placement can va
 - **REVISION / CHANNEL**: select the active revision
 - **All groups**: filter by channel group
 - **Search Channels...**: search channel names
-- **Select All / Clear Selection**: select or clear all visible channels
+- **Select All / Clear Selection**: check all visible channels / uncheck every channel, including hidden channels
 - **Channel Mapping...**: review or edit physical-port-to-logical-channel mapping
 - **Quick Analysis**: select RL / IL / NEXT / FEXT / TDR
 - **QUICK ANALYSIS**: run the selected metrics
@@ -111,13 +111,15 @@ The v1.4.2 main window provides the following header shortcuts; placement can va
 
 ### 4.4 Plot and Results
 
-The Plot area displays the current analysis traces. The Results area lists channel-level worst values, locations, margins, directional deltas, status, aggressor, quality information, and units/terminations.
+The Plot area displays up to 64 traces of the selected metric for the active Revision and displayed direction; selecting Results rows restricts the plot to matching rows when available. This display cap is not an analysis-job limit. The Results area lists channel-level worst values, locations, margins, directional deltas, status, aggressor, quality information, and units/terminations.
 
 ---
 
 ## 5. Opening Touchstone Files
 
-Use **+ Open Touchstone** or **File > Open Touchstone...**. SParamView accepts selectable `*.s*p` and `*.ts` files and can open multiple files as revisions for comparison.
+Use **+ Open Touchstone** or **File > Open Touchstone...**. The chooser offers `*.s*p`, `*.ts` and All files; successful parsing requires a valid `.sNp` port count or a Touchstone 2.x `[Number of Ports]` declaration. The parser supports implicit 1.x and explicit 2.0/2.1 S-parameter data (RI/MA/DB, Hz/kHz/MHz/GHz); it rejects unsupported parameter options such as Y, Z, H and G. The 2.x required keywords, matrix format, two-port data order, reference impedances and any mixed-mode descriptors must be valid. File selection is not a promise of support for every possible Touchstone file.
+
+Multiple files are parsed and mapped sequentially. In a batch, a file whose mapping is not confirmed is skipped; a single file can remain loaded for later review. A parse failure reports the affected filename and proceeds to the next batch item; cancelling the progress task stops the remaining batch. Duplicate revision names receive a numeric suffix.
 
 After opening a file, **always review Channel Mapping**. Successful file parsing does not guarantee that Near/Far or P/N relationships can be determined unambiguously from port labels.
 
@@ -140,7 +142,8 @@ Channel Mapping is one of the most important steps for analysis accuracy. A math
 - A differential channel uses a Near P/N pair.
 - If the Far differential endpoint is used, both Far P and Far N must be specified.
 - A channel with the Far endpoint blank can support reflection/TDR-oriented workflows.
-- Always verify Near/Far and P/N against the actual physical connections.
+- Always verify Near/Far and P/N against the actual physical connections. TX/RX labels may be used as Near/Far naming evidence, not as proof of physical direction.
+- Names (case-insensitive) and Mapping IDs must each be unique and nonempty. Ports must be in range, must not be assigned more than once across the mapping, and must have positive finite reference impedances. A differential pair must have compatible equal references; arbitrary renormalization is not performed.
 
 ### 6.2 Mapping columns
 
@@ -161,7 +164,7 @@ If automatic mapping is uncertain, SParamView does not silently confirm it. User
 
 ### 6.4 100 Ω differential vs. two 50 Ω-to-ground loads
 
-These are different termination configurations:
+These are different termination configurations, not two interchangeable descriptions of a physical load (even when the nominal differential reference is 100 Ω):
 
 - **Differential P–N 100 Ω**: 100 Ω connected between P and N
 - **P–GND 50 Ω + N–GND 50 Ω**: P and N are each connected to ground through 50 Ω
@@ -360,7 +363,7 @@ For example, a synthetic regression fixture has approximately 50 Ω from 0 to 1 
 | Axis Limits | Set X/Y ranges directly |
 | Fit All | Return to the full data range |
 
-Heatmap and Margin views are available for non-TDR plots. Moving the pointer over the plot shows the current frequency/time and displayed trace value.
+Heatmap and Margin views are available for non-TDR plots; categorical heatmaps retain automatic Y rows. Moving the pointer over the plot shows the current frequency/time and displayed trace value (heatmap cells show the worst value or margin in the bin). Shift + Wheel zooms both numeric axes. Plot keyboard shortcuts require plot focus. Axis Limits supports Auto Y Range. Zoom, pan and axis limits change the viewport, not the analysis interval or verdict. Double-click inside a non-TDR graph adds a manual frequency marker and requests analysis of the displayed metric; inside TDR it zooms X instead. Frequency uses GHz, time ns, and the Y unit follows the displayed metric (dB, Ω or reflection coefficient).
 
 ---
 
@@ -403,8 +406,10 @@ When multiple Touchstone files are loaded as revisions, matching logical channel
 
 - At least two revisions are required.
 - Mapping must be confirmed for every revision.
-- RL/IL/NEXT/FEXT can be compared using dB differences.
-- TDR comparison is performed using plot overlays rather than a dB-delta comparison table.
+- Select the active Revision as baseline, check the channels, select RL/IL/NEXT/FEXT and use **Compare Revisions** in the Results area. The other revisions become candidates. Matching uses ID first, then case-insensitive name, then alias; ambiguous or non-one-to-one matches are rejected. Unmatched channels/aggressors can produce N/A rows.
+- The comparison uses the common frequency band and compatible input and response reference impedances. It uses last completed analysis settings when results exist, otherwise the in-memory settings. Both direction mode uses Near → Far for this table; choose Far → Near explicitly for reverse comparison. NEXT/FEXT comparison enumerates same-group baseline aggressors rather than applying the manual Quick Analysis aggressor filter.
+- Raw Δ dB is candidate worst minus baseline worst; positive Improvement favors the candidate (sign reversed for RL/NEXT/FEXT). Min pointwise improvement is a separate value evaluated on the union of frequencies in the common band.
+- TDR has no dB-delta comparison table. The Compare action refers users to plots, but the main Plot filters by active Revision; switch revisions to inspect their traces under equivalent conditions. Do not assume simultaneous multi-revision TDR overlays are implemented.
 
 For a meaningful comparison, verify that the same physical signal maps to the same logical channel identity across revisions.
 
@@ -476,20 +481,28 @@ Expand **Advanced** to access:
 - **Peak prominence**: sensitivity-related setting for automatic peak detection
 - **Frequency Limit...**: frequency-dependent limit for the current dB metric
 
-After changing analysis settings, **rerun analysis** for the changes to affect calculated results. Export uses the settings from the last completed analysis.
+Fresh GUI/workspace defaults (before loading a saved project or preset) are RL −10 dB, IL −3 dB, NEXT/FEXT −20 dB, TDR tolerance ±10%, all five limit checks disabled, Auto Z₀, 0–3 ns TDR, all five Quick Analysis metrics checked, Normal performance, Top 3 markers and 0.15 peak prominence. A zero stop-field represents Auto; the 3 ns initial GUI TDR stop is distinct from the core Settings default. Limits are user-configured engineering criteria, not standards limits.
+
+After changing calculation settings, **rerun analysis** for the changes to affect calculated results. Display-only navigation or direction filtering is separate. Export uses the settings from the last completed analysis.
 
 ---
 
 ## 17. Useful Menus
 
 ### File
-Open Touchstone/Project files, save projects, and export XLSX/PNG/CSV.
+Open Touchstone/Project files, save projects (including Save Project As), and export XLSX/PNG/CSV. **New** checks unsaved project changes, closes analysis windows, clears the workspace, resets analysis settings and retires its owned cache; cleanup may wait for worker handles. **Exit** closes the application, checking unsaved changes. If busy, it requests cancellation and requires closing again after the task completes.
 
 ### Channel Mapping
 Edit/confirm mappings and import/export Mapping CSV files.
 
 ### View
 Provides Split View, Maximize Plot, Maximize Results, Channel List, Analysis Settings, Full Screen, and Reset Layout. `Ctrl+1 / Ctrl+2 / Ctrl+3` switch workspace modes, and `F11` toggles full screen.
+
+### Analysis
+ILD, ICN and Eye Diagram open separate analysis windows when the source context is available. COM remains deferred; PHY Profile is not a current feature.
+
+### Language
+The menu and its English choice labels remain **Language**, **English**, **Korean**, **Japanese**. The choice changes presentation, is remembered in preferences and does not change serialized values or numeric locale. User guides are provided in English and Korean; Japanese UI support does not imply a Japanese guide.
 
 ### Limit
 Save/load limit presets and edit frequency-dependent limits.
@@ -506,7 +519,9 @@ Save/load limit presets and edit frequency-dependent limits.
 |---|---|
 | Touchstone opens but analysis cannot run | Confirm Channel Mapping |
 | Mapping is not automatically confirmed | Port labels may be ambiguous; use manual mapping or Mapping CSV |
-| QUICK ANALYSIS does not run | Select at least one channel and one analysis metric |
+| QUICK ANALYSIS does not run | Check at least one visible channel and one analysis metric; confirm mapping for every loaded Revision | 
+| No current result after failure or cancellation | Correct the reported input/mapping/settings problem and rerun; do not interpret old results as current |
+| Source hash changed or cache cannot be verified | Reopen the source after checking its identity; do not bypass an ownership or integrity error |
 | No NEXT/FEXT result | Check for a valid same-group aggressor and valid Near/Far mapping |
 | Result is N/A | Check whether the limit is enabled, whether the point is inside the frequency-limit range, and whether evaluation conditions exist |
 | Settings changed but results did not | Rerun analysis after changing settings |
@@ -596,7 +611,7 @@ This chapter explains the equations actually implemented in the released C++ ref
 
 ### 24.1 From Touchstone to a physical channel
 
-1. Open an SNP file (Touchstone 1.0/1.1/2.0/2.1 S-parameter data). Verify frequency range, reference impedance, port labels and orientation. RI, MA and DB data represent the same complex number: $S=x+jy$, $S=M e^{j\theta}$, or $S=10^{D/20}e^{j\theta}$, with phase in radians for the exponential (Touchstone angles are degrees).
+1. Open a supported SNP or 2.x Touchstone file (see Chapter 5 for parser conditions). Verify frequency range, reference impedance, port labels and orientation. RI, MA and DB data represent the same complex number: $S=x+jy$, $S=M e^{j\theta}$, or $S=10^{D/20}e^{j\theta}$, with phase in radians for the exponential (Touchstone angles are degrees).
 2. Confirm the Single-ended or Differential mapping for each Revision. For Differential, check near P/N and far P/N polarity. Do not infer a physical pair merely from a similar net name. Reversed or swapped endpoints change the selected transfer function and may change its phase.
 3. Select the victim, aggressor where required, direction, and frequency or time range. Run Quick Analysis or an individual metric. Use the separate Analysis menu for ILD, ICN and Eye Diagram.
 4. Inspect Status, Quality, the worst point and the full curve before exporting. Compare Revisions with consistent mapping, direction, termination, reference and limits. A missing result is not a pass.

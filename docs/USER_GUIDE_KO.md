@@ -64,9 +64,9 @@ ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니
 
 1. **+ Open Touchstone**으로 파일을 엽니다.
 2. **Channel Mapping**에서 Near/Far 및 P/N을 확인하고 확정합니다.
-3. Revision과 Channel을 선택합니다.
+3. 현재 Revision을 선택하고 분석할 Channel을 체크합니다. 화면에 표시되고 체크된 채널만 분석 요청에 포함되며, 다른 Revision의 대응 채널도 분석합니다.
 4. 필요한 분석 항목을 선택한 뒤 **QUICK ANALYSIS**를 누릅니다.
-5. Plot과 Results를 확인합니다.
+5. 현재 Revision 및 표시 방향의 Plot과 Results를 확인합니다. 새 분석 요청이 실패하거나 취소되면 이전 결과를 현재 결과로 유지하지 않으며, 동일한 완료 요청은 결과를 재사용할 수 있습니다.
 6. 필요하면 Limit 또는 분석 범위를 변경한 뒤 다시 분석합니다.
 7. **Save Project**로 저장하거나 XLSX / PNG / CSV로 내보냅니다.
 
@@ -82,7 +82,7 @@ ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니
 
 ### 4.1 상단 바로가기
 
-v1.4.2 메인 화면의 주요 상단 버튼은 다음과 같습니다. OS, DPI, 창 크기에 따라 배치가 달라질 수 있습니다.
+v1.4.5 후보 소스에는 다음 상단 버튼이 유지됩니다. 위 이미지는 이전 버전의 화면이며, OS, DPI 및 창 크기에 따라 배치가 달라질 수 있습니다.
 
 - **+ Open Touchstone**: Touchstone 파일 열기
 - **Open Project**: `.siproject` 프로젝트 열기
@@ -95,7 +95,7 @@ v1.4.2 메인 화면의 주요 상단 버튼은 다음과 같습니다. OS, DPI,
 - **REVISION / CHANNEL**: 현재 Revision 선택
 - **All groups**: 채널 Group 필터
 - **Search Channels...**: 채널 이름 검색
-- **Select All / Clear Selection**: 현재 표시 채널 전체 선택/해제
+- **Select All / Clear Selection**: 표시된 채널 전체 체크 / 숨겨진 채널을 포함한 모든 채널 체크 해제
 - **Channel Mapping...**: 포트와 논리 채널 매핑 확인/수정
 - **Quick Analysis**: RL / IL / NEXT / FEXT / TDR 선택
 - **QUICK ANALYSIS**: 체크된 항목을 실행
@@ -111,13 +111,15 @@ v1.4.2 메인 화면의 주요 상단 버튼은 다음과 같습니다. OS, DPI,
 
 ### 4.4 Plot 및 Results
 
-Plot 영역은 현재 분석 그래프를 보여주며, Results 영역은 채널별 Worst 값, 위치, Margin, 방향 차이, 판정, Aggressor, Quality 등을 표로 표시합니다.
+Plot 영역은 현재 Revision 및 표시 방향에서 선택한 분석 항목의 Trace를 최대 64개 표시합니다. Results 행을 선택하면 일치하는 행이 있을 때 해당 Trace로 표시를 제한합니다. 이 표시 상한은 분석 Job의 제한이 아닙니다. Results 영역은 채널별 Worst 값, 위치, Margin, 방향 차이, 판정, Aggressor, Quality 등을 표로 표시합니다.
 
 ---
 
 ## 5. Touchstone 파일 열기
 
-**+ Open Touchstone** 또는 **File > Open Touchstone...**을 사용합니다. `*.s*p`와 `*.ts` 형식을 선택할 수 있으며 여러 파일을 한 번에 열어 Revision으로 비교할 수 있습니다.
+**+ Open Touchstone** 또는 **File > Open Touchstone...**을 사용합니다. 선택 창은 `*.s*p`, `*.ts` 및 All files를 제공합니다. 파싱에는 유효한 `.sNp` 포트 수 또는 Touchstone 2.x의 `[Number of Ports]` 선언이 필요합니다. Parser는 암시적 1.x 및 명시적 2.0/2.1 S-parameter 데이터(RI/MA/DB, Hz/kHz/MHz/GHz)를 지원하며 Y, Z, H, G 등 지원하지 않는 Parameter 옵션은 거부합니다. 2.x 필수 Keyword, Matrix Format, 2-port Data Order, Reference Impedance 및 Mixed-mode Descriptor가 유효해야 합니다. 파일을 선택할 수 있다고 모든 Touchstone 파일의 지원을 보장하는 것은 아닙니다.
+
+여러 파일은 순차 파싱 및 매핑합니다. 일괄 선택 시 매핑을 확정하지 않은 파일은 건너뛰며, 단일 파일은 나중에 매핑을 확인하기 위해 열린 상태로 유지할 수 있습니다. 파싱 실패 시 해당 파일명을 표시하고 다음 일괄 항목을 처리하며, 진행 작업을 취소하면 남은 일괄 처리를 중단합니다. 중복 Revision 이름에는 숫자 접미사가 붙습니다.
 
 파일을 연 뒤에는 **Channel Mapping을 반드시 확인**하십시오. 파일 파싱이 성공해도 포트 이름만으로 Near/Far 또는 P/N 관계를 확실히 판단할 수 없는 경우 자동 매핑이 확정되지 않을 수 있습니다.
 
@@ -140,7 +142,8 @@ SParamView는 원본 Touchstone 파일을 수정하지 않고 로컬에서 읽�
 - Differential 채널은 Near P/N을 한 쌍으로 지정합니다.
 - Far P/N을 사용하려면 두 포트를 모두 지정해야 합니다.
 - Far 쪽을 비워 둔 채널은 reflection/TDR 중심으로 사용할 수 있습니다.
-- Near/Far 및 P/N 방향은 실제 물리 연결과 반드시 대조하십시오.
+- Near/Far 및 P/N 방향은 실제 물리 연결과 반드시 대조하십시오. TX/RX Label은 Near/Far 이름의 근거로 사용할 수 있으나 실제 물리 방향을 보장하지 않습니다.
+- Channel 이름(대소문자 구분 없음)과 Mapping ID는 각각 중복되지 않고 비어 있지 않아야 합니다. 포트는 유효 범위에 있어야 하며 전체 매핑에서 중복 할당할 수 없고 Reference Impedance는 유한한 양수여야 합니다. Differential Pair는 서로 호환되는 동일 Reference가 필요하며 임의 Renormalization은 수행하지 않습니다.
 
 ### 6.2 매핑 창의 주요 열
 
@@ -161,7 +164,7 @@ SParamView는 원본 Touchstone 파일을 수정하지 않고 로컬에서 읽�
 
 ### 6.4 100 Ω Differential과 50 Ω-to-GND의 차이
 
-다음 두 조건은 서로 다릅니다.
+다음 두 조건은 명목 Differential Reference가 100 Ω이더라도 실제 부하의 동일한 표현이 아닌 서로 다른 Termination 구성입니다.
 
 - **Differential P–N 100 Ω**: P와 N 사이의 100 Ω 부하
 - **P–GND 50 Ω + N–GND 50 Ω**: P와 N이 각각 GND에 50 Ω로 연결
@@ -362,7 +365,7 @@ Plot은 다음 조작을 지원합니다.
 | Axis Limits | X/Y 범위 직접 지정 |
 | Fit All | 전체 데이터 범위로 복귀 |
 
-비-TDR 그래프에서 Heatmap 및 Margin 보기를 사용할 수 있습니다. Plot 위 커서는 현재 위치의 주파수/시간과 표시 trace 값을 보여줍니다.
+비-TDR 그래프에서 Heatmap 및 Margin 보기를 사용할 수 있으며 범주형 Heatmap의 Y축 행은 자동으로 유지됩니다. Plot 위 커서는 현재 위치의 주파수/시간과 표시 Trace 값을 보여줍니다(Heatmap Cell은 해당 구간의 Worst Value 또는 Margin을 표시). Shift + Wheel은 수치형 양 축을 확대/축소합니다. Plot 단축키는 Plot에 Focus가 있어야 합니다. Axis Limits에서는 Auto Y Range를 선택할 수 있습니다. Zoom, Pan 및 축 범위 설정은 표시 범위를 변경하며 실제 분석 구간이나 판정은 변경하지 않습니다. 비-TDR 그래프 내부를 더블클릭하면 수동 주파수 Marker를 추가하고 표시 분석 항목의 분석을 요청하며, TDR 내부에서는 X축을 확대합니다. 주파수는 GHz, 시간은 ns, Y축은 표시 항목에 따라 dB, Ω 또는 Reflection Coefficient를 사용합니다.
 
 ---
 
@@ -405,8 +408,10 @@ Margin 없음은 여유가 충분하다는 뜻이 아닙니다. Limit 비활성�
 
 - 최소 2개 Revision이 필요합니다.
 - 모든 Revision의 매핑이 확정되어 있어야 합니다.
-- RL/IL/NEXT/FEXT는 비교 결과의 dB 차이를 확인할 수 있습니다.
-- TDR은 Compare 표의 dB delta 대신 **Plot overlay**로 비교합니다.
+- 현재 Revision을 Baseline으로 선택하고 채널을 체크한 뒤 RL/IL/NEXT/FEXT 항목에서 Results 영역의 **Compare Revisions**를 사용합니다. 나머지 Revision이 Candidate가 됩니다. 매칭 우선순위는 ID, 대소문자를 구분하지 않는 이름, Alias 순서이며 모호하거나 1:1이 아닌 매칭은 거부합니다. 대응하지 않는 채널/Aggressor는 N/A 행이 될 수 있습니다.
+- 비교에는 공통 주파수 대역과 호환되는 입력 및 응답 Reference Impedance가 필요합니다. 결과가 있으면 마지막 완료 분석 설정을, 없으면 메모리 내 설정을 사용합니다. 이 표에서 Both 방향은 Near → Far로 계산하므로 역방향은 Far → Near를 명시적으로 선택합니다. NEXT/FEXT 비교는 Quick Analysis의 수동 Aggressor 필터를 적용하는 대신 Baseline의 동일 Group Aggressor를 열거합니다.
+- Raw Δ dB는 Candidate Worst에서 Baseline Worst를 뺀 값입니다. 양의 Improvement는 Candidate가 더 양호함을 뜻하며 RL/NEXT/FEXT는 부호를 반전합니다. Min pointwise improvement는 공통 대역 내 두 주파수 집합의 합집합에서 계산하는 별도 값입니다.
+- TDR에는 dB Delta 비교 표가 없습니다. Compare 동작은 Plot을 안내하지만 메인 Plot은 현재 Revision으로 필터링하므로 같은 조건에서 Revision을 전환해 Trace를 확인합니다. 여러 Revision의 TDR 동시 Overlay가 구현되어 있다고 가정하지 마십시오.
 
 Revision 간 비교를 신뢰하려면 같은 물리 신호가 동일한 논리 Channel/Mapping으로 대응되는지 먼저 확인하십시오.
 
@@ -478,20 +483,28 @@ Channel Mapping 메뉴에서 Mapping CSV를 Import/Export할 수 있어 호환�
 - **Peak prominence**: 자동 peak 검출 민감도 관련 설정
 - **Frequency Limit...**: 현재 dB 분석 항목의 주파수별 Limit
 
-설정을 변경한 뒤 기존 결과가 남아 있다면 **다시 분석해야 변경값이 계산에 반영**됩니다. Export는 마지막으로 완료된 분석 설정을 사용합니다.
+새 GUI/Workspace의 기본값(저장된 Project 또는 Preset을 불러오기 전)은 RL −10 dB, IL −3 dB, NEXT/FEXT −20 dB, TDR 허용 편차 ±10%, 다섯 Limit Check 모두 비활성화, Auto Z₀, TDR 0–3 ns, Quick Analysis 다섯 항목 모두 체크, Normal Performance, Top 3 Marker 및 Peak prominence 0.15입니다. Stop 입력값 0은 Auto를 뜻하며 초기 GUI TDR Stop 3 ns는 Core Settings 기본값과 구분됩니다. Limit는 사용자가 정하는 엔지니어링 기준이며 표준 규격의 합격 기준이 아닙니다.
+
+계산 설정을 변경한 뒤에는 **다시 분석해야 변경값이 계산에 반영**됩니다. 표시 전용 탐색 및 방향 필터는 별개입니다. Export는 마지막으로 완료된 분석 설정을 사용합니다.
 
 ---
 
 ## 17. 유용한 메뉴
 
 ### File
-Touchstone/Project 열기, Project 저장, XLSX/PNG/CSV Export를 제공합니다.
+Touchstone/Project 열기, Project 저장(Save Project As 포함), XLSX/PNG/CSV Export를 제공합니다. **New**는 저장하지 않은 변경사항을 확인한 뒤 분석 창을 닫고 Workspace를 비우고 분석 설정을 초기화하며 소유한 Cache를 정리 대상으로 전환합니다. Worker Handle 해제까지 정리가 지연될 수 있습니다. **Exit**는 미저장 변경을 확인하고 프로그램을 종료합니다. 작업 중에는 취소를 요청하며 작업이 끝난 뒤 다시 닫아야 합니다.
 
 ### Channel Mapping
 매핑 편집/확정과 CSV Import/Export를 제공합니다.
 
 ### View
 Split View, Maximize Plot, Maximize Results, Channel List, Analysis Settings, Full Screen, Reset Layout을 제공합니다. `Ctrl+1 / Ctrl+2 / Ctrl+3`으로 주요 workspace 모드를 전환하고 `F11`로 Full Screen을 전환할 수 있습니다.
+
+### Analysis
+유효한 Source Context에서 ILD, ICN 및 Eye Diagram을 별도 분석 창으로 엽니다. COM은 개발 보류 상태이며 PHY Profile은 현재 기능이 아닙니다.
+
+### Language
+메뉴와 선택 항목의 영어 명칭은 **Language**, **English**, **Korean**, **Japanese**로 유지됩니다. 선택은 화면 표시에 적용되고 Preferences에 기억되며 저장 데이터 값이나 숫자 Locale을 변경하지 않습니다. 사용자 설명서는 영문과 한글로 제공되며 Japanese UI 지원이 Japanese 설명서 제공을 뜻하지는 않습니다.
 
 ### Limit
 Limit Preset 저장/불러오기와 주파수별 Limit 편집을 제공합니다.
@@ -508,7 +521,9 @@ Limit Preset 저장/불러오기와 주파수별 Limit 편집을 제공합니다
 |---|---|
 | Touchstone은 열렸지만 채널 분석이 안 됨 | Channel Mapping이 확정되었는지 확인 |
 | Channel Mapping이 자동으로 확정되지 않음 | Port label이 모호할 수 있으므로 수동 매핑 또는 Mapping CSV 사용 |
-| QUICK ANALYSIS가 실행되지 않음 | 채널과 분석 항목을 하나 이상 선택했는지 확인 |
+| QUICK ANALYSIS가 실행되지 않음 | 표시된 채널과 분석 항목을 각각 하나 이상 체크하고 모든 Revision의 매핑 확정 여부 확인 |
+| 실패 또는 취소 후 현재 결과가 없음 | 표시된 입력/매핑/설정 오류를 해결하고 재분석; 이전 결과를 현재 결과로 해석하지 않음 |
+| Source Hash 변경 또는 Cache 검증 실패 | 원본의 동일성을 확인한 후 다시 열기; 소유권/무결성 오류를 우회하지 않음 |
 | NEXT/FEXT 결과가 없음 | Victim 외에 같은 Group의 유효한 Aggressor와 Near/Far 매핑이 있는지 확인 |
 | Result가 N/A | Limit 활성화 여부, 주파수 Limit 범위, 판정 가능 조건 확인 |
 | 설정을 바꿨는데 결과가 그대로임 | 설정 변경 후 분석을 다시 실행 |
@@ -598,7 +613,7 @@ Eye Diagram에 기존 개별 표시와 함께 **그래프 3개 모두** 옵션�
 
 ### 24.1 Touchstone 데이터와 Channel Mapping
 
-1. Touchstone 1.0/1.1/2.0/2.1 S-parameter 파일을 엽니다. 주파수 범위, Reference Impedance, Port 이름과 물리적 방향을 확인합니다. RI, MA, DB 형식은 같은 복소수를 나타냅니다. 각각 $S=x+jy$, $S=M e^{j\theta}$, $S=10^{D/20}e^{j\theta}$입니다. 지수의 위상은 radian이며 Touchstone 파일의 위상은 degree입니다.
+1. 지원되는 SNP 또는 2.x Touchstone 파일을 엽니다(Parser 조건은 5장 참조). 주파수 범위, Reference Impedance, Port 이름과 물리적 방향을 확인합니다. RI, MA, DB 형식은 같은 복소수를 나타냅니다. 각각 $S=x+jy$, $S=M e^{j\theta}$, $S=10^{D/20}e^{j\theta}$입니다. 지수의 위상은 radian이며 Touchstone 파일의 위상은 degree입니다.
 2. Revision마다 Single-ended 또는 Differential Channel Mapping을 확인합니다. Differential은 Near P/N과 Far P/N의 극성을 확인합니다. 이름이 비슷하다는 이유로 물리 Pair를 확정하면 안 됩니다.
 3. Victim, 필요한 Aggressor, 방향, 주파수/시간 범위를 선택합니다. Quick Analysis 또는 개별 분석을 실행합니다. ILD, ICN, Eye Diagram은 별도의 Analysis 메뉴를 이용합니다.
 4. 결과의 Status, Quality, Worst point 및 전체 그래프를 검토하고 Export합니다. Revision 비교는 매핑·방향·종단·기준 임피던스·Limit를 일치시킵니다. 결과가 없는 경우 PASS로 해석하지 않습니다.
