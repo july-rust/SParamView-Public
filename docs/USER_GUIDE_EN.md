@@ -287,19 +287,23 @@ Quick TDR transforms finite-band Touchstone information into a time-domain engin
 - reference impedance
 - termination at the opposite end
 
-Do not interpret Quick TDR as equivalent to an instrument TDR measurement.
+The transform uses the lowest available source frequency through the selected upper frequency; the ordinary frequency Start control does not truncate the low-frequency TDR input. At least eight strictly increasing, finite frequency samples are required. A lowest frequency above 10% of the highest usable frequency is rejected.
+
+The uniform path extrapolates a real DC value if DC is absent, resamples the complex spectrum, applies a Kaiser window (default beta 6), and integrates the inverse-transform impulse response. If the resampling error exceeds the preview heuristic of 0.05 (absolute complex reflection), the nonuniform path integrates the original frequency intervals with its own DC-stability, convergence and interpolation checks. Missing DC, resampling or approximation can limit the result; failed numerical guards can make it UNSUITABLE. These thresholds are implementation safeguards, not instrument-accuracy or standards-compliance limits.
+
+Do not interpret Quick TDR as equivalent to an instrument TDR measurement. PowerSI/VNA correlation and complete physical validation remain unestablished.
 
 ### 10.2 Target and display scale
 
-With `Auto Z₀`, the UI uses separate TDR views for single-ended and differential channels, nominally **50 Ω** for single-ended and **100 Ω** for differential. A target impedance can also be entered manually.
+With `Auto Z₀`, the UI uses separate TDR views for single-ended and differential channels, nominally **50 Ω** for single-ended and **100 Ω** for differential. A positive target impedance can also be entered manually. Auto uses the nominal 50 Ω / 100 Ω **evaluation target**, not a renormalization of the Touchstone data. The impedance conversion uses the trace's source reference impedance (the driven P-port reference for single-ended; twice that reference for differential), independently of the target setting. Changing the target alone does not change the calculated impedance trace.
 
 ### 10.3 TDR limit
 
-When the TDR limit checkbox is enabled, evaluation uses **Target ± Tolerance %**. For example, 100 Ω with ±10% produces an allowed range of 90–110 Ω.
+The default tolerance is ±10%, with the TDR limit checkbox initially off (saved settings may differ). When enabled in impedance mode, evaluation uses **Target ± Tolerance %**: allowed deviation = target × tolerance / 100, in Ω. For example, 100 Ω with ±10% produces an allowed range of 90–110 Ω, inclusive. Each computed sample has margin = allowed deviation − |calculated impedance − target|, in Ω; a negative margin is NG. A detected violation remains NG even if coverage is incomplete. Without a violation, incomplete coverage or invalid data yields N/A rather than OK. With the limit off, the verdict is N/A.
 
 ### 10.4 Termination options
 
-Use the TDR gear (⚙) button to select one or more conditions for overlay:
+Use the TDR **Option** button (shown as a gear in older UI illustrations) to select one or more conditions for overlay:
 
 - **Reference**: matched to the source reference impedance
 - **Resistive**: SE 50 Ω / Differential P–N 100 Ω (floating)
@@ -309,13 +313,15 @@ Use the TDR gear (⚙) button to select one or more conditions for overlay:
 
 In Forward analysis the selected termination is applied at the Far end; in Reverse analysis it is applied at the Near end. Other physical ports are matched to their source reference impedances. The two single-ended 50 Ω conditions are electrically equivalent in this model and are calculated once.
 
-Enable **Show Reflection Coefficient ρ** when reflection-coefficient display is more useful, especially for open/short comparisons. Impedance-tolerance limits do not apply to ρ.
+Enable **Show Reflection Coefficient ρ** when reflection-coefficient display is more useful, especially for open/short comparisons. Apply the changed settings and rerun TDR or Quick Analysis.
+
+The real, dimensionless time-domain step reflection coefficient ρ(t) is converted to impedance by `Z(t) = Z₀ × (1 + ρ(t)) / (1 − ρ(t))`, where Z₀ is the trace reference impedance in Ω and Z(t) is in Ω. For Z₀ = 50 Ω and ρ = 0.2, Z = 75 Ω. When |1 − ρ| is below 10⁻⁸ or |ρ| exceeds 1.0001, impedance is treated as invalid; nonfinite converted impedance is also invalid. Reflection samples may still be available. Impedance-tolerance limits do not apply to ρ, so its limit verdict is N/A.
 
 ### 10.5 Initial viewport versus analysis interval
 
 Typical zero-based TDR results initially use an X-axis of approximately **−0.1 to 1.5 ns**. The margin before zero is display space; it does not create negative-time samples. For results that start materially away from zero, the initial view starts approximately 0.1 ns before the first computed sample and spans approximately 1.6 ns.
 
-**The initial viewport, Zoom/Pan, and Axis Limits change the display.** To change the interval used for TDR calculation and evaluation, edit Start/Stop under **Advanced > TDR time [ns]** and rerun analysis. Stop set to **Auto** uses the available computed interval. The attainable time range remains limited by the input frequency spacing and other transform conditions.
+**The initial viewport, Zoom/Pan, and Axis Limits change the display.** To change the interval used for TDR calculation and evaluation, edit Start/Stop under **Advanced > TDR time [ns]** and rerun analysis. Stop set to **Auto** uses the available computed interval. The computed positive-time range is capped at 0.45 / Δf (Δf is the internal transform-grid spacing in Hz; time is in seconds) and may be further restricted by the transform and data validity. An explicit requested interval not covered by the computed samples cannot yield OK without adequate coverage.
 
 - **Fit All**, or **Home** with the Plot focused: display the full interval of the current computed result.
 - **Previous View** or **Backspace**: restore the previous viewport.
@@ -334,7 +340,7 @@ Automatic Y scaling can prevent large termination-related impedance values from 
 | LIMITED | Approximation, termination, or other conditions limit interpretation. Read the Results notes/tooltips. |
 | UNSUITABLE | The current input/transform conditions are unsuitable for impedance evaluation. A waveform may be unavailable or contain invalid samples. |
 
-In v1.2.1, the uniform FFT path checks impedance singularities **inside the time interval selected in Advanced**. A singularity outside that interval alone does not make a valid selected interval unsuitable. A singularity inside the interval can still produce `UNSUITABLE` for Reference termination and the existing `LIMITED` classification for other termination views. Other input, transform, and range checks remain applicable.
+The uniform FFT path checks impedance singularities **inside the time interval selected in Advanced**. A singularity outside that interval alone does not make a valid selected interval unsuitable. A singularity inside the interval can still produce `UNSUITABLE` for Reference termination and the existing `LIMITED` classification for other termination views. Other input, transform, and range checks remain applicable.
 
 For example, a synthetic regression fixture has approximately 50 Ω from 0 to 1 ns and a singularity from 5 to 6 ns. **Setting TDR time to 0–1 ns and rerunning analysis** avoids inheriting that later singularity's unsuitable classification. Merely zooming the plot to 0–1 ns does not change the analysis interval. This is a synthetic test example, not a guarantee of GOOD or OK for every real input.
 

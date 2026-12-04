@@ -287,19 +287,23 @@ Quick TDR은 Touchstone의 유한한 주파수 대역 데이터를 시간 영역
 - 기준 임피던스
 - 반대쪽 종단 조건
 
-따라서 실제 TDR 계측 결과와 동일하다고 해석하지 마십시오.
+TDR은 사용 가능한 최저 입력 주파수부터 선택한 상한 주파수까지 사용합니다. 일반 주파수 Start 설정으로 TDR의 저주파 입력을 잘라내지 않습니다. 유한하고 엄격하게 증가하는 주파수 샘플이 최소 8개 필요하며, 최저 주파수가 사용 가능한 최고 주파수의 10%를 초과하면 계산하지 않습니다.
+
+Uniform 경로에서는 DC가 없을 때 실수 DC 값을 외삽하고, 복소 스펙트럼을 재표본화하여 Kaiser Window(기본 beta 6)를 적용한 뒤 역변환한 Impulse Response를 적분합니다. 재표본화 오차(복소 반사계수 절대 오차)가 Preview 기준 0.05를 초과하면 Nonuniform 경로에서 원래 주파수 구간을 적분하며 별도의 DC 안정성, 수렴 및 보간 검사를 수행합니다. DC 부재, 재표본화 및 근사는 결과에 제한을 줄 수 있으며 수치 안전 조건을 충족하지 못하면 UNSUITABLE이 될 수 있습니다. 이 기준은 구현상의 안전 조건이며 계측 정확도나 표준 적합성 기준이 아닙니다.
+
+따라서 실제 TDR 계측 결과와 동일하다고 해석하지 마십시오. PowerSI/VNA 상관 검증 및 완전한 물리적 검증은 아직 확립되지 않았습니다.
 
 ### 10.2 Target과 표시 스케일
 
-`Auto Z₀` 사용 시 현재 UI는 Single-ended와 Differential TDR을 별도 스케일로 표시하며 명목상 Single-ended는 **50 Ω**, Differential은 **100 Ω**를 기준으로 사용합니다. 필요한 경우 Target Ω를 직접 지정할 수 있습니다.
+`Auto Z₀` 사용 시 현재 UI는 Single-ended와 Differential TDR을 별도 스케일로 표시하며 명목상 Single-ended는 **50 Ω**, Differential은 **100 Ω**를 기준으로 사용합니다. 필요한 경우 양수의 Target Ω를 직접 지정할 수 있습니다. Auto는 명목상 50 Ω / 100 Ω의 **판정용 Target**을 사용하는 것이며 Touchstone 데이터를 Renormalization하지 않습니다. Impedance 변환에는 Target과 독립적으로 Trace의 Source Reference Impedance(Single-ended는 구동 P 포트의 기준 임피던스, Differential은 해당 값의 2배)를 사용합니다. Target만 변경해도 계산된 Impedance Trace 자체는 변하지 않습니다.
 
 ### 10.3 TDR Limit
 
-TDR Limit 체크박스를 활성화하면 **Target ± Tolerance %** 기준으로 판정합니다. 예를 들어 100 Ω, ±10%라면 허용 범위는 90~110 Ω입니다.
+기본 Tolerance는 ±10%이며 TDR Limit 체크박스는 초기 비활성화 상태입니다(저장된 설정에 따라 다를 수 있습니다). Impedance 모드에서 활성화하면 **Target ± Tolerance %** 기준으로 판정합니다. 허용 편차 = Target × Tolerance / 100이며 단위는 Ω입니다. 예를 들어 100 Ω, ±10%라면 양 끝값을 포함한 허용 범위는 90~110 Ω입니다. 각 계산 샘플의 Margin = 허용 편차 − |계산된 Impedance − Target|이며 단위는 Ω입니다. 음수 Margin은 NG입니다. 계산 범위가 불완전하더라도 위반이 확인되면 NG이고, 위반이 없더라도 범위가 불완전하거나 데이터가 유효하지 않으면 OK 대신 N/A입니다. Limit이 비활성화되어 있으면 N/A입니다.
 
 ### 10.4 Termination 옵션
 
-TDR의 톱니바퀴(⚙) 버튼에서 여러 조건을 동시에 선택해 overlay할 수 있습니다.
+TDR의 **Option** 버튼(이전 UI 그림에서는 톱니바퀴로 표시)에서 여러 조건을 동시에 선택해 Overlay할 수 있습니다.
 
 - **Reference**: source reference impedance에 정합
 - **Resistive**: SE 50 Ω / Differential P–N 100 Ω (floating)
@@ -309,13 +313,15 @@ TDR의 톱니바퀴(⚙) 버튼에서 여러 조건을 동시에 선택해 overl
 
 Forward 분석에서는 Far 쪽, Reverse 분석에서는 Near 쪽에 선택한 termination을 적용하며 나머지 물리 포트는 source reference impedance에 정합됩니다. Single-ended의 두 50 Ω 조건은 등가이므로 한 번만 계산됩니다.
 
-**Show Reflection Coefficient ρ**를 활성화하면 Open/Short 비교에 유용한 반사계수를 볼 수 있습니다. 이 경우 impedance tolerance Limit은 ρ에 적용되지 않습니다.
+**Show Reflection Coefficient ρ**를 활성화하면 Open/Short 비교에 유용한 반사계수를 볼 수 있습니다. 변경된 설정을 적용한 뒤 TDR 또는 Quick Analysis를 다시 실행합니다.
+
+실수이며 무차원인 시간 영역 Step Reflection Coefficient ρ(t)는 `Z(t) = Z₀ × (1 + ρ(t)) / (1 − ρ(t))`로 Impedance로 변환합니다. Z₀는 Trace의 기준 임피던스(Ω), Z(t)는 계산 임피던스(Ω)입니다. Z₀ = 50 Ω, ρ = 0.2이면 Z = 75 Ω입니다. |1 − ρ|가 10⁻⁸ 미만이거나 |ρ|가 1.0001을 초과하면 Impedance를 무효로 처리하며, 변환 결과가 유한하지 않은 경우도 무효입니다. 반사계수 샘플은 남아 있을 수 있습니다. Impedance Tolerance Limit은 ρ에 적용되지 않으므로 판정은 N/A입니다.
 
 ### 10.5 초기 표시 범위와 실제 분석 범위
 
 일반적인 0 ns 기반 TDR 결과의 초기 X축은 약 **−0.1 ns~1.5 ns**입니다. 0 ns 왼쪽의 여유는 그래프를 보기 위한 공간이며 음의 시간 데이터를 새로 계산한다는 의미가 아닙니다. 계산 시작점이 0 ns가 아닌 경우에는 첫 계산 샘플보다 약 0.1 ns 앞에서 시작해 약 1.6 ns 폭을 먼저 표시합니다.
 
-**초기 화면, Zoom/Pan, Axis Limits는 표시 범위**를 바꿉니다. 실제 TDR 계산·판정 범위를 바꾸려면 **Advanced > TDR time [ns]**의 Start/Stop을 수정한 뒤 분석을 다시 실행해야 합니다. Stop의 **Auto**는 사용 가능한 계산 범위에 따라 종료 시간을 정합니다. 입력 주파수 간격 등에 따라 실제 계산 가능한 시간 범위는 제한됩니다.
+**초기 화면, Zoom/Pan, Axis Limits는 표시 범위**를 바꿉니다. 실제 TDR 계산·판정 범위를 바꾸려면 **Advanced > TDR time [ns]**의 Start/Stop을 수정한 뒤 분석을 다시 실행해야 합니다. Stop의 **Auto**는 사용 가능한 계산 범위에 따라 종료 시간을 정합니다. 계산되는 양의 시간 범위는 0.45 / Δf(Δf는 내부 변환 주파수 간격, 단위 Hz이며 시간 단위는 초)로 제한되며 변환 조건 및 데이터 유효성에 따라 더 제한될 수 있습니다. 명시적으로 요청한 시간 범위를 계산 샘플이 충분히 포함하지 못하면 해당 범위에 대해 OK로 판정할 수 없습니다.
 
 - **Fit All** 또는 Plot에 포커스를 둔 상태에서 **Home**: 현재 계산 결과의 전체 시간 범위를 표시합니다.
 - **Previous View** 또는 **Backspace**: 이전 표시 범위로 돌아갑니다.
@@ -334,7 +340,7 @@ Forward 분석에서는 Far 쪽, Reverse 분석에서는 Near 쪽에 선택한 t
 | LIMITED | 근사·종단 조건 등으로 해석에 제한이 있는 결과입니다. Results의 설명/툴팁을 확인하십시오. |
 | UNSUITABLE | 현재 입력·변환 조건에서 임피던스 평가에 부적합한 결과입니다. 파형을 계산할 수 없거나 무효 샘플이 있을 수 있습니다. |
 
-v1.2.1의 Uniform FFT 경로는 **Advanced에서 선택한 시간 구간 안의 임피던스 샘플**을 기준으로 특이점 여부를 확인합니다. 구간 밖에 특이점이 있다는 이유만으로 정상 선택 구간을 부적합하게 만들지 않습니다. 구간 안에 특이점이 있으면 Reference 종단은 `UNSUITABLE`, 다른 종단 뷰는 기존과 같이 `LIMITED`로 처리될 수 있습니다. 이 수정은 다른 입력·변환·범위 오류까지 무시하는 기능이 아닙니다.
+Uniform FFT 경로는 **Advanced에서 선택한 시간 구간 안의 임피던스 샘플**을 기준으로 특이점 여부를 확인합니다. 구간 밖에 특이점이 있다는 이유만으로 정상 선택 구간을 부적합하게 만들지 않습니다. 구간 안에 특이점이 있으면 Reference 종단은 `UNSUITABLE`, 다른 종단 뷰는 기존과 같이 `LIMITED`로 처리될 수 있습니다. 이 수정은 다른 입력·변환·범위 오류까지 무시하는 기능이 아닙니다.
 
 예를 들어 0~1 ns는 약 50 Ω이고 5~6 ns에 특이점이 있는 합성 시험 데이터에서, **TDR time을 0~1 ns로 설정하고 재분석**하면 뒤쪽 특이점 때문에 선택 구간이 부적합해지는 문제를 피할 수 있습니다. 그래프만 0~1 ns로 확대하는 것은 분석 범위를 바꾸지 않습니다. 이 예시는 회귀시험용 합성 데이터이며 모든 실제 입력에서 GOOD 또는 OK를 보장하지 않습니다.
 
