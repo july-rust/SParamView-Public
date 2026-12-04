@@ -734,11 +734,13 @@ NRZ Bit Rate $R_b$, Samples/UI $M$, FFT Length $N$에 대해
 
 $$UI=1/R_b,\quad f_{\rm ref}=R_b/2,\quad f_s=MR_b,\quad \Delta t=1/f_s,\quad \Delta f=f_s/N.$$
 
-Analysis Cap은 Reference Frequency와 독립적이며 측정 데이터 및 시뮬레이션 Nyquist 범위 안에 있어야 합니다. 복소 선형 보간, DC 조건화, Hermitian Spectrum을 구성하고 Cap 이상은 0으로 둡니다. 이는 실제 대역 밖 측정값이 아니라 이상적인 대역 제한 **시뮬레이션 가정**입니다. 구성한 전달 함수 $H[k]$로부터
+정방향/역방향은 확인된 Mapping의 S21/S12(Single-ended) 또는 Sdd21/Sdd12(Differential) 복소 전달값을 사용하며 dB 크기만 사용하지 않습니다. TX Low/High는 Reference Plane의 Incident Wave 전압이며 비정합 드라이버 출력 전압이 아닙니다. 동일한 실수 TX/RX Reference Impedance와 정합 조건이 필요합니다. Manual에서 TX High는 Low보다 커야 하고 RX Minimum < Threshold < Maximum이어야 합니다. 유한하지 않은 입력 또는 선언한 RX 선형 범위를 벗어나는 파형은 차단합니다.
+
+FFT Length는 1024~65536의 2의 거듭제곱, Samples/UI는 8~128의 2의 거듭제곱이며 N/M은 32 이상의 정수여야 합니다. Cap은 Reference Frequency와 첫 양의 측정 주파수 이상, 측정 최대 주파수와 시뮬레이션 Nyquist 이하(경계 포함)여야 합니다. Analysis Cap은 Reference Frequency와 독립적이며 측정 데이터 및 시뮬레이션 Nyquist 범위 안에 있어야 합니다. 복소 선형 보간, DC 조건화, Hermitian Spectrum을 구성하고 Cap을 초과하는 FFT Bin은 0으로 둡니다. Cap과 일치하는 Bin은 유지합니다. Forward FFT는 스케일링하지 않고 IFFT는 N으로 나눕니다. 이는 실제 대역 밖 측정값이 아니라 이상적인 대역 제한 **시뮬레이션 가정**입니다. 구성한 전달 함수 $H[k]$로부터
 
 $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k])\}.$$
 
-입력 $x$는 $N/M$ Bit의 유한 NRZ Frame을 반복합니다. Unit Pulse는 첫 $M$개 샘플이 1, 이후가 0인 신호를 동일 전달 함수에 통과시킵니다. Impulse 에너지 최대 샘플 Index $d$에 대한 $d\Delta t$는 원형 Frame 정렬 지연입니다. 022 미릴리즈 후보는 충분한 원본 위상 샘플과 선형 위상 조건에서 별도의 조건부 위상 기울기 지연을 표시하되 절대 전파 지연을 인증하지 않습니다. 미측정 DC 및 저주파 Pole은 확인할 수 없습니다. 식별 가능한 선형 위상 지연이 Frame 길이의 1/4을 초과하면 차단합니다. 표본 사이 위상 랩으로 절대 지연을 식별할 수 없는 경우에는 인증하지 않습니다. 이는 유한 주기 Convolution이며 긴 무작위 패턴이나 측정 Jitter 분포가 아닙니다.
+입력 $x$는 $N/M$ Bit의 유한 NRZ Frame을 반복합니다. Alternating은 0부터 시작하고 PRBS7은 0x7f Register에서 시작한 127 Bit 수열을 Frame 길이에서 절단합니다. CustomBits는 16~N/M개의 0/1 Bit를 반복합니다. 최종 Frame에 High/Low가 각각 8개 이상 있어야 합니다. Frame 길이가 Pattern 주기의 정수배가 아니어도 Frame 자체를 원형 반복합니다. Unit Pulse는 첫 $M$개 샘플이 1, 이후가 0인 신호를 동일 전달 함수에 통과시킵니다. Impulse 에너지 최대 샘플 Index $d$에 대한 $d\Delta t$는 원형 Frame 정렬 지연입니다. 현재 후보는 Cap 이내의 원본 측정 샘플이 9개 이상이며 크기 및 근사 선형 주 위상 증분 조건(증분 절댓값 0.8 pi 이하)을 만족할 때만 별도의 조건부 위상 기울기 지연을 표시하되 절대 전파 지연을 인증하지 않습니다. 미측정 DC 및 저주파 Pole은 확인할 수 없습니다. 식별 가능한 선형 위상 지연이 Frame 길이의 1/4을 초과하면 차단합니다. 표본 사이 위상 랩으로 절대 지연을 식별할 수 없는 경우에는 인증하지 않습니다. 이는 유한 주기 Convolution이며 긴 무작위 패턴이나 측정 Jitter 분포가 아닙니다.
 
 각 위상 $p=0,\ldots,M-1$에서 High Bit의 최소 수신값 $H_{\min}(p)=\min_{b_i=1}y[(iM+d+p)\bmod N]$, Low Bit의 최대 수신값 $L_{\max}(p)=\max_{b_i=0}y[(iM+d+p)\bmod N]$를 계산합니다.
 
@@ -747,13 +749,15 @@ $$\text{Eye Height}=\max_p[H_{\min}(p)-L_{\max}(p)],$$
 $$O(p)=[H_{\min}(p)>V_{\rm th}\ \text{and}\ L_{\max}(p)<V_{\rm th}],\qquad
 \text{Eye Width}_{UI}=\frac{\text{longest circular run of true }O(p)}{M}.$$
 
-Eye Width(sec)는 Eye Width(UI)에 UI를 곱한 값입니다. 최대 Height 위상이 Threshold를 만족하지 않을 수 있으며 프로그램은 별도 경고합니다. Overlay는 주기적 Frame 전체에서 최대 64개의 실제 Segment를 선택하며, 존재하는 00/01/10/11 인접 비트 조합과 최대 Height 위상을 결정하는 High/Low 파형 및 가장 긴 동일 비트 구간의 전환 대표 파형을 포함합니다. 수치 계산은 유한 Frame 전체를 사용하며 Overlay는 전체 Eye Envelope가 아닙니다. Width는 샘플 위상의 추정값이며 BER Contour가 아닙니다.
+Eye Width(sec)는 Eye Width(UI)에 UI를 곱한 값입니다. Height는 부호를 유지하며 최대값이 동일한 위상 중 첫 샘플을 선택합니다. Minimum High와 Maximum Low는 해당 위상의 극값이지 전체 Frame 극값이 아닙니다. Threshold와 동일한 값은 Closed입니다. 최대 Height 위상이 Threshold를 만족하지 않지만 다른 위상이 Open이면 별도 경고하며 Height가 0 이하 또는 Width가 0이면 Closed Eye를 표시합니다. 유효 결과도 SIMULATED_ONLY / Warning이며 적합성 PASS가 아닙니다. Overlay는 주기적 Frame 전체에서 최대 64개의 실제 Segment를 선택하며, 존재하는 00/01/10/11 인접 비트 조합과 최대 Height 위상을 결정하는 High/Low 파형 및 가장 긴 동일 비트 구간의 전환 대표 파형을 포함합니다. 수치 계산은 유한 Frame 전체를 사용하며 Overlay는 전체 Eye Envelope가 아닙니다. Width는 샘플 위상의 추정값이며 BER Contour가 아닙니다.
 
 계산 예시: 4.5 Gbps에서 UI=222.22 ps, Reference=2.25 GHz입니다. $M=32$, $N=8192$이면 샘플 간격 6.944 ps, Sample Rate 144 GHz, 주파수 Bin 간격 17.578125 MHz, Frame은 256 Bit(56.889 ns)입니다. 가상 High 최소 +120 mV, Low 최대 -80 mV이면 해당 위상의 높이 차이는 200 mV입니다. Threshold 0 mV에서 연속 유효 위상이 24개면 Eye Width는 0.75 UI(166.67 ps)입니다.
 
-Auto Preview는 PRBS7, TX -200/+200 mV(400 mVpp Incident Wave), 동일한 실수 Reference 정합, Threshold 0 mV, RX 선형 범위 -1000/+1000 mV를 가정합니다. Cap=min(10 GHz, 측정 최대), Bit Rate=min(4.5 Gbps, Cap/1.5)입니다. Manual은 실제 Low/High 전압, 정합 TX/RX Reference, RX 선형 범위 및 Threshold를 입력해야 합니다. 서로 다른 Reference의 Renormalization은 이 엔진에서 지원하지 않습니다. PHY Profile을 선택하거나 추정하지 않으며 PHY 적합성 시험이 아닙니다. Auto Preview는 실제 계산에 사용된 설정값을 Manual 영역에 반영합니다. 수정하지 않고 Run Manual을 실행하면 동일한 설정을 사용합니다. Eye overlay의 세로축에는 비교 기준으로 TX incident 전압 범위를 포함합니다.
+Auto Preview는 Mapping에 따른 Mode, 기본 FFT Length 8192 및 32 Samples/UI를 사용합니다. PRBS7, TX -200/+200 mV(400 mVpp Incident Wave), 동일한 실수 Reference 정합, Threshold 0 mV, RX 선형 범위 -1000/+1000 mV를 가정합니다. Cap=min(10 GHz, 측정 최대), Bit Rate=min(4.5 Gbps, Cap/1.5)입니다. Manual은 실제 Low/High 전압, 정합 TX/RX Reference, RX 선형 범위 및 Threshold를 입력해야 합니다. 서로 다른 Reference의 Renormalization은 이 엔진에서 지원하지 않습니다. PHY Profile을 선택하거나 추정하지 않으며 PHY 적합성 시험이 아닙니다. Auto Preview는 실제 계산에 사용된 설정값을 Manual 영역에 반영합니다. 수정하지 않고 Run Manual을 실행하면 동일한 수치 설정을 사용합니다. Limited DC 확인이 필요한 경우 다시 확인을 요청합니다. 수치 입력, Mapping 또는 Source가 바뀌면 기존 결과를 무효화하고 이전 결과의 Export를 차단합니다. Eye overlay의 세로축에는 비교 기준으로 TX incident 전압 범위를 포함합니다.
 
-구현 근거: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/eye.cpp), [Eye GUI 및 Export](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/gui/analysis/analysis_windows.cpp).
+CSV에는 Source SHA/Revision, Mapping, 실제 설정, 경고 및 검증 상태, 전체 Frame의 Time_ps, TX_mV, RX_mV, Impulse_Unit, Unit_Pulse와 선택된 Overlay_Index, Phase_UI, Received_mV를 기록합니다. Impulse와 Unit Pulse는 무차원 값입니다. PNG는 현재 View를 화면 크기와 독립적으로 렌더링합니다(폭 1200 pixel, Panel당 높이 420 pixel, 간격 및 Provenance Footer 추가). 원본 수치 데이터는 아닙니다. View 변경은 수치를 재계산하지 않지만 확대/이동 상태를 초기화합니다. 위 그림은 과거 버전 화면이며 현재 후보의 실측 캡처가 아닙니다.
+
+구현 근거: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/eye.cpp), [Eye GUI 및 Export](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/gui/analysis/analysis_windows.cpp).
 
 ### 24.8 Eye Diagram의 DC Extrapolation과 AC Coupling
 
@@ -765,9 +769,9 @@ DC가 없는 Touchstone 파일에 대한 주파수 기준은 다음과 같습니
 | 10 kHz 초과~100 kHz 미만 | 제한된 외삽 경고 및 명시적 확인 필요 |
 | 100 kHz 이상 | 실행 차단 |
 
-0 Hz 값이 있다고 항상 신뢰할 수 있는 것은 아닙니다. DC 일관성과 근접 데이터의 품질을 평가하며 희소 DC는 별도 취급합니다. 지원되는 국소 Even-real Fit와 Constant/대체 Fit 비교로 DC를 조건화하고, 관측된 AC-like Pole을 검증한 경우 $H_{\rm RC}(f)=G(jf/f_p)/(1+jf/f_p)$를 첫 측정점에 맞추어 사용할 수 있습니다. 측정된 복소 샘플 자체는 유지합니다. 이 모델은 물리적인 AC Coupling Capacitor 토폴로지를 증명하지 않습니다.
+0 Hz 값이 있다고 항상 신뢰할 수 있는 것은 아닙니다. DC 일관성과 근접 데이터의 품질을 평가하며 희소 DC는 별도 취급합니다. 지원되는 국소 Even-real Fit와 Constant/대체 Fit 비교로 DC를 조건화하고, 관측된 AC-like Pole을 검증한 경우 $H_{\rm RC}(f)=G(jf/f_p)/(1+jf/f_p)$를 첫 측정점에 맞추어 사용할 수 있습니다. 원본 복소 측정 샘플 자체는 유지합니다. DC Conditioning은 Eye 전용이며 Touchstone이나 TDR을 변경하지 않습니다. 비실수 Original DC는 국소 모델이 검증된 경우에만 보정할 수 있고, 서로 충돌하는 실수 DC는 임의로 덮어쓰지 않습니다. 첫 양의 측정 주파수가 100 kHz 이상이라도 희소한 실수 Original DC가 검사 조건을 만족하면 제한된 품질로 유지될 수 있습니다. Missing DC 차단 기준을 Original DC가 있는 모든 파일에 적용하지 않습니다. Local Model Spread는 Constant/Linear/Alternate Even-real 추정과 허수 절편을 비교합니다(안정 기준 0.001). 물리적 오차 한계는 아닙니다. AC Fit은 교대 샘플 추정과 측정 범위, Pole 일관성 및 Residual(절댓값 0.001 이하 및 상대값 2% 이하)을 검사하며 Residual은 Local Model Spread와 구분합니다. 이 모델은 물리적인 AC Coupling Capacitor 토폴로지를 증명하지 않습니다.
 
-이상적 Pole의 Time Constant $\tau=1/(2\pi f_p)$, 시간 $t$의 Step 감소 비율은 $1-e^{-t/\tau}$입니다. $n$ Bit 연속 구간의 경우 $t=n\,UI$입니다. 별도 Long-step 모델은 두 개 FFT Grid의 수치 결과를 비교하지만 실제 긴 패턴의 Baseline Wander를 보증하지 않습니다. 따라서 짧은 Frame에서 Eye가 열려 있다는 이유만으로 AC Coupled 채널을 합격 처리할 수 없습니다. 1 kHz 시작은 첫 정책 범위에 속하지만 정확도를 보장하는 것은 아닙니다.
+이상적 Pole의 Time Constant $\tau=1/(2\pi f_p)$, 시간 $t$의 Step 감소 비율은 $1-e^{-t/\tau}$입니다. $n$ Bit 연속 구간의 경우 $t=n\,UI$입니다. 최장 동일 Bit 구간은 Frame 경계를 포함하며 5 tau 구간은 정수 Bit 수로 올림합니다. 별도 Isolated Long-step 모델은 느린 Pole과 대역 제한 Residual을 분리해 1, 3, 5 tau에서 평가합니다. 두 FFT Grid(N 및 2N, 최대 N에서는 N/2)의 차이가 0.001 V/V 이하여야 GRID_AGREEMENT로 표시하지만 실제 긴 패턴의 Baseline Wander를 보증하지 않습니다. 따라서 짧은 Frame에서 Eye가 열려 있다는 이유만으로 AC Coupled 채널을 합격 처리할 수 없습니다. 1 kHz 시작은 첫 정책 범위에 속하지만 정확도를 보장하는 것은 아닙니다.
 
 구현 근거: [eye.cpp의 DC/Long-run 모델](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/eye.cpp), [DC 검증](qualification/012_52_Eye_DC_Qualification.md), [AC/Auto 검증](qualification/012_54_AC_Auto_Analysis.md).
 
