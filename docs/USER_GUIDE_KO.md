@@ -418,7 +418,7 @@ Revision 간 비교를 신뢰하려면 같은 물리 신호가 동일한 논리 
 
 상단 **Save Project** 또는 **File > Save Project**를 사용합니다. 새 파일명으로 저장하려면 **File > Save Project As...**를 사용합니다.
 
-`.siproject`에는 분석 설정, Revision 정보, Channel Mapping, 선택 채널, 일부 UI 상태와 원본 Touchstone 경로/해시 정보가 저장됩니다.
+Schema 1의 `.siproject` JSON 파일에는 분석 설정, Revision 이름, Channel Mapping과 후보, 확인/검토 상태, 선택 채널, 일부 UI 상태, 원본 Touchstone의 상대/절대 경로와 SHA-256 해시가 저장됩니다. 원본 S-parameter 샘플 행렬, 완료된 결과 표/Plot, 임시 바이너리 Cache는 저장하지 않습니다.
 
 > **중요:** `.siproject`는 원본 Touchstone 데이터를 프로젝트 파일 안에 완전히 포함하는 포맷이 아닙니다. 프로젝트를 다른 PC로 옮길 때는 관련 Touchstone 파일도 함께 보관하는 것을 권장합니다.
 
@@ -426,7 +426,11 @@ Revision 간 비교를 신뢰하려면 같은 물리 신호가 동일한 논리 
 
 상단 **Open Project** 또는 **File > Open Project...**를 사용합니다. 저장 당시의 상대 경로에서 원본 파일을 찾지 못하면 절대 경로를 확인하고, 그래도 없으면 사용자에게 원본 Touchstone 위치를 다시 지정하도록 요청합니다.
 
-원본 Touchstone의 SHA-256이 저장 시점과 달라졌다면 해당 Revision의 mapping confirmation이 해제될 수 있으므로 다시 확인해야 합니다.
+모든 원본을 검증하고 임시 Workspace에 Import한 뒤 활성 프로젝트를 교체합니다. 원본 위치 지정 취소 또는 Import 실패 시 임시 프로젝트가 활성화되지 않습니다. 단, 저장되지 않은 변경 사항 확인에서 Save를 선택하면 이전 프로젝트가 저장될 수 있습니다. 저장된 SHA-256과 현재 원본이 다르거나 저장된 포트가 유효하지 않으면 기존 Mapping을 폐기하고 자동 검출을 다시 수행하며 확인/검토 상태를 해제합니다. 분석 전 Mapping을 다시 검토하고 확인하십시오. 저장된 해시가 없는 이전 프로젝트는 현재 원본을 검증하지만 과거 원본과 동일한지는 확인할 수 없습니다.
+
+### 14.3 프로젝트 및 Limit Preset 크기 (v1.4.5 후보)
+
+프로젝트 JSON과 Limit Preset JSON(Rules > Save Preset... / Load Preset...)은 읽기와 저장에 16 MiB(16,777,216 bytes) 파일 크기 제한을 적용합니다. 정확히 제한 크기인 파일은 크기 검사에서 허용되지만 유효한 JSON 및 해당 형식/Schema 조건을 충족해야 합니다. 크기 초과 출력은 대상 파일을 열기 전에 거부하므로 기존 정상 파일은 보존되고 새로운 초과 크기 파일도 생성되지 않습니다. 읽기 시 크기를 확인하고 최대 제한 크기보다 1 byte 많은 양까지만 읽으며, 크기 초과·읽기 실패·잘못된 JSON 또는 객체가 아닌 JSON은 설정 적용 전에 거부합니다. Preset은 Limit, 목표 임피던스, TDR Limit 및 허용 오차를 저장하며 전체 프로젝트는 저장하지 않습니다. 자동 잘림을 기대하지 말고 저장할 설정/Mapping의 크기를 줄이십시오.
 
 ---
 
@@ -441,19 +445,25 @@ Revision 간 비교를 신뢰하려면 같은 물리 신호가 동일한 논리 
 - Graphs
 - Raw trace data (large)
 
-Raw trace data는 파일 크기가 크게 증가할 수 있습니다.
+Raw trace data는 파일 크기가 크게 증가할 수 있습니다. Summary, Detailed results, Graphs는 초기 선택 상태이며 Raw trace data는 초기 미선택 상태입니다. 내보내기는 마지막 완료 분석의 결과/설정과 현재 Plot Snapshot을 사용하며 수정된 설정으로 새 분석을 수행하지 않습니다. XLSX 생성 및 자동 출력 시험만으로 모든 Microsoft Excel 또는 LibreOffice 버전의 호환성이 입증되지는 않습니다. 현재 최종 후보의 실제 스프레드시트 실행 검증은 미완료 상태입니다.
 
 ### 15.2 Plot PNG
 
-**File > Export Plot as PNG...**으로 현재 Plot을 PNG로 저장합니다.
+**File > Export Plot as PNG...**으로 적합한 Plot 결과가 있을 때 현재 Plot Snapshot을 PNG로 렌더링합니다. ILD, ICN, Eye Diagram 창에서는 내보낼 수 있는 완료 결과에 대해 별도의 Export CSV 및 Export PNG 기능을 제공하며 메인 창 Raw trace 내보내기와 구분됩니다.
 
 ### 15.3 Raw CSV
 
-Results에서 **정확히 한 행**을 선택한 뒤 **File > Export Selected Trace as CSV...**을 사용합니다. 선택된 분석 trace의 raw 데이터를 CSV로 저장합니다.
+Results에서 **정확히 한 행**을 선택한 뒤 **File > Export Selected Trace as CSV...**을 사용합니다. 사용 가능한 Trace 및 일치하는 완료 분석 Job이 필요합니다. 마지막 완료 분석 설정과 선택 방향 및 Termination으로 Trace를 다시 읽으므로 화면 표시용으로 축소된 데이터가 아닙니다.
+
+- 주파수 영역 CSV: `Frequency_Hz,Real,Imaginary,LogMagnitude_dB,Phase_deg` (Hz, 무차원 복소 성분, dB, 각도), 분석 주파수 대역으로 제한됩니다.
+- TDR CSV: `Time_s,Impedance_ohm,Reflection_rho,Termination` (초, Ω, 무차원 반사계수, Termination 이름), 설정된 Stop Frequency까지의 원본 Trace를 변환한 결과입니다.
+- CLI `trace` CSV는 별도의 3열 헤더 `Frequency_Hz,Real,Imaginary`를 사용합니다.
+
+Raw CSV는 대상 파일시스템에 독점 생성한 Staging 디렉터리에 기록하며 고정된 동명 `.tmp` 파일을 사용하지 않습니다. 기록과 최종 출력 경로 검사가 성공한 뒤에만 대상 파일을 교체합니다. 검증된 취소/쓰기 실패 조건에서는 기존 출력 파일을 보존합니다.
 
 ### 15.4 Mapping CSV
 
-Channel Mapping 메뉴에서 Mapping CSV를 Import/Export할 수 있어 동일 포트 구조의 파일에 매핑을 재사용할 수 있습니다.
+Channel Mapping 메뉴에서 Mapping CSV를 Import/Export할 수 있어 호환되는 포트 구조의 파일에 Mapping을 재사용할 수 있습니다. 신규 출력 형식은 `v3-text-percent`이며 Channel, Group, Alias, ID 텍스트 필드에 `text:` 접두사를 사용하고 공백 문자, 제어 바이트, `%`를 Percent Escape로 기록합니다. 포트 번호는 1부터 시작하는 정수이며 사용하지 않는 Endpoint는 빈 칸입니다. 접두사 및 Escape를 유지하고 Import 후 포트 Mapping을 검토하십시오. 버전 표시 없는 v1과 v2-text-escaped 입력도 읽을 수 있지만 v1.3.4는 v3를 읽지 못합니다. Mapping CSV는 Raw CSV와 동일한 전용 Staging 방식을 사용하므로 검증된 쓰기 실패 또는 최종 교체 실패 시 기존 대상 파일을 자르거나 삭제하지 않습니다.
 
 ---
 
@@ -866,8 +876,8 @@ v1.2.0의 기능별 소스 분할은 내부 코드 구조 변경입니다. 사�
 - **원본 검증:** 파일 크기와 수정 시각이 같아도 모든 명시적 Import 및 프로젝트 복원에서 전체 SHA-256을 확인합니다. 이전에 열린 Revision은 기존 데이터 Snapshot입니다. 변경분을 분석하려면 원본을 다시 열고 Mapping을 확인하십시오.
 - **Cache v8:** 열기 시 헤더·메타데이터·전체 Payload를 검증하고 사용 직전 Trace Slice를 확인합니다. 기존 버전 또는 손상 캐시는 검증된 원본으로 재생성하며 원본이 없거나 읽을 수 없으면 Import를 차단합니다. 체크섬은 우발적 손상 검출용이며 체크섬을 다시 계산하는 고의적 변조의 인증 수단은 아닙니다. 프로젝트 형식 및 캐시 소유권은 유지합니다.
 - **Margin:** RL/NEXT/FEXT는 $M=L-D$, IL은 $M=D-L$입니다. $D=20\log_{10}|S|$, $L$은 Limit입니다. 유한 dB의 반올림 허용 범위는 $8\epsilon\max(1,|D|,|L|)$로 double Machine Epsilon을 이용합니다. 이 범위 안의 Margin만 0으로 정규화합니다. RL -1 dB 및 IL -6 dB가 각각 Limit과 같으면 OK, 0.00000001 dB의 실제 위반은 NG입니다. 화면 표시 자릿수로 반올림한 값을 판정에 사용하지 않습니다. 0 Transfer의 -무한대 dB는 IL에서 NG, RL/Coupling 상한 조건에서는 OK가 될 수 있습니다.
-- **실패한 요청:** Quick Analysis 재계산 전에 이전 결과를 제거합니다. 고급 분석의 Invalid/Error/Stale/Cancelled 상태는 이전 그래프와 정상 Export를 제거합니다. 설정만 바꾼 경우 마지막 완료 분석 조건을 표시하므로 새 분석 결과로 해석하지 마십시오. N/A는 PASS가 아닙니다. CLI 오류는 0이 아닌 종료 코드를 반환합니다.
-- **파일 보호:** 원본과 같은 출력 경로 및 Alias를 차단합니다. Raw/Mapping CSV는 대상 파일시스템의 전용 Staging 공간을 사용하며 실패 시 이전 출력과 별도의 .tmp 파일을 보존합니다.
-- **성능 및 한계:** 전체 원본·캐시 검증에 따른 Import/Reopen 시간이 증가할 수 있습니다. [021 검증 기록](021_Source_Cache_Integrity.md)을 참조하십시오. ADV-01(ICN 희소 적분), EYE-01(Aliasing)과 기타 019 후속 항목은 미해결입니다. PHY 적합성, 실제 제품 S36P 계측 상관성, 모든 Runtime 오류 검증을 인증하지 않습니다.
+- **실패한 요청:** 새 Quick Analysis 재계산 전에 이전 결과를 제거합니다(동일한 완료 요청은 결과 재사용 가능). 고급 분석의 Invalid/Error/Stale/Cancelled 상태는 이전 결과를 제거하고 정상 Export를 비활성화합니다. 메인 창에서 설정만 바꾼 경우 마지막 완료 분석 조건을 참조하므로 새 분석 결과로 해석하지 마십시오. N/A는 PASS가 아니며 파일 읽기/저장 오류는 작업 실패로 전기적 Limit 판정과 다릅니다. CLI 오류는 0이 아닌 종료 코드를 반환합니다.
+- **파일 보호:** CLI `channel`은 별도의 `.csv` 출력이 필요하며 입력/출력 경로가 같으면 오류 종료하고 원본 Touchstone을 보존합니다. 보호 경로 검사는 최종 경로 구성 요소가 Symbolic Link인 경우(끊어진 링크 포함), 일반 파일이 아닌 대상, 정규화된 동일 경로 및 기존 동일 파일(Hard Link 포함)을 차단합니다. Windows는 대소문자를 무시한 경로 비교도 수행합니다. Raw/Mapping CSV는 대상 파일시스템의 전용 Staging을 사용합니다. 프로젝트 및 Preset 저장은 직접 쓰기 Fallback을 사용하지 않는 보호된 QSaveFile을 사용합니다. 검증된 취소, Short Write 및 최종 교체 실패 시 이전 파일과 별도의 `.tmp` 파일을 보존합니다. 모든 동시 파일시스템 변경, 하드웨어 장애 또는 전원 손실까지 보장하는 것은 아닙니다.
+- **성능 및 한계:** 전체 원본·Cache 검증에 따른 Import/Reopen 시간이 증가할 수 있습니다. GUI Cache는 독립 잠금으로 보호되는 전용 Session에 속합니다. 확인된 Workspace 전환 또는 정상 종료 시 Worker Handle을 해제한 뒤 소유 Cache를 정리하며 다음 실행으로 정리가 지연될 수 있습니다. 원본, 저장 프로젝트, Preset 및 출력은 임시 Session 외부에 보관하십시오. 명시적으로 지정한 CLI Cache 디렉터리는 사용자 관리 대상으로 명령 종료 시 삭제하지 않습니다. [021 검증 기록](021_Source_Cache_Integrity.md)을 참조하십시오. ADV-01(ICN 희소 적분), EYE-01(Aliasing) 미해결 설명은 과거 v1.4.4 릴리즈의 상태이며 이후 후보의 범위별 수정 상태를 뜻하지 않습니다. PHY 적합성, 계측 BER, 실제 제품 S36P 계측 상관성 및 모든 장애 검증을 인증하지 않으며 v1.4.5 최종 릴리즈 검증은 미완료 상태입니다.
 
 [릴리스 노트](Release_1.4.4.md) · [캐시 정책](Temporary_Cache_Cleanup.md).

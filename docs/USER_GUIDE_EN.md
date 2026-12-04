@@ -416,7 +416,7 @@ For a meaningful comparison, verify that the same physical signal maps to the sa
 
 Use the header **Save Project** button or **File > Save Project**. Use **File > Save Project As...** to choose a new file name.
 
-A `.siproject` stores analysis settings, revision information, channel mapping, selected channels, selected UI state, and source Touchstone path/hash information.
+A schema-1 `.siproject` JSON file stores analysis settings, revision names, channel mappings and candidates, confirmation/review state, selected channels, selected UI state, and relative/absolute Touchstone paths and SHA-256 hashes. It does not store the original S-parameter sample matrix, completed result tables/plots, or the temporary binary cache.
 
 > **Important:** A `.siproject` does not fully embed the original Touchstone data. When moving a project to another computer, keep the related Touchstone files with it.
 
@@ -424,7 +424,11 @@ A `.siproject` stores analysis settings, revision information, channel mapping, 
 
 Use the header **Open Project** button or **File > Open Project...**. SParamView first tries the stored relative source path, then the stored absolute path. If the source file still cannot be found, it asks the user to locate the Touchstone file.
 
-If the source Touchstone SHA-256 differs from the value stored in the project, mapping confirmation for that revision can be cleared and should be reviewed again.
+Each source is verified and imported into a staged workspace before the active project is replaced. Cancelling source relocation or failing source import does not publish that staged project; an unsaved-change confirmation may still save the previous project if you choose Save. If a stored SHA-256 differs from the current source, or stored ports fail validation, the saved mapping is discarded, detection is run again, and confirmation/review are cleared. Review and reconfirm before analysis. A legacy project without a saved hash is verified against the current source, but equality with the historical source cannot be established.
+
+### 14.3 Project and limit-preset size (v1.4.5 candidate)
+
+Both project JSON and limit-preset JSON (Rules > Save Preset... / Load Preset...) have a 16 MiB (16,777,216 bytes) file-size budget for reading and saving. Exactly the budget is permitted by the size check, but valid JSON and the applicable format/schema are still required. Oversized output is rejected before opening the destination; an existing readable file is retained and a new oversized destination is not created. The reader checks size and reads at most the budget plus one byte, rejecting oversized, unreadable or malformed/non-object input before applying settings. A preset stores limits, target impedance, TDR limit and tolerance, not a complete project. Reduce the saved settings/mapping size rather than expecting truncation.
 
 ---
 
@@ -439,19 +443,25 @@ Use **Export XLSX** or **File > Export Excel Workbook...**. Available content op
 - Graphs
 - Raw trace data (large)
 
-Raw trace data can significantly increase workbook size.
+Raw trace data can significantly increase workbook size. Summary, Detailed results and Graphs are initially checked; Raw trace data is initially unchecked. Export uses the last completed analysis results/settings and the current plot snapshot, not a fresh analysis of newly edited settings. XLSX generation and automated export checks do not by themselves establish compatibility with every Microsoft Excel or LibreOffice version; current final-candidate interactive spreadsheet qualification remains incomplete.
 
 ### 15.2 Plot PNG
 
-Use **File > Export Plot as PNG...** to save the current plot.
+Use **File > Export Plot as PNG...** to render the current plot snapshot to a PNG when suitable plotted results exist. ILD, ICN and Eye Diagram windows provide their own Export CSV and Export PNG actions for completed eligible results; these are separate from the main-window raw trace export.
 
 ### 15.3 Raw CSV
 
-Select **exactly one row** in Results, then choose **File > Export Selected Trace as CSV...** to export the raw trace data for that result.
+Select **exactly one row** in Results, then choose **File > Export Selected Trace as CSV...**. A usable trace and matching completed analysis job are required. The export reloads the trace using the last completed analysis settings, selected direction and termination; it is not the decimated display points.
+
+- Frequency-domain CSV: `Frequency_Hz,Real,Imaginary,LogMagnitude_dB,Phase_deg` (Hz, dimensionless complex components, dB, degrees), cropped to the analysis frequency band.
+- TDR CSV: `Time_s,Impedance_ohm,Reflection_rho,Termination` (seconds, ohms, dimensionless reflection coefficient, termination label), from the transformed source trace up to the configured stop frequency.
+- The CLI `trace` CSV has a separate three-column header: `Frequency_Hz,Real,Imaginary`.
+
+Raw CSV writes to an exclusively created staging directory on the destination filesystem, not a fixed sibling `.tmp` file. The finished file replaces the destination only after a successful write and final output-path check; cancelled/failed writes retain the previous output in the verified failure cases.
 
 ### 15.4 Mapping CSV
 
-Use the Channel Mapping menu to import or export Mapping CSV files for reuse with compatible port structures.
+Use the Channel Mapping menu to import or export Mapping CSV files for reuse with compatible port structures. New output uses `v3-text-percent`: Channel, Group, Alias and ID text fields have a `text:` prefix and percent escapes for whitespace, control bytes and `%`; port indices are one-based integers (unused endpoints are empty). Preserve the prefix/escapes and verify port mapping after import. Legacy unversioned v1 and v2-text-escaped inputs remain readable; v1.3.4 does not read v3. Mapping CSV uses the same private staging mechanism as raw CSV; a failed write or final replacement does not truncate/remove the old destination in the tested cases.
 
 ---
 
@@ -864,8 +874,8 @@ Official specification: [IBIS Touchstone v2.1](https://ibis.org/touchstone_ver2.
 - Every explicit import/project restore verifies the full source SHA-256, even if size and mtime are unchanged. An already opened revision remains a snapshot; reopen the changed source and review mapping to analyze its new contents.
 - SICACH8 checks header, metadata and full payload on open and individual slices before consumption. Legacy or damaged caches rebuild from the verified original; a missing/unreadable original blocks import. Checksums detect accidental corruption, not intentional modification with recomputed checksums. Existing project schema and cache ownership remain compatible.
 - For RL/NEXT/FEXT the margin is $M=L-D$; for IL it is $M=D-L$, where $D=20\log_{10}|S|$ and $L$ is the limit. The finite dB roundoff window is $8\epsilon\max(1,|D|,|L|)$, with double-precision machine epsilon. Only within this window is margin normalized to zero. Exact -1 dB RL or -6 dB IL at its limit passes; a real 0.00000001 dB violation fails. Raw dB values are not display-rounded. Zero magnitude (-infinity dB) still fails an IL lower limit and can satisfy an RL/coupling upper limit.
-- New recalculations retire previous quick-analysis results. Advanced invalid/error/stale/cancelled states clear prior outputs. Settings changes without running still refer to the last completed settings; do not interpret them as a new result. N/A is not PASS. CLI analysis errors exit nonzero.
-- Unsafe output aliases are rejected; Raw and Mapping CSV use private staging on the destination filesystem. Failed saves preserve prior outputs and unrelated .tmp files.
-- Explicit source/cache verification increases import/reopen work. See [021 qualification](021_Source_Cache_Integrity.md) for synthetic timing results. ADV-01 sparse ICN integration, EYE-01 aliasing, and other 019 follow-ups remain unresolved. No PHY compliance, measured BER, private product S36P correlation, or exhaustive fault coverage is certified.
+- New quick-analysis requests retire previous results before recalculation (identical completed requests may reuse results). Advanced invalid/error/stale/cancelled states clear prior outputs and disable normal export. Settings changes without running still refer to the last completed settings in the main window; do not interpret them as a new result. N/A is not PASS; a file-read/save error is an operation failure, not an electrical limit verdict. CLI errors exit nonzero.
+- CLI `channel` requires a separate `.csv` output; a same-path input/output request exits with an error and leaves the original Touchstone unchanged. Protected-output checks reject final-component symlinks (including dangling links), nonregular destinations, canonical path matches and existing equivalent files (including hard links); Windows also performs case-insensitive path comparison. Raw and Mapping CSV use private staging on the destination filesystem. Project and preset saves use protected QSaveFile without direct-write fallback. Prior files and unrelated `.tmp` files are preserved in the verified cancellation, short-write and replacement-failure cases. These checks are not a guarantee against all concurrent filesystem changes, hardware failure or power loss.
+- Explicit source/cache verification increases import/reopen work. GUI caches belong to a private leased session; a confirmed workspace transition or normal exit retires owned caches after worker handles are released, and cleanup can be deferred to a later launch. Keep original sources, saved projects, presets and exports outside the temporary session. Explicit CLI cache directories are user-managed and are not deleted by command cleanup. See [021 qualification](021_Source_Cache_Integrity.md) for synthetic timing results. The unresolved ADV-01 sparse ICN integration and EYE-01 aliasing statements describe the historical v1.4.4 release, not the later candidate's scoped remediation. No PHY compliance, measured BER, private product S36P correlation, or exhaustive fault coverage is certified; final v1.4.5 release qualification remains open.
 
 [Release notes](Release_1.4.4.md) · [Cache policy](Temporary_Cache_Cleanup.md).
