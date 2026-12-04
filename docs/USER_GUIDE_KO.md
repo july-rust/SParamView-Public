@@ -694,21 +694,25 @@ $$e_{\rm RMS}=\sqrt{\frac1B\sum_i\frac{f_{i+1}-f_i}{3}(e_i^2+e_ie_{i+1}+e_{i+1}^
 
 ### 24.6 ICN (Integrated Crosstalk Noise)
 
-**Analysis → ICN**에서 Victim, 방향, NEXT/FEXT Aggressor 경로(1~32개)를 선택합니다. Auto Analysis는 참고용 조건을 사용합니다. 실제 Baud, TX Vpp, Rise Time(10~90%), RX 대역폭과 적분 범위를 알고 있으면 Run Manual을 사용합니다. 다중 경로는 Independent/RSS 가정을 활성화해야 합니다. **All three graphs**에서 Power Sum, Weighted Noise PSD, Cumulative RMS를 함께 확인할 수 있습니다. 초기 화면은 Total 포함 Cumulative RMS입니다.
+**Analysis → ICN**에서 SHA 검증된 하나의 Source Revision과 확인된 Victim Mapping을 선택합니다. 방향 및 동일 Group/Single-ended·Differential Mode의 서로 다른 (Aggressor ID, NEXT/FEXT 유형) 경로 1~32개를 선택합니다. Forward는 Near, Reverse는 Far에서 인가하며 NEXT는 Victim의 인가측, FEXT는 반대측 응답입니다. Auto는 호환되는 다른 Channel마다 두 유형을 선택하며 0개 또는 32개 초과 시 임의로 자르지 않고 거부합니다. Auto Analysis는 참고용 조건을 사용합니다. 실제 Baud, TX Vpp, Rise Time(10~90%), RX 대역폭과 적분 범위를 알고 있으면 Run Manual을 사용합니다. 다중 경로는 Independent-path RSS 체크(초기 활성)가 필요합니다. 동일 Aggressor의 두 경로라도 독립성은 측정 결과가 아니라 가정입니다. **All three graphs**에서 Power Sum, Weighted Noise PSD, Cumulative RMS를 함께 확인할 수 있습니다. 초기 화면은 Total 포함 Cumulative RMS입니다.
 
 ![v1.4.3 ICN 분석 화면](images/05_ICN.png)
 
-동일 확률의 독립적인 평균 0 NRZ Symbol에 대해 $T=1/R_s$, $\sigma_V=V_{pp}/2$, $\sigma_t=t_{10-90}/2.5631031310892007$, $\mathrm{sinc}(x)=\sin(x)/x$로 정의합니다. 실제 구현된 단측 Weighted PSD(V²/Hz)는
+과거 합성 데이터 참고 화면이며 현재 개발 후보의 시각 검증 자료는 아닙니다.
+
+동일 확률의 독립적인 평균 0 NRZ Symbol에 대해 $T=1/R_s$, $\sigma_V=V_{pp}/2$, $\sigma_t=t_{10-90}/2.5631031310892007$, $\mathrm{sinc}(x)=\sin(x)/x$로 정의합니다. $R_s$는 Symbol Rate(baud, 이진 NRZ Bit Rate), $V_{pp}$는 선택한 Mode의 절대 Peak-to-Peak 전압, $t_{10-90}$은 Gaussian Rise Time(s), $f_{\rm RX}$는 1차 RX 전압 −3 dB 대역폭(Hz)입니다. 실제 구현된 단측 Weighted PSD(V²/Hz)는
 
 $$P(f)=2\sigma_V^2 T\mathrm{sinc}^2(\pi fT)\exp[-(2\pi f\sigma_t)^2]\frac1{1+(f/f_{\rm RX})^2}.$$
 
-각 경로의 전달 응답 $H_k(f)$에 대해 출력 PSD는 $P_k(f)=|H_k(f)|^2P(f)$입니다. Power Sum은 가중 전의 $10\log_{10}\sum_k|H_k|^2$이며 -300 dB는 화면에만 적용되는 하한입니다. PSD 그래프는 mV²/GHz 단위이며 1 V²/Hz = $10^{15}$ mV²/GHz입니다. 022 미릴리즈 수정 후보에서는 측정 복소 응답을 구간별 선형 보간하고 가중 PSD를 적응형 Gauss–Legendre 적분(4점/8점 비교, 계산량 제한)합니다. 수렴 실패는 오류 처리하며, 관측되지 않은 전달함수는 복원하지 않습니다.
+NRZ PSD, Gaussian Edge Power Weighting 및 RX Power Response를 곱하며 0 Hz 이상의 주파수만 적분하고 계수 2를 중복 적용하지 않습니다. 각 경로의 전달 응답 $H_k(f)$에 대해 출력 PSD는 $P_k(f)=|H_k(f)|^2P(f)$입니다. Power Sum은 가중 전의 $10\log_{10}\sum_k|H_k|^2$이며 −300 dB는 화면과 CSV Power dB Curve의 하한일 뿐 Noise에 더하는 값이 아닙니다. PSD 그래프는 mV²/GHz 단위이며 1 V²/Hz = $10^{15}$ mV²/GHz입니다. 현재 후보는 과거 끝점 사다리꼴 적분 대신 연속 Weighted PSD를 적응형 Gauss–Legendre 적분합니다. H의 실수부와 허수부를 각각 선형 보간한 뒤 크기를 제곱합니다. Symbol Rate, RX 및 0이 아닌 Gaussian Edge 스케일로 초기 분할하고 $|q_8-q_4|\le 2\times10^{-11}\max(q_8,q_4)$이면 수용, 아니면 이분합니다. 최대 깊이 20, 전체 Panel 4,194,304개 제한을 적용합니다. 다중 경로 PSD Sample 공유(최대 65,536 구간)는 경로별 전달함수와 Refinement 판정을 유지합니다. 수렴 실패 또는 계산량 초과는 오류이며 국소 수렴 기준은 전체 물리 오차 한계가 아니고 관측되지 않은 응답은 복원하지 않습니다.
 
 $V_k(f_j)=\sqrt{\int_{f_{\rm start}}^{f_j}|H_k(f)|^2P(f)\,df},\quad V_{\rm total}=\sqrt{V_{\rm NEXT}^2+V_{\rm FEXT}^2}.$
 
-각 경로 기여율은 Total이 0이 아닐 때 $100(V_k/V_{\rm total})^2$입니다. 예를 들어 독립 NEXT 3 mV RMS, FEXT 4 mV RMS이면 Total은 7 mV가 아니라 5 mV이며 각각의 전력 기여율은 36%, 64%입니다. 상관된 Aggressor를 단순 RSS로 계산할 수는 없습니다.
+각 Group RMS는 경로 분산 합의 제곱근입니다. 각 경로 기여율은 Total이 0이 아닐 때 $100(V_k/V_{\rm total})^2$이며 Total이 0이면 0입니다. 예를 들어 독립 NEXT 3 mV RMS, FEXT 4 mV RMS이면 Total은 7 mV가 아니라 5 mV이며 각각의 전력 기여율은 36%, 64%입니다. 상관된 Aggressor를 단순 RSS로 계산할 수는 없습니다.
 
-Auto 조건은 Cap=min(10 GHz, 측정 최대 주파수), Symbol Rate=min(4.5 GBd, Cap/1.5), TX 400 mVpp, Rise Time 30 ps, RX Bandwidth=Cap입니다. 실제 회로의 TX 조건을 자동 추출한 값이 아닙니다. 측정 대역에서만 적분하며 누락된 DC 및 대역 밖 Noise를 외삽하지 않습니다. Reference 불일치 및 주파수 Grid 불일치는 차단합니다. 같은 조건에서는 결과가 낮을수록 유리하지만 보편적인 ICN 합격 Limit 또는 IEEE/SNIA 적합성을 의미하지 않습니다.
+Auto 조건은 요청 시작 = 0 Hz; Cap=min(10 GHz, 측정 최대 주파수), Symbol Rate=min(4.5 GBd, Cap/1.5), TX 400 mVpp, Rise Time 30 ps, RX Bandwidth=Cap입니다. 실제 회로의 TX 조건을 자동 추출한 값이 아닙니다. Auto 성공 시 실제 설정 및 경로를 Manual 영역에 반영하며 수정하지 않은 수치의 계산 정밀도를 유지합니다. Manual 입력 단위는 GBd, mVpp, ps, 주파수/RX GHz입니다. 요청/측정 대역 교집합을 적분하고 경계점을 보간합니다. 대역이 잘리거나 실제 시작 >0 Hz이면 WARNING / Band-limited이며 누락 DC 및 대역 밖 Noise는 외삽하지 않습니다. 양의 폭 교집합 부재, 중복/비호환 경로, 비유한 입력, Grid 불일치, Stimulus/Response Reference 불일치(상대 차이 >1e-9)는 거부합니다. Baud, Vpp, RX Bandwidth는 양수, Rise Time은 0 이상입니다. Source 262,144개 주파수 및 경로×Bin 2,097,152개 제한입니다. 입력 변경 시 기존 결과와 Export는 무효화되므로 재실행합니다. 같은 조건에서는 결과가 낮을수록 유리하지만 보편적인 ICN 합격 Limit 또는 IEEE/SNIA 적합성을 의미하지 않습니다.
+
+**그래프 및 Export.** 주파수 축은 GHz입니다. Power Sum은 가중 전 NEXT/FEXT Group, Weighted PSD는 Group과 경로별 mV²/GHz, Cumulative RMS는 Group/Total/경로별 mV입니다. Cumulative RMS는 실제 시작에서 0, 감소하지 않으며 마지막 점은 보고 RMS와 동일합니다. 급증 대역의 기여를 확인합니다. Mapping, 방향, Reference, 실제 대역, TX/RX, 경로 집합을 동일하게 비교합니다. VALID/WARNING 결과만 Export 가능하며 CSV에는 SHA, Revision, Mapping/Settings Identity, Algorithm/Version, Mode, 방향, 요청/실제 대역과 전기 조건(Hz, baud, V, s), 경로 ID/유형/Parameter/RMS/기여율이 포함됩니다. 데이터 열은 Frequency_GHz, NEXT/FEXT_Power_dB, NEXT/FEXT_PSD_V2_per_Hz, NEXT/FEXT/Total_Cumulative_RMS_mV 및 경로별 PSD V²/Hz / RMS mV입니다. 그래프와 CSV의 PSD 단위가 다릅니다. PNG는 선택된 Metadata와 현재 그래프 기록이며 전체 수치 자료가 아닙니다. 두 형식은 Protected Save를 사용합니다. Generic IID NRZ/RSS는 상관된 Coherent Crosstalk, PAM4, 실제 PHY별 Filter/Equalization, COM 및 측정 BER을 모델링하지 않습니다. v1.4.4 부록의 ADV-01 미해결 상태는 과거 기록이며 현재 후보는 수정 적분을 적용하고 합성 검증 범위만 보증합니다.
 
 구현 근거: [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/icn.cpp), [ICN 수치 검증 기록](Channel_Analysis_ICN_012_06.md).
 

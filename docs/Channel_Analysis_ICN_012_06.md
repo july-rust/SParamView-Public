@@ -8,6 +8,12 @@
 
 **012_45 candidate:** retain generic independent-path RSS (not physical coherent noise or a specific receiver total); add nonzero-edge/RX/complex clipped-band and directional numerical CSV and asymmetric nonadjacent S8P differential oracles, immutable calculation settings, explicit CSV SI units and actual band display. Final qualification requires exact-head CI/review and integration post-merge evidence. Native interactive acceptance remains 012_50.
 
+## 024_07 — Current candidate amendment (historical 012_06 contract follows)
+
+The original 012_06 qualification below is historical. The current 022/024 candidate replaces endpoint trapezoidal integration with adaptive 4/8-point Gauss–Legendre integration on continuous weighted PSD of the piecewise-linear complex response. Local acceptance |q8 − q4| ≤ 2e-11 × max(q8,q4); otherwise bisect, depth 20 and 4,194,304 global panels. Shared PSD samples (up to 65,536 intervals) preserve per-path transfer/refinement. Convergence is not a physical error bound. Zero noise remains zero; −300 dB is a power-curve floor including CSV, not noise.
+
+Auto requests 0 Hz to min(10 GHz, measured maximum), min(4.5 GBd, cap/1.5), 400 mVpp, 30 ps, RX cap; both path types per compatible other channel, no truncation. Successful Auto seeds settings/paths; input changes invalidate results. RSS checkbox defaults checked; independence is assumed. Reference tolerance 1e-9 relative per path, identical measured grids; clipping or start >0 Hz warns, no overlap fails. GUI PSD mV²/GHz versus CSV V²/Hz; frequency data GHz, RMS mV, metadata Hz/baud/V/s. CSV/PNG protected save for valid/warning results only. See [024_07 qualification](qualification/024_07_ICN_Documentation_Accuracy_Qualification.md). Historical claims below do not establish current runtime or physical qualification.
+
 ## Inputs and physical source checks
 
 - `SourceSnapshot::capture` recomputes SHA-256 on the original Touchstone file in the worker, verifies confirmed physical port mapping and generation.
