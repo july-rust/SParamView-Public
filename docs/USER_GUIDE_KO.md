@@ -668,23 +668,29 @@ $$S_{\rm eff}=S_{NN}+S_{NL}(I-\Gamma_L S_{LL})^{-1}\Gamma_L S_{LN}.$$
 
 ### 24.5 ILD (Insertion Loss Deviation)
 
-**Analysis → ILD**를 선택합니다. 확인된 소스, Victim, 방향을 지정하고 Auto Analysis를 실행하거나 Run Manual에서 주파수 범위와 Fit Model을 설정합니다. 그래프에서 양수 Insertion Loss 및 Fitted Loss, 부호 있는 Deviation을 확인합니다. 실제 적용 주파수 범위, RMS, Peak Absolute 및 해당 주파수를 확인합니다. 같은 모델과 주파수 조건에서는 편차가 작을수록 유리하지만 절대 IL이 낮다는 보장은 아닙니다.
+**Analysis → ILD**에서 소스 Revision, 확인된 Port Mapping의 Victim(전송 채널 하나), Direction(Forward 또는 Reverse)을 선택합니다. Worker는 원본 SHA-256과 Mapping을 검증한 뒤 복소 전송 특성 $H(f)$를 추출합니다. Single-ended는 S21/S12, Differential은 Sdd21/Sdd12(고정 물리 Port 번호가 아닌 논리적 채널 이름)입니다. Aggressor는 필요하지 않습니다. 별도로 임피던스를 재정규화한 전압 Gain이 아닌 추출된 S-parameter의 Magnitude를 사용합니다.
 
 ![v1.4.3 ILD 분석 화면](images/04_ILD.png)
 
-Quick IL과 달리 ILD는 양수 Loss $A(f)=-20\log_{10}|H(f)|$를 사용합니다. $F$는 선택된 측정 데이터의 마지막 주파수이며 $x=f/F$로 정규화합니다. 세 가지 Fit Model은
+**Loss 및 모델.** 부호 있는 Quick IL과 달리 ILD는 Loss 부호 규칙 $A(f)=-20\log_{10}|H(f)|$ (dB)를 사용합니다. Magnitude 0.5는 +6.0206 dB, Magnitude 2는 -6.0206 dB입니다(Gain을 제한하지 않음). $F>0$는 선택된 측정 데이터의 마지막 주파수(Hz)이며 $x=f/F$로 정규화합니다. $x$는 무차원이고 계수 단위는 dB입니다. Fit model은 Linear, Root + linear, Root + linear + quadratic입니다.
 
 $$\widehat A=a_0+a_1x,\qquad \widehat A=a_0+a_1\sqrt{x}+a_2x,\qquad \widehat A=a_0+a_1\sqrt{x}+a_2x+a_3x^2.$$
 
-기본 모델은 Root-linear입니다. 이는 매끄러운 손실을 근사하기 위한 공학적 모델로, 계수 자체를 동박·유전체의 직접 측정값으로 해석하면 안 됩니다. 측정 대역폭 $B=f_{\rm last}-f_{\rm first}$로 정규화한 사다리꼴 Cell 가중치 $w_i=(\Delta f_{\rm left}+\Delta f_{\rm right})/(2B)$를 사용하여 $\sum_iw_i(A_i-\widehat A_i)^2$를 최소화합니다. 양쪽 끝에서 없는 구간은 0입니다. 직접 역행렬 대신 두 번 재직교화한 Modified Gram–Schmidt QR로 계산합니다.
+기본 모델은 Root-linear입니다. 이는 매끄러운 손실을 근사하기 위한 공학적 모델로, 계수 자체를 동박·유전체의 직접 측정값으로 해석하면 안 됩니다. 실제 측정 대역폭 $B=f_{\rm last}-f_{\rm first}$ (Hz)로 정규화한 사다리꼴 Cell 가중치 $w_i=(\Delta f_{\rm left}+\Delta f_{\rm right})/(2B)$를 사용하여 $\sum_i w_i[A_i-\widehat A_i]^2$를 최소화합니다. 양쪽 끝에서 없는 구간은 0이며 가중치 합은 1로, 비균일 간격을 반영합니다. 직접 역행렬 대신 두 번 재직교화한 Modified Gram–Schmidt QR로 계산합니다. 요청 범위 양 끝을 포함하여 실제 측정 Bin만 이용하며 경계 보간 Bin 생성, 균일 Resampling 또는 외삽은 하지 않습니다.
 
-편차는 $e_i=A_i-\widehat A_i$, 최대 절대 편차는 $\max_i|e_i|$입니다. RMS는 선형 연결된 편차를 제곱하여 대역폭 전체에 대해 적분합니다.
+**Peak 및 RMS.** 편차 $e_i=A_i-\widehat A_i$는 부호 있는 dB이고 최대 절대 편차는 $\max_i|e_i|$입니다(Peak-to-Peak이나 최대 양의 편차가 아님). 해당 절댓값에 처음 도달한 측정 Bin의 주파수를 표시하며 편차가 모두 정확히 0이면 첫 Bin을 선택합니다. RMS는 선형 연결된 편차를 제곱하여 대역폭 전체에 대해 정확히 적분합니다.
 
 $$e_{\rm RMS}=\sqrt{\frac1B\sum_i\frac{f_{i+1}-f_i}{3}(e_i^2+e_ie_{i+1}+e_{i+1}^2)}.$$
 
-예시: +0.5 dB 편차는 측정 양수 Loss가 Fit보다 0.5 dB 크고, -0.5 dB 편차는 0.5 dB 작습니다. 한 구간의 편차가 -1에서 +1 dB로 선형 변화하면 구간 RMS는 $1/\sqrt3\approx0.577$ dB입니다. 프로그램은 실제 범위 안의 측정 Bin만 사용하며 Zero Transfer, 부족한 샘플, Rank 부족 Fit 등을 차단합니다. Auto ILD는 관측된 AC-like Pole이 있으면 시작 주파수를 Pole의 10배 이상으로 올릴 수 있습니다. 누락된 손실을 외삽하지 않습니다. 동일 대역 및 모델로 비교해야 하며 IEEE weighted FOM_ILD가 아닌 Generic ILD입니다.
+예시: +0.5 dB 편차는 Loss가 Fit보다 0.5 dB 크고, -0.5 dB 편차는 작습니다. 한 구간의 편차가 -1에서 +1 dB로 선형 변화하면 구간 RMS는 $1/\sqrt3\approx0.577$ dB이며 1 dB가 아닙니다. RMS는 대역 적분으로 단순 Sample RMS 또는 양 끝 편차 제곱을 사다리꼴 적분한 값의 제곱근과 다릅니다.
 
-구현 근거: [ild.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/ild.cpp), [ILD 수치 검증 기록](Channel_Analysis_ILD_012_05.md).
+**Auto 및 Manual.** Auto Analysis는 Root + linear 및 측정 시작/종료 주파수를 선택합니다. 관측 모델의 경험적 판단으로 AC-like Pole을 검출하면 요청 시작은 측정 시작과 Pole 주파수의 10배 중 큰 값으로 설정되며 제외된 대역은 평가하지 않습니다. 실제 회로 구조를 확정하는 것은 아닙니다. Auto Analysis 성공 시 결정된 요청 시작/종료 주파수(실제 포함된 첫/마지막 Bin과 다를 수 있음) 및 모델을 Manual에 전달합니다. Run Manual은 전달된 값 또는 편집된 값을 사용합니다. 주파수 입력 단위는 GHz이고 초기 Manual 값은 0과 30 GHz입니다. 분석 입력을 변경하면 결과가 무효화되므로 Export 전에 다시 실행합니다.
+
+**결과 읽는 방법.** 상단은 원본 Loss(파란색)와 Fitted Loss(주황색), 하단은 부호 있는 ILD, 0 기준선 및 Peak 점선을 표시합니다. X축은 GHz, Y축은 dB입니다. Summary는 Band RMS, Peak Absolute와 해당 주파수, Sample 수 및 실제 측정 대역을 표시합니다. Detail Y range는 보기만 변경합니다. CSV에는 요청/실제 범위, 정규화, 계수, 가중치, RMS 정의, Peak 주파수, 소스 식별 정보 및 Bin별 값(주파수 열 GHz, 범위 Metadata Hz)을 기록하며 PNG는 그래프를 Export합니다. 같은 모델과 실제 대역에서 비교하십시오. 작은 편차는 해당 추세 대비 매끄러운 손실을 의미하지만 절대 IL이 작다는 보장은 아닙니다.
+
+**유효 조건과 제한.** 주파수는 유한하고 0 이상이며 엄격하게 증가해야 하고, 복소 데이터는 유한하며 기준 임피던스는 유한한 양수여야 합니다. Fit 계수보다 많은 Bin(모델별 최소 3, 4, 5개, 최대 1,048,576개)이 필요합니다. 잘못된 범위/가중치, Fit 범위의 Zero Magnitude, Rank 부족 또는 수치적으로 불안정한 Fit, 비유한 계수/편차/RMS는 거부합니다. DC는 필수가 아닙니다. 실패하거나 무효화된 분석은 이전 결과를 Export할 수 없습니다. IEEE weighted FOM_ILD나 IEEE/MIPI 규격 검증이 아닌 Generic ILD이며 VALID는 계산 상태로 표준 PASS/FAIL이 아닙니다. 그림은 과거 참고 화면으로 현재 후보의 신규 캡처가 아닙니다.
+
+구현 근거: [ild.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/ild.cpp), [ILD 수치 검증 기록(012_44 수정사항 참조; 기존 012_05의 비가중 계산 및 기본 모델 설명은 과거 기록)](Channel_Analysis_ILD_012_05.md).
 
 ### 24.6 ICN (Integrated Crosstalk Noise)
 

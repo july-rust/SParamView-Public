@@ -666,23 +666,29 @@ Implementation: [tdr.cpp](https://github.com/july-rust/SParamView-Public/blob/v1
 
 ### 24.5 ILD — Insertion Loss Deviation
 
-Open **Analysis → ILD**, select the verified source, victim and direction, and use Auto Analysis for the measured fit band or Run Manual to set the band and model. The graph shows positive loss and fitted loss, then their signed deviation. Inspect the actual fitted band, RMS, peak absolute deviation and its frequency. Smaller residuals are preferable for a comparable fit band/model, but do not guarantee low total insertion loss.
+Open **Analysis → ILD**, select the source revision, confirmed mapped Victim (one transmission channel) and Direction (Forward or Reverse). The worker verifies source SHA-256 and mapping before extracting the complex transmission trace $H(f)$: S21/S12 for single-ended or Sdd21/Sdd12 for differential (logical channel labels, not fixed physical port numbers). No aggressor is needed. The engine uses the extracted S-parameter magnitude, not separately impedance-renormalized voltage gain.
 
 ![v1.4.3 ILD analysis](images/04_ILD.png)
 
-Unlike the Quick IL plot, the ILD engine uses positive loss $A(f)=-20\log_{10}|H(f)|$. Set $x=f/F$, where $F$ is the last included measured frequency. Available models are:
+**Loss and model.** Unlike signed Quick IL, ILD uses the loss convention $A(f)=-20\log_{10}|H(f)|$ in dB. Magnitude 0.5 gives +6.0206 dB and magnitude 2 gives -6.0206 dB (gain is not clipped). Set $x=f/F$, where $F>0$ is the last included measured frequency in Hz; $x$ is dimensionless and the coefficients are in dB. Fit model choices are Linear, Root + linear, and Root + linear + quadratic:
 
 $$\widehat A=a_0+a_1x,\qquad \widehat A=a_0+a_1\sqrt{x}+a_2x,\qquad \widehat A=a_0+a_1\sqrt{x}+a_2x+a_3x^2.$$
 
-The root-linear model is the default. These flexible smooth curves are engineering fitting bases; the coefficients are not direct dielectric or copper material measurements. The fit minimizes $\sum_i w_i[A_i-\widehat A_i]^2$ with normalized trapezoidal cell weights $w_i=(\Delta f_{\rm left}+\Delta f_{\rm right})/(2B)$, where $B=f_{\rm last}-f_{\rm first}$, and missing endpoint intervals are zero. A twice-reorthogonalized modified Gram–Schmidt QR solve avoids direct inversion of normal equations.
+The root-linear model is the default. These flexible smooth curves are engineering fitting bases; the coefficients are not direct dielectric or copper material measurements. The fit minimizes $\sum_i w_i[A_i-\widehat A_i]^2$ with normalized trapezoidal cell weights $w_i=(\Delta f_{\rm left}+\Delta f_{\rm right})/(2B)$, where $B=f_{\rm last}-f_{\rm first}$ is the actual measured span in Hz, and missing endpoint intervals are zero. Weights sum to one and account for nonuniform spacing. A twice-reorthogonalized modified Gram–Schmidt QR solve avoids direct inversion of normal equations. Only measured bins inside the inclusive requested range are used; no interpolated boundary bins, uniform resampling or extrapolation.
 
-Residual $e_i=A_i-\widehat A_i$; peak deviation is $\max_i|e_i|$. The reported RMS uses the exact integral of the squared piecewise-linear residual:
+**Peak and RMS.** Residual $e_i=A_i-\widehat A_i$ is signed in dB; peak absolute deviation is $\max_i|e_i|$, not peak-to-peak or maximum positive residual. The first bin attaining the absolute maximum supplies its frequency; all exactly zero residuals select the first bin. The reported RMS uses the exact integral of the squared piecewise-linear residual:
 
 $$e_{\rm RMS}=\sqrt{\frac1B\sum_i\frac{f_{i+1}-f_i}{3}(e_i^2+e_ie_{i+1}+e_{i+1}^2)}.$$
 
-Example: a +0.5 dB residual means measured positive loss is 0.5 dB higher than the fitted loss; a -0.5 dB residual means it is lower. A residual changing linearly from -1 to +1 dB over one interval has interval RMS $1/\sqrt3\approx0.577$ dB, not 1 dB. The implementation uses only measured bins within the selected band and rejects zero transfer or insufficient/rank-deficient fits. Automatic ILD may raise the start to at least ten times an observed AC-like pole frequency. It does not extrapolate missing loss data. Compare with the same model and frequency band; this is generic ILD, not IEEE weighted FOM_ILD.
+Example: +0.5 dB residual means the loss is 0.5 dB higher than the fit; -0.5 dB means it is lower. A residual changing linearly from -1 to +1 dB over one interval has interval RMS $1/\sqrt3\approx0.577$ dB, not 1 dB. RMS is a band integral, not sample RMS or the square root of trapezoidal integration of squared endpoint values.
 
-Implementation: [ild.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/ild.cpp), [ILD numerical contract](Channel_Analysis_ILD_012_05.md).
+**Auto and Manual.** Auto Analysis selects Root + linear and the measured start/stop. If the observed-model heuristic detects an AC-like pole, the requested start becomes the greater of the measured start and ten times the pole frequency; excluded frequencies are not evaluated. This does not guarantee circuit identification. A successful Auto Analysis seeds Manual with the resolved requested start/stop (not necessarily the first/last included bins) and model. Run Manual uses these or edited settings. Frequency controls are in GHz; initial Manual values are 0 and 30 GHz. Input changes invalidate the result; rerun before export.
+
+**Read results.** Upper plot: raw loss (blue) and fitted loss (orange); lower plot: signed ILD, zero reference and dotted peak indicator. X is GHz, Y is dB. Summary shows band RMS, peak absolute deviation and its frequency, sample count and actual measured band. Detail Y range changes only the view. CSV records requested/actual ranges, normalization, coefficients, weighting, RMS definition, peak frequency, source identity and per-bin values (frequency column GHz, range metadata Hz); PNG exports the plot. Compare the same model and actual band. Smaller residuals suggest smoother loss relative to the trend, not necessarily lower absolute IL.
+
+**Validity and limits.** Frequencies must be finite, nonnegative and strictly increasing, complex data finite, and reference impedances finite and positive. More bins than coefficients are required (at least 3, 4 or 5, up to 1,048,576). Invalid range/weights, zero magnitude within the fit, rank-deficient or ill-conditioned fit and nonfinite coefficients/residuals/RMS are rejected. DC is not required. Failed or invalidated analysis does not retain an exportable prior result. Generic ILD is not IEEE weighted FOM_ILD or IEEE/MIPI compliance; VALID is calculation status, not standard PASS/FAIL. The illustration is historical, not a new candidate capture.
+
+Implementation: [ild.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/ild.cpp), [ILD numerical contract (012_44 amendment; original 012_05 unweighted/default-model descriptions are historical)](Channel_Analysis_ILD_012_05.md).
 
 ### 24.6 ICN — Integrated Crosstalk Noise
 
