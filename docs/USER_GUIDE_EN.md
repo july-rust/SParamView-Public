@@ -627,7 +627,7 @@ Here $r$ is the response endpoint and $s$ the stimulus endpoint; the matrix inde
 
 Complex interpolation between two measured samples uses $S(f)=(1-a)S_i+aS_{i+1}$, $a=(f-f_i)/(f_{i+1}-f_i)$. It is not interpolation of dB alone. An analysis cap beyond measured coverage does not create new measured data.
 
-Implementation: [trace and direction](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/trace.cpp), [endpoint and load mapping](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/termination.cpp), [Touchstone 2.1 specification](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf).
+Implementation: [trace and direction](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/trace.cpp), [endpoint and load mapping](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/termination.cpp), [Touchstone 2.1 specification](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf).
 
 ### 24.2 Return Loss, Insertion Loss, NEXT and FEXT
 
@@ -664,7 +664,7 @@ For Quick frequency metrics, Start = 0 means use the first available source freq
 
 Worst Value is the largest evaluated signed dB for RL/NEXT/FEXT and the smallest for IL. Worst Margin is the minimum available evaluated margin and may occur at a different frequency. A finite dB margin within 8 * double machine epsilon * max(1, |D|, |L|) of zero is normalized to zero for comparison only; displayed rounding does not determine the verdict. Exactly zero magnitude gives negative infinity dB: it satisfies a finite RL/NEXT/FEXT upper limit and violates a finite IL lower limit at that point. It is not missing data. Invalid trace inputs are rejected; a failed per-path computation is N/A with its error note. For an enabled limit, NG takes precedence over unknown samples or incomplete requested coverage; with no violation, missing required coverage or unavailable margins prevent OK. A partial requested band may still show its evaluated margin, which must not be interpreted as a whole-band PASS.
 
-Implementation: [analysis.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/analysis.cpp), [limit interpolation](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/termination.cpp).
+Implementation: [analysis.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/analysis.cpp), [limit interpolation](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/termination.cpp).
 
 ### 24.4 Quick TDR: from reflection to impedance
 
@@ -690,7 +690,7 @@ $$S_{\rm eff}=S_{NN}+S_{NL}(I-\Gamma_L S_{LL})^{-1}\Gamma_L S_{LN}.$$
 
 For a single resistive port $\Gamma_L=(R-Z_0)/(R+Z_0)$. Open and short give +1 and -1 respectively. A floating differential P–N 100 Ω load and two 50 Ω-to-ground loads have different common-mode boundaries; the code solves the physical load feedback rather than substituting identical scalar terminations. Nonunique or inconsistent solutions fail closed.
 
-Implementation: [tdr.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/tdr.cpp), [termination.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/termination.cpp).
+Implementation: [tdr.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/tdr.cpp), [termination.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/termination.cpp).
 
 ### 24.5 ILD — Insertion Loss Deviation
 
@@ -740,7 +740,7 @@ Auto settings: requested start = 0 Hz; cap = min(10 GHz, measured maximum); symb
 
 **Reading and export.** Frequency axis: GHz. Power Sum displays separate unweighted NEXT/FEXT groups; Weighted PSD displays groups and paths in mV²/GHz; Cumulative RMS displays groups, total and paths in mV, zero at actual start, nondecreasing, and final value equal to reported RMS. Steep growth identifies contributing bands. Compare identical mapping, direction, references, actual band, TX/RX and path sets. VALID/WARNING results only: CSV records SHA, revision, mapping/settings identity, algorithm/version, mode, direction, requested/actual bounds and electrical settings (Hz, baud, V, s), path ID/type/parameter/RMS/contribution. CSV data uses Frequency_GHz, NEXT/FEXT_Power_dB, NEXT/FEXT_PSD_V2_per_Hz, NEXT/FEXT/Total_Cumulative_RMS_mV and per-path PSD V²/Hz / RMS mV; PSD units differ from the plot. PNG captures the displayed plot with selected metadata, not full numerical evidence. Both use protected save. Generic IID NRZ/RSS does not model coherent correlated paths, PAM4, actual PHY-specific filters/equalization, COM or measured BER. The v1.4.4 appendix's ADV-01 open status is historical; the current candidate has corrected quadrature with synthetic qualification only.
 
-Implementation: [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/icn.cpp), [ICN technical contract](Channel_Analysis_ICN_012_06.md).
+Implementation: [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/icn.cpp), [ICN technical contract](Channel_Analysis_ICN_012_06.md).
 
 ### 24.7 Eye Diagram — simulated NRZ waveform
 
@@ -783,7 +783,7 @@ Auto Preview uses the mapped mode, FFT length 8192 and 32 samples/UI by default.
 
 CSV includes source SHA/revision, mapping, resolved settings, warnings/qualification metadata, full-frame Time_ps, TX_mV, RX_mV, Impulse_Unit, Unit_Pulse and selected Overlay_Index, Phase_UI, Received_mV. Impulse and unit-pulse are dimensionless. PNG renders the selected view independently of viewport dimensions (1200 pixels wide, 420 pixels per panel plus gaps and a provenance footer); this is not raw waveform data. Switching views does not recalculate metrics but resets the view navigation. The images above are actual candidate QA captures: the window uses a scrollable lower panel; the combined PNG includes all three panels and the provenance footer. They are simulated results, not physical measurements.
 
-Implementation: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/eye.cpp), [Eye plot and export](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/gui/analysis/analysis_windows.cpp).
+Implementation: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/eye.cpp), [Eye plot and export](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/gui/analysis/analysis_windows.cpp).
 
 ### 24.8 DC extrapolation and AC coupling in Eye Diagram
 
@@ -799,7 +799,7 @@ A supplied 0 Hz point is not automatically trustworthy: DC consistency and local
 
 For the ideal fitted pole, $\tau=1/(2\pi f_p)$ and the fractional decay of a step over duration $t$ is $1-e^{-t/\tau}$. For a run of $n$ bits, use $t=n\,UI$. The longest same-bit run includes the frame boundary; the five-tau run is rounded up to an integer number of bits. The separately reported isolated step model evaluates 1, 3 and 5 tau, splitting the slow pole analytically from the band-limited residual. Two FFT grids (N and 2N, or N/2 at maximum N) must agree within 0.001 V/V for GRID_AGREEMENT; it does not establish physical long-pattern baseline wander. An open short-frame eye is therefore not sufficient to accept an AC-coupled link. A source starting at 1 kHz is eligible for the first policy band, but eligibility is not an accuracy guarantee.
 
-Implementation: [DC and long-run model in eye.cpp](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/eye.cpp), [DC qualification](qualification/012_52_Eye_DC_Qualification.md), [AC/Auto qualification](qualification/012_54_AC_Auto_Analysis.md).
+Implementation: [DC and long-run model in eye.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/eye.cpp), [DC qualification](qualification/012_52_Eye_DC_Qualification.md), [AC/Auto qualification](qualification/012_54_AC_Auto_Analysis.md).
 
 ### 24.9 Engineering checklist and validation boundary
 

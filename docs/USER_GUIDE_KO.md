@@ -629,7 +629,7 @@ $r$은 응답, $s$는 입력 Endpoint입니다. S-parameter의 행은 응답 Por
 
 측정 주파수 사이의 복소 보간은 $S(f)=(1-a)S_i+aS_{i+1}$, $a=(f-f_i)/(f_{i+1}-f_i)$입니다. dB 값만 보간하는 것이 아니며, 측정 범위를 넘어서는 분석 조건이 새로운 측정값을 만들어내지는 않습니다.
 
-구현 근거: [Trace 및 방향](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/trace.cpp), [Endpoint 및 종단](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/termination.cpp), [IBIS Touchstone 2.1 규격](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf).
+구현 근거: [Trace 및 방향](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/trace.cpp), [Endpoint 및 종단](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/termination.cpp), [IBIS Touchstone 2.1 규격](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf).
 
 ### 24.2 Return Loss / Insertion Loss / NEXT / FEXT
 
@@ -666,7 +666,7 @@ Quick 주파수 분석에서 Start = 0은 원본의 첫 주파수부터 사용�
 
 Worst Value는 RL/NEXT/FEXT에서 평가된 부호 있는 dB의 최댓값, IL에서 최솟값입니다. Worst Margin은 사용 가능한 평가 Margin의 최솟값이며 다른 주파수에서 발생할 수 있습니다. 유한 dB Margin이 8 * double Machine Epsilon * max(1, |D|, |L|) 이내에서 0에 가까우면 비교 시에만 0으로 정규화하며 표시 자릿수 반올림으로 판정하지 않습니다. 정확히 크기가 0이면 음의 무한대 dB로, 해당 지점에서 유한한 RL/NEXT/FEXT 상한은 만족하고 유한한 IL 하한은 위반합니다. 이는 데이터 누락이 아닙니다. 유효하지 않은 Trace 입력은 거부하며 개별 경로 계산 오류는 오류 설명과 함께 N/A로 처리합니다. 활성 Limit에서는 NG가 미확인 샘플이나 요청 범위 부족보다 우선합니다. 위반이 없더라도 필수 범위 부족 또는 Margin을 사용할 수 없는 조건은 OK를 허용하지 않습니다. 요청 구간 일부의 평가 Margin이 표시될 수 있지만 전체 구간 PASS로 해석하면 안 됩니다.
 
-구현 근거: [analysis.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/analysis.cpp), [Limit 보간](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/termination.cpp).
+구현 근거: [analysis.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/analysis.cpp), [Limit 보간](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/termination.cpp).
 
 ### 24.4 Quick TDR — 반사 응답으로 임피던스 계산
 
@@ -692,7 +692,7 @@ $$S_{\rm eff}=S_{NN}+S_{NL}(I-\Gamma_L S_{LL})^{-1}\Gamma_L S_{LN}.$$
 
 단일 저항 종단은 $\Gamma_L=(R-Z_0)/(R+Z_0)$이며 Open은 +1, Short는 -1입니다. Floating P–N 100 Ω과 P/N 각각 50 Ω-to-GND는 Common-mode 경계조건이 다르므로 동일 종단으로 취급하지 않습니다. 해가 일치하지 않거나 입력 응답이 유일하지 않은 경우 차단합니다.
 
-구현 근거: [tdr.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/tdr.cpp), [termination.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/termination.cpp).
+구현 근거: [tdr.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/tdr.cpp), [termination.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/termination.cpp).
 
 ### 24.5 ILD (Insertion Loss Deviation)
 
@@ -742,7 +742,7 @@ Auto 조건은 요청 시작 = 0 Hz; Cap=min(10 GHz, 측정 최대 주파수), S
 
 **그래프 및 Export.** 주파수 축은 GHz입니다. Power Sum은 가중 전 NEXT/FEXT Group, Weighted PSD는 Group과 경로별 mV²/GHz, Cumulative RMS는 Group/Total/경로별 mV입니다. Cumulative RMS는 실제 시작에서 0, 감소하지 않으며 마지막 점은 보고 RMS와 동일합니다. 급증 대역의 기여를 확인합니다. Mapping, 방향, Reference, 실제 대역, TX/RX, 경로 집합을 동일하게 비교합니다. VALID/WARNING 결과만 Export 가능하며 CSV에는 SHA, Revision, Mapping/Settings Identity, Algorithm/Version, Mode, 방향, 요청/실제 대역과 전기 조건(Hz, baud, V, s), 경로 ID/유형/Parameter/RMS/기여율이 포함됩니다. 데이터 열은 Frequency_GHz, NEXT/FEXT_Power_dB, NEXT/FEXT_PSD_V2_per_Hz, NEXT/FEXT/Total_Cumulative_RMS_mV 및 경로별 PSD V²/Hz / RMS mV입니다. 그래프와 CSV의 PSD 단위가 다릅니다. PNG는 선택된 Metadata와 현재 그래프 기록이며 전체 수치 자료가 아닙니다. 두 형식은 Protected Save를 사용합니다. Generic IID NRZ/RSS는 상관된 Coherent Crosstalk, PAM4, 실제 PHY별 Filter/Equalization, COM 및 측정 BER을 모델링하지 않습니다. v1.4.4 부록의 ADV-01 미해결 상태는 과거 기록이며 현재 후보는 수정 적분을 적용하고 합성 검증 범위만 보증합니다.
 
-구현 근거: [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/icn.cpp), [ICN 수치 검증 기록](Channel_Analysis_ICN_012_06.md).
+구현 근거: [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/icn.cpp), [ICN 수치 검증 기록](Channel_Analysis_ICN_012_06.md).
 
 ### 24.7 Eye Diagram — NRZ 시뮬레이션
 
@@ -785,7 +785,7 @@ Auto Preview는 Mapping에 따른 Mode, 기본 FFT Length 8192 및 32 Samples/UI
 
 CSV에는 Source SHA/Revision, Mapping, 실제 설정, 경고 및 검증 상태, 전체 Frame의 Time_ps, TX_mV, RX_mV, Impulse_Unit, Unit_Pulse와 선택된 Overlay_Index, Phase_UI, Received_mV를 기록합니다. Impulse와 Unit Pulse는 무차원 값입니다. PNG는 현재 View를 화면 크기와 독립적으로 렌더링합니다(폭 1200 pixel, Panel당 높이 420 pixel, 간격 및 Provenance Footer 추가). 원본 수치 데이터는 아닙니다. View 변경은 수치를 재계산하지 않지만 확대/이동 상태를 초기화합니다. 위 그림은 실제 후보 QA 캡처입니다. 분석 창의 하단 Panel은 스크롤로 확인하며 전체 PNG에는 세 Panel과 Provenance Footer가 포함됩니다. 실측이 아닌 시뮬레이션 결과입니다.
 
-구현 근거: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/eye.cpp), [Eye GUI 및 Export](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/gui/analysis/analysis_windows.cpp).
+구현 근거: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/eye.cpp), [Eye GUI 및 Export](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/gui/analysis/analysis_windows.cpp).
 
 ### 24.8 Eye Diagram의 DC Extrapolation과 AC Coupling
 
@@ -801,7 +801,7 @@ DC가 없는 Touchstone 파일에 대한 주파수 기준은 다음과 같습니
 
 이상적 Pole의 Time Constant $\tau=1/(2\pi f_p)$, 시간 $t$의 Step 감소 비율은 $1-e^{-t/\tau}$입니다. $n$ Bit 연속 구간의 경우 $t=n\,UI$입니다. 최장 동일 Bit 구간은 Frame 경계를 포함하며 5 tau 구간은 정수 Bit 수로 올림합니다. 별도 Isolated Long-step 모델은 느린 Pole과 대역 제한 Residual을 분리해 1, 3, 5 tau에서 평가합니다. 두 FFT Grid(N 및 2N, 최대 N에서는 N/2)의 차이가 0.001 V/V 이하여야 GRID_AGREEMENT로 표시하지만 실제 긴 패턴의 Baseline Wander를 보증하지 않습니다. 따라서 짧은 Frame에서 Eye가 열려 있다는 이유만으로 AC Coupled 채널을 합격 처리할 수 없습니다. 1 kHz 시작은 첫 정책 범위에 속하지만 정확도를 보장하는 것은 아닙니다.
 
-구현 근거: [eye.cpp의 DC/Long-run 모델](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/eye.cpp), [DC 검증](qualification/012_52_Eye_DC_Qualification.md), [AC/Auto 검증](qualification/012_54_AC_Auto_Analysis.md).
+구현 근거: [eye.cpp의 DC/Long-run 모델](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/eye.cpp), [DC 검증](qualification/012_52_Eye_DC_Qualification.md), [AC/Auto 검증](qualification/012_54_AC_Auto_Analysis.md).
 
 ### 24.9 SI 실무 판단 체크리스트
 
