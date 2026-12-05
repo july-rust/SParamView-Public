@@ -1,6 +1,7 @@
 # SParamView 사용자 설명서
 
 **적용 기준:** SParamView **v1.4.4 공식 릴리스**
+**개발 후보 안내:** 이 Branch의 설명서에는 미릴리즈 v1.4.5 후보의 동작도 포함됩니다. 후보 전용 동작은 v1.4.4 실행 파일에서의 동작을 보증하지 않습니다. 설치 패키지 이름과 Tag 링크는 공식 배포 버전을, 과거 Screenshot은 실제 캡처 버전을 유지합니다.
 **지원 플랫폼:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 **문서 갱신:** 2026-11-30 (KST). 버전별 출처가 명시된 화면, 상세 사용법, 구현 수식 및 계산 예시·해석 한계 반영.
 
@@ -322,7 +323,7 @@ Forward 분석에서는 Far 쪽, Reverse 분석에서는 Near 쪽에 선택한 t
 
 ### 10.5 초기 표시 범위와 실제 분석 범위
 
-일반적인 0 ns 기반 TDR 결과의 초기 X축은 약 **−0.1 ns~1.5 ns**입니다. 0 ns 왼쪽의 여유는 그래프를 보기 위한 공간이며 음의 시간 데이터를 새로 계산한다는 의미가 아닙니다. 계산 시작점이 0 ns가 아닌 경우에는 첫 계산 샘플보다 약 0.1 ns 앞에서 시작해 약 1.6 ns 폭을 먼저 표시합니다.
+일반적인 0 ns 기반 TDR 결과의 초기 X축은 약 **−0.1 ns~1.5 ns**입니다. 0 ns 왼쪽의 여유는 그래프를 보기 위한 공간이며 음의 시간 데이터를 새로 계산한다는 의미가 아닙니다. 첫 계산 시간이 0 ns에서 1 fs(0.000001 ns)를 초과하여 벗어난 경우에는 첫 계산 샘플보다 약 0.1 ns 앞에서 시작해 약 1.6 ns 폭을 먼저 표시합니다.
 
 **초기 화면, Zoom/Pan, Axis Limits는 표시 범위**를 바꿉니다. 실제 TDR 계산·판정 범위를 바꾸려면 **Advanced > TDR time [ns]**의 Start/Stop을 수정한 뒤 분석을 다시 실행해야 합니다. Stop의 **Auto**는 사용 가능한 계산 범위에 따라 종료 시간을 정합니다. 계산되는 양의 시간 범위는 0.45 / Δf(Δf는 내부 변환 주파수 간격, 단위 Hz이며 시간 단위는 초)로 제한되며 변환 조건 및 데이터 유효성에 따라 더 제한될 수 있습니다. 명시적으로 요청한 시간 범위를 계산 샘플이 충분히 포함하지 못하면 해당 범위에 대해 OK로 판정할 수 없습니다.
 
@@ -585,7 +586,7 @@ v1.2.1에서 도입된 과거 기능은 [v1.2.1 릴리스 노트](Release_1.2.1.
 - Analysis 메뉴에서 ILD, Generic ICN, Eye Diagram 독립 창을 실행합니다. 매핑된 피해 채널과 경로를 선택하고 Auto Analysis/Auto Preview로 초기 조건을 설정하거나 Run Manual로 실제 조건을 입력합니다. 적용 조건, 품질 경고를 확인하고 CSV/PNG를 내보냅니다.
 - ILD는 측정 삽입 손실·적합 곡선·편차를 표시합니다. ICN은 매핑된 NEXT/FEXT 경로, 신호/필터 및 독립 경로 RSS 가정에 따른 누화 적분입니다. Eye Diagram은 대역 제한 NRZ 시뮬레이션이며 측정 BER이 아닙니다. 자동 설정은 실제 PHY 설정의 보증이 아닌 참고용 가정입니다.
 - Eye Diagram의 DC 누락 시 시작 주파수 10 kHz 이하는 주파수 기준 확인 없이, 10 kHz 초과~100 kHz 미만은 확인 후 실행하며 100 kHz 이상은 차단합니다. 다른 품질 조건은 계속 적용합니다. AC-like 단일 Pole 외삽은 실제 토폴로지나 장시간 패턴을 보증하지 않습니다.
-- Language 메뉴에서 English/Korean/Japanese를 재시작 없이 전환합니다. New는 미저장 변경을 확인하고 작업 공간을 초기화합니다. 복수 Touchstone 파일은 개별 매핑과 순차 처리, 마지막 폴더 및 메인 창 상태 복원을 지원합니다. 분석 창은 화면에 적응하며 설명은 스크롤하고 그래프 영역을 유지합니다. 테이블·Overlay·렌더링을 최적화했습니다.
+- Language 메뉴와 선택 항목 명칭은 영어로 유지되며 English/Korean/Japanese를 재시작 없이 전환합니다. New는 미저장 변경을 확인하고 작업 공간을 초기화합니다. 복수 Touchstone 파일은 개별 매핑과 순차 처리, 마지막 폴더 및 메인 창 상태 복원을 지원합니다. 분석 창은 화면에 적응하며 설명은 스크롤하고 그래프 영역을 유지합니다. 테이블·Overlay·렌더링을 최적화했습니다.
 - 기본 Limit: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR ±10%; 기본 체크 해제. 규격이 아닌 변경 가능한 예시입니다.
 - Windows 사용자 ZIP과 검증용 전체 QA ZIP을 분리했습니다.
 
@@ -596,7 +597,7 @@ v1.2.1에서 도입된 과거 기능은 [v1.2.1 릴리스 노트](Release_1.2.1.
 
 ## v1.4.3 — Auto-to-Manual / Eye Diagram
 
-Auto Analysis/Auto Preview 성공 시 실제 계산에 사용한 설정값을 Manual 영역에 반영합니다. 다른 항목을 수정해도 수정하지 않은 주파수 및 ICN 수치 설정은 계산 정밀도를 유지합니다. 가정값을 검토한 후 실제 조건을 입력하십시오. PHY Profile은 제거되었으며 Eye overlay 세로축에는 TX incident 전압 범위를 포함합니다. Eye overlay는 전체 주기적 Frame에서 최대 64개의 실제 2 UI 파형을 선택하며, 존재하는 인접 비트 조합 및 Height를 결정하는 두 파형을 포함합니다. 수치 계산은 전체 Frame을 사용합니다. COM은 개발 보류 상태입니다.
+Auto Analysis/Auto Preview 성공 시 실제 계산에 사용한 설정값을 Manual 영역에 반영합니다. 다른 항목을 수정해도 수정하지 않은 주파수 및 ICN 수치 설정은 계산 정밀도를 유지합니다. 가정값을 검토한 후 실제 조건을 입력하십시오. PHY Profile은 제거되었으며 Eye overlay 세로축 범위에는 비교 기준인 TX incident 전압 레벨을 포함하며 RX 파형을 추가하는 것은 아닙니다. Eye overlay는 전체 주기적 Frame에서 최대 64개의 실제 2 UI 파형을 선택하며, 존재하는 인접 비트 조합 및 Height를 결정하는 두 파형을 포함합니다. 수치 계산은 전체 Frame을 사용합니다. COM은 개발 보류 상태입니다.
 
 ## v1.4.2 — Eye Diagram Multi View
 
@@ -609,7 +610,7 @@ Eye Diagram에 기존 개별 표시와 함께 **그래프 3개 모두** 옵션�
 
 ## 24. 분석 기능별 계산 원리 및 실무 사용법 (v1.4.3)
 
-이 장은 v1.4.3에 실제 구현된 C++ 계산식을 설명합니다. 향후 개발 예정 기능이나 IEEE 적합성 시험 방법을 설명하는 것이 아닙니다. 계산 예시는 수식 이해를 위한 가상 수치이며 아래 화면의 측정 결과가 아닙니다. 화면은 합성 QA 데이터로 생성하며 [이미지 출처](images/README.md)를 참고하십시오. 소스 링크는 발행 이후 v1.4.4 Tag를 기준으로 합니다. 실제 화면 캡처 버전은 별도로 명시합니다. 25장에 유지보수 변경 사항을 설명합니다. 내부 연산은 Hz, s, V, Ω를 사용하고 GUI에서는 GHz, ns/ps, mV, dB 등으로 표시합니다.
+이 장은 v1.4.3 수치 계산 설명을 유지하면서 명시된 범위의 v1.4.5 후보 수정 사항(ICN 적분, Eye 검증 등)을 설명합니다. 실제 구현된 C++ 동작에 대한 설명이며 IEEE 적합성 시험 방법이 아닙니다. 후보 버전은 아직 릴리즈되지 않았습니다. 계산 예시는 수식 이해를 위한 가상 수치이며 아래 화면의 측정 결과가 아닙니다. 화면은 합성 QA 데이터로 생성하며 [이미지 출처](images/README.md)를 참고하십시오. 과거 Tag 소스 링크는 v1.4.4를 포함하여 해당 공식 배포 버전을 가리킵니다. 실제 화면 캡처 버전은 별도로 명시합니다. 25장에 유지보수 변경 사항을 설명합니다. 내부 연산은 Hz, s, V, Ω를 사용하고 GUI에서는 GHz, ns/ps, mV, dB 등으로 표시합니다.
 
 ### 24.1 Touchstone 데이터와 Channel Mapping
 
@@ -618,7 +619,7 @@ Eye Diagram에 기존 개별 표시와 함께 **그래프 3개 모두** 옵션�
 3. Victim, 필요한 Aggressor, 방향, 주파수/시간 범위를 선택합니다. Quick Analysis 또는 개별 분석을 실행합니다. ILD, ICN, Eye Diagram은 별도의 Analysis 메뉴를 이용합니다.
 4. 결과의 Status, Quality, Worst point 및 전체 그래프를 검토하고 Export합니다. Revision 비교는 매핑·방향·종단·기준 임피던스·Limit를 일치시킵니다. 결과가 없는 경우 PASS로 해석하지 않습니다.
 
-동일한 호환 Reference를 갖는 물리 P/N Pair에 대해 Differential power-wave의 단위벡터는 $u=(1,-1)^T/\sqrt2$입니다. 실제 계산되는 차동 응답은 다음과 같습니다.
+동일한 호환 Reference를 갖는 물리 P/N Pair에 대해 Differential power-wave의 단위벡터는 $u=(1,-1)^T/\sqrt{2}$입니다. 실제 계산되는 차동 응답은 다음과 같습니다.
 
 $$S_{dd}=u_r^T S_{\mathrm{physical}}u_s=\tfrac12(S_{r_p s_p}-S_{r_p s_n}-S_{r_n s_p}+S_{r_n s_n}).$$
 
@@ -675,13 +676,13 @@ $$Z(t)=Z_0\frac{1+\rho(t)}{1-\rho(t)}.$$
 
 예를 들어 100 Ω Reference에서 $\rho=+0.1$이면 122.22 Ω, $\rho=-0.1$이면 81.82 Ω입니다. 반사 Step이 양수이면 추정 임피던스가 증가하고 음수이면 감소합니다. Open 부근의 특이점은 유효한 유한 임피던스가 아닙니다.
 
-구현에서는 균일 주파수 Grid에 복소 보간 후 Kaiser Window $W(u)=I_0(\beta\sqrt{1-u^2})/I_0(\beta)$ ($u=f/f_{\max}$, $I_0$: 수정 Bessel 함수)를 적용합니다. Hermitian 대칭으로 음수 주파수를 구성하고 IFFT, 시간 원점 이동, Impulse 누적 사다리꼴 적분을 수행합니다. 시간 샘플 간격은 $\Delta t=1/(2f_{\max})$, 주기적 FFT 시간 범위는 $1/\Delta f$입니다. 실제 선택 가능한 양의 시간 구간은 $0.45/\Delta f$까지 제한합니다. 샘플 간격이 계측기의 분해능을 의미하는 것은 아닙니다. DC가 누락된 경우 첫 두 실수 반사 샘플로 선형 DC 외삽을 수행하고 DC는 실수로 강제합니다. 저주파 Gap이 상한 주파수의 10%를 초과하거나 DC 값이 비정상인 경우 차단합니다.
+구현에서는 균일 주파수 Grid에 복소 보간 후 Kaiser Window $W(u)=I_0(\beta\sqrt{1-u^2})/I_0(\beta)$ ($u=f/f_{\max}$, $I_0$: 수정 Bessel 함수, $\beta$: Window Taper 계수)를 적용합니다. Hermitian 대칭으로 음수 주파수를 구성하고 IFFT, 시간 원점 이동, Impulse 누적 사다리꼴 적분을 수행합니다. 시간 샘플 간격은 $\Delta t=1/(2f_{\max})$, 주기적 FFT 시간 범위는 $1/\Delta f$입니다. 실제 선택 가능한 양의 시간 구간은 $0.45/\Delta f$까지 제한합니다. 샘플 간격이 계측기의 분해능을 의미하는 것은 아닙니다. DC가 누락된 경우 첫 두 실수 반사 샘플로 선형 DC 외삽을 수행하고 DC는 실수로 강제합니다. 저주파 Gap이 상한 주파수의 10%를 초과하거나 DC 값이 비정상인 경우 차단합니다.
 
 균일 Grid의 절대 복소 S 오차가 0.05를 초과하면 원래 주파수 구간을 사용하는 비균일 Step 적분으로 전환합니다.
 
 $$\rho(t)=\frac{\Re S(0)}{2}+\int_0^{f_{\max}}\frac{W(f)[\Re S(f)\sin(2\pi ft)+\Im S(f)\cos(2\pi ft)]}{\pi f}\,df.$$
 
-적분 차수와 보간 민감도를 비교하며 수치 조건을 만족하지 않는 경우 결과 품질을 제한합니다. 이는 계측기 정확도 규격이 아닌 Preview 수치 기준입니다. 고주파 대역이 넓을수록 짧은 구조를 분리하는 데 유리하지만 DC 누락, 주파수 간격, Noise 및 Window의 영향을 받습니다. 전파 속도 $v_p$를 별도로 알고 있을 때 반사 왕복 시간으로부터 거리 $d=v_pt/2$를 추정할 수 있습니다. 이는 공학적 거리 환산 예시이며 프로그램이 유전율이나 실제 거리를 자동 측정한다는 뜻이 아닙니다.
+적분 차수와 보간 민감도를 비교하며 수치 조건을 만족하지 않는 경우 결과 품질을 제한합니다. 이는 계측기 정확도 규격이 아닌 Preview 수치 기준입니다. 고주파 대역이 넓을수록 짧은 구조를 분리하는 데 유리하지만 DC 누락, 주파수 간격, Noise 및 Window의 영향을 받습니다. 전파 속도 $v_p$를 별도로 알고 있을 때 반사 왕복 시간으로부터 거리 $d=v_p t/2$를 추정할 수 있습니다. 이는 공학적 거리 환산 예시이며 프로그램이 유전율이나 실제 거리를 자동 측정한다는 뜻이 아닙니다.
 
 반대편 물리 종단은 구동 Port 및 종단 Port로 S 행렬을 분할한 후 $a_L=\Gamma_L b_L$ 경계조건으로 $(I-\Gamma_L S_{LL})a_L=\Gamma_L S_{LN}a_N$을 풀고 $b_N=S_{NN}a_N+S_{NL}a_L$을 계산합니다. 비특이 조건의 등가 반사식은
 
@@ -778,7 +779,7 @@ Eye Width(sec)는 Eye Width(UI)에 UI를 곱한 값입니다. Height는 부호�
 
 계산 예시: 4.5 Gbps에서 UI=222.22 ps, Reference=2.25 GHz입니다. $M=32$, $N=8192$이면 샘플 간격 6.944 ps, Sample Rate 144 GHz, 주파수 Bin 간격 17.578125 MHz, Frame은 256 Bit(56.889 ns)입니다. 가상 High 최소 +120 mV, Low 최대 -80 mV이면 해당 위상의 높이 차이는 200 mV입니다. Threshold 0 mV에서 연속 유효 위상이 24개면 Eye Width는 0.75 UI(166.67 ps)입니다.
 
-Auto Preview는 Mapping에 따른 Mode, 기본 FFT Length 8192 및 32 Samples/UI를 사용합니다. PRBS7, TX -200/+200 mV(400 mVpp Incident Wave), 동일한 실수 Reference 정합, Threshold 0 mV, RX 선형 범위 -1000/+1000 mV를 가정합니다. Cap=min(10 GHz, 측정 최대), Bit Rate=min(4.5 Gbps, Cap/1.5)입니다. Manual은 실제 Low/High 전압, 정합 TX/RX Reference, RX 선형 범위 및 Threshold를 입력해야 합니다. 서로 다른 Reference의 Renormalization은 이 엔진에서 지원하지 않습니다. PHY Profile을 선택하거나 추정하지 않으며 PHY 적합성 시험이 아닙니다. Auto Preview는 실제 계산에 사용된 설정값을 Manual 영역에 반영합니다. 수정하지 않고 Run Manual을 실행하면 동일한 수치 설정을 사용합니다. Limited DC 확인이 필요한 경우 다시 확인을 요청합니다. 수치 입력, Mapping 또는 Source가 바뀌면 기존 결과를 무효화하고 이전 결과의 Export를 차단합니다. Eye overlay의 세로축에는 비교 기준으로 TX incident 전압 범위를 포함합니다.
+Auto Preview는 Mapping에 따른 Mode, 기본 FFT Length 8192 및 32 Samples/UI를 사용합니다. PRBS7, TX -200/+200 mV(400 mVpp Incident Wave), 동일한 실수 Reference 정합, Threshold 0 mV, RX 선형 범위 -1000/+1000 mV를 가정합니다. Cap=min(10 GHz, 측정 최대), Bit Rate=min(4.5 Gbps, Cap/1.5)입니다. Manual은 실제 Low/High 전압, 정합 TX/RX Reference, RX 선형 범위 및 Threshold를 입력해야 합니다. 서로 다른 Reference의 Renormalization은 이 엔진에서 지원하지 않습니다. PHY Profile을 선택하거나 추정하지 않으며 PHY 적합성 시험이 아닙니다. Auto Preview는 실제 계산에 사용된 설정값을 Manual 영역에 반영합니다. 수정하지 않고 Run Manual을 실행하면 동일한 수치 설정을 사용합니다. Limited DC 확인이 필요한 경우 다시 확인을 요청합니다. 수치 입력, Mapping 또는 Source가 바뀌면 기존 결과를 무효화하고 이전 결과의 Export를 차단합니다. Eye overlay 세로축 범위에는 비교 기준인 TX incident 전압 레벨을 포함하며 RX 파형을 추가하는 것은 아닙니다.
 
 CSV에는 Source SHA/Revision, Mapping, 실제 설정, 경고 및 검증 상태, 전체 Frame의 Time_ps, TX_mV, RX_mV, Impulse_Unit, Unit_Pulse와 선택된 Overlay_Index, Phase_UI, Received_mV를 기록합니다. Impulse와 Unit Pulse는 무차원 값입니다. PNG는 현재 View를 화면 크기와 독립적으로 렌더링합니다(폭 1200 pixel, Panel당 높이 420 pixel, 간격 및 Provenance Footer 추가). 원본 수치 데이터는 아닙니다. View 변경은 수치를 재계산하지 않지만 확대/이동 상태를 초기화합니다. 위 그림은 과거 버전 화면이며 현재 후보의 실측 캡처가 아닙니다.
 
@@ -803,7 +804,7 @@ DC가 없는 Touchstone 파일에 대한 주파수 기준은 다음과 같습니
 ### 24.9 SI 실무 판단 체크리스트
 
 - 비교 조건은 원본 Source, Reference, Mapping, 방향, 대역, Fit, TX/RX 조건, Limit를 동일하게 유지합니다. 시간 영역 분석은 특히 복소 위상 및 Reference가 중요합니다.
-- 절대 IL, RL, TDR을 함께 확인합니다. Eye가 크고 ILD/ICN이 작아도 해당 PHY의 Mask, RX Model, 측정 BER 또는 표준 규격 시험을 대체하지 않습니다.
+- Eye가 크고 ILD 잔차 또는 ICN 적분값이 작다는 비교는 동일한 가정에서만 의미가 있습니다. 절대 IL, RL, TDR을 함께 확인합니다. 이러한 일반 지표는 해당 PHY의 Mask, RX Model, 측정 BER 또는 표준 규격 시험을 대체하지 않습니다.
 - 가능한 경우 전체 수치 CSV/Excel 및 Source SHA-256, 분석 조건을 보관합니다. PNG는 시각적 기록이며 전체 수치 자료가 아닙니다. Source/Mapping 변경은 관련 결과를 무효화합니다.
 - COM은 연구 코드만 보존한 개발 보류 기능이며 운영 메뉴에서 제공하지 않습니다. ILD, ICN, Eye 결과로 COM을 임의 추정하지 않습니다.
 - 공식 v1.4.2 [3개 플랫폼 릴리즈 CI](https://github.com/july-rust/SParamView-Public/actions/runs/46093773220) 및 [CodeQL](https://github.com/july-rust/SParamView-Public/actions/runs/46093773213)은 통과했습니다. 모든 실제 모니터/DPI 조합, 물리 PCB, 장시간 패턴, 계측기 등가 정확도에 대한 인증은 아닙니다.
@@ -881,7 +882,7 @@ v1.2.0의 기능별 소스 분할은 내부 코드 구조 변경입니다. 사�
 - **수치 데이터 형식:** Hz/kHz/MHz/GHz, RI/MA/DB, Full/Lower/Upper 행렬, 포트 기준 임피던스, 2포트 순서 및 Mixed-Mode 순서 중 구현된 S-파라미터 범위를 지원합니다. P/N 및 Near/Far의 물리적 연결은 원본과 비교해 확인해야 합니다.
 - **포트 이름:** `! Port 1 = J1-A1 NET_P` 및 제조사 확장 `! Port1_J1_A1::NET_P` 주석을 읽습니다. `!.DiffChannels`는 공식 Touchstone 키워드가 아닌 제조사 주석으로, `[Mixed-Mode Order]`와 구별합니다. 포트 인덱스·NET·컴포넌트/핀·극성이 불일치하면 자동 확정하지 않고 수동 확인을 요구합니다.
 - **캐시:** v1.3.0에서 캐시 메타데이터 형식을 변경하여 이전 버전의 빈 포트 이름이 재사용되지 않도록 했습니다. 종료 시 임시 캐시를 안전하게 정리하는 v1.2.5 정책은 유지합니다.
-- **Windows 압축 배포본:** 최상위 EXE는 `SParamView.exe` 하나이며 Qt와 필수 MSVC DLL은 실행파일 옆에 둡니다. CLI는 `tools/si_cli.exe`에 유지합니다. v1.4.4 정식 릴리스의 테스트 실행파일(`tests/si_*.exe`)과 `Run_Windows_Verification.cmd`는 별도 전체 QA ZIP에 포함하며 일반 사용자 ZIP에는 포함하지 않습니다.
+- **Windows 압축 배포본:** 최상위 EXE는 `SParamView.exe` 하나이며 Qt와 필수 MSVC DLL은 실행파일 옆에 둡니다. CLI는 `tools/si_cli.exe`에 유지합니다. 2장에서 설명한 v1.4.4 정식 릴리스의 테스트 실행파일(`tests/si_*.exe`)과 `Run_Windows_Verification.cmd`는 별도 전체 QA ZIP에 포함하며 일반 사용자 ZIP에는 포함하지 않습니다.
 
 규격 출처: [IBIS Touchstone v2.1 공식 문서](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). [v1.3.0 CI 검증](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
 

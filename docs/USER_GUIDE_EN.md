@@ -1,6 +1,7 @@
 # SParamView User Guide
 
 **Applies to:** SParamView **v1.4.4 official release**
+**Development notes:** This branch also documents the unreleased v1.4.5 candidate. Candidate-only behavior is not a promise about the v1.4.4 binaries. Installation/package names and tagged links retain their published versions; historical screenshots retain their actual capture versions.
 **Supported platforms:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 **Documentation updated:** 2026-11-30 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
 
@@ -322,7 +323,7 @@ The real, dimensionless time-domain step reflection coefficient ρ(t) is convert
 
 ### 10.5 Initial viewport versus analysis interval
 
-Typical zero-based TDR results initially use an X-axis of approximately **−0.1 to 1.5 ns**. The margin before zero is display space; it does not create negative-time samples. For results that start materially away from zero, the initial view starts approximately 0.1 ns before the first computed sample and spans approximately 1.6 ns.
+Typical zero-based TDR results initially use an X-axis of approximately **−0.1 to 1.5 ns**. The margin before zero is display space; it does not create negative-time samples. For results whose first computed time differs from zero by more than 1 fs (0.000001 ns), the initial view starts approximately 0.1 ns before the first computed sample and spans approximately 1.6 ns.
 
 **The initial viewport, Zoom/Pan, and Axis Limits change the display.** To change the interval used for TDR calculation and evaluation, edit Start/Stop under **Advanced > TDR time [ns]** and rerun analysis. Stop set to **Auto** uses the available computed interval. The computed positive-time range is capped at 0.45 / Δf (Δf is the internal transform-grid spacing in Hz; time is in seconds) and may be further restricted by the transform and data validity. An explicit requested interval not covered by the computed samples cannot yield OK without adequate coverage.
 
@@ -594,7 +595,7 @@ These historical illustrations target the published v1.4.3 (commit `36494ea64edd
 
 ## v1.4.3 — Auto-to-Manual / Eye Diagram
 
-Successful Auto Analysis/Auto Preview fills Manual controls with resolved settings. Unedited frequency and ICN numeric controls retain calculation precision when another field is changed. Review assumptions before applying known conditions. PHY Profile is removed; Eye overlay includes TX incident voltage as a visual reference. Eye overlay selects up to 64 actual two-UI traces across the full periodic frame, including present adjacent-bit classes and the two height-defining traces; the metrics use the entire frame. COM remains deferred.
+Successful Auto Analysis/Auto Preview fills Manual controls with resolved settings. Unedited frequency and ICN numeric controls retain calculation precision when another field is changed. Review assumptions before applying known conditions. PHY Profile is removed; Eye overlay includes the TX incident voltage levels in the vertical-axis range as a visual reference, not as additional RX traces. Eye overlay selects up to 64 actual two-UI traces across the full periodic frame, including present adjacent-bit classes and the two height-defining traces; the metrics use the entire frame. COM remains deferred.
 
 ## v1.4.2 — Eye Diagram Multi View
 
@@ -607,7 +608,7 @@ High-DPI displays use logical rather than physical pixels; very small work areas
 
 ## 24. Numerical reference and analysis workflow (v1.4.3)
 
-This chapter explains the equations actually implemented in the released C++ reference engine, not a proposed future feature or an IEEE compliance procedure. All worked examples are illustrative calculations, not measured values or results extracted from the screenshots. The screenshots use synthetic QA fixtures; see [capture provenance](images/README.md). Code references point to the v1.4.4 tag after publication; historical screenshots retain their actual capture versions. Section 25 documents the maintenance changes. SI units are used internally (Hz, s, V, Ω); the GUI converts to GHz, ns/ps, mV and dB where appropriate.
+This chapter retains the v1.4.3 numerical reference and documents the scoped v1.4.5 candidate corrections where stated (including ICN integration and Eye validation). It explains implemented C++ behavior, not an IEEE compliance procedure. The candidate has not been released. All worked examples are illustrative calculations, not measured values or results extracted from the screenshots. The screenshots use synthetic QA fixtures; see [capture provenance](images/README.md). Historical tagged code references identify their published versions (including v1.4.4); historical screenshots retain their actual capture versions. Section 25 documents the maintenance changes. SI units are used internally (Hz, s, V, Ω); the GUI converts to GHz, ns/ps, mV and dB where appropriate.
 
 ### 24.1 From Touchstone to a physical channel
 
@@ -772,11 +773,11 @@ $$\text{Eye Height}=\max_p[H_{\min}(p)-L_{\max}(p)],$$
 $$O(p)=[H_{\min}(p)>V_{\rm th}\ \text{and}\ L_{\max}(p)<V_{\rm th}],\qquad
 \text{Eye Width}_{UI}=\frac{\text{longest circular run of true }O(p)}{M}.$$
 
-Eye Width in seconds is Eye Width in UI multiplied by UI. Height is signed; ties select the first sampled phase. Minimum High and Maximum Low are the extrema at that phase, not whole-frame extrema. Threshold equality is closed. The maximum-height phase need not satisfy the specified threshold; the program warns separately when some other phase is open, and flags a closed eye for nonpositive height or zero width. A usable result remains SIMULATED_ONLY / Warning, not a compliance PASS. Overlay renders up to 64 actual segments selected across the full periodic frame, including each present adjacent-bit class and the two traces defining the maximum-height phase, and longest same-bit-run transition representatives. Metrics still use the full finite frame; the overlay is not an exhaustive eye envelope. Width is a sampled-time estimate, not interpolated BER contours.
+Eye Width in seconds is Eye Width in UI multiplied by UI. Height is signed; ties select the first sampled phase. Minimum High and Maximum Low are the extrema at that phase, not whole-frame extrema. Threshold equality is closed. The maximum-height phase need not satisfy the specified threshold; the program warns separately when some other phase is open, and flags a closed eye for nonpositive height or zero width. A usable result remains SIMULATED_ONLY / Warning, not a compliance PASS. Overlay renders up to 64 actual segments selected across the full periodic frame, including each present adjacent-bit class (00/01/10/11) and the two traces defining the maximum-height phase, and longest same-bit-run transition representatives. Metrics still use the full finite frame; the overlay is not an exhaustive eye envelope. Width is a sampled-time estimate, not interpolated BER contours.
 
 Worked example: 4.5 Gbps gives UI 222.22 ps and reference 2.25 GHz. With $M=32$ and $N=8192$, sample spacing is 6.944 ps, sample rate 144 GHz, bin spacing 17.578125 MHz and frame length 256 bits (56.889 ns). If a hypothetical valid phase has minimum high +120 mV and maximum low -80 mV, separation is 200 mV. If the longest run of open phases at threshold zero is 24 samples, width is 0.75 UI (166.67 ps). These are examples, not guaranteed channel results.
 
-Auto Preview uses the mapped mode, FFT length 8192 and 32 samples/UI by default. It assumes PRBS7, TX -200/+200 mV (400 mVpp incident wave), matched equal real reference impedances, threshold 0 mV, RX linear range -1000/+1000 mV; cap and bit rate follow min(10 GHz, measured maximum) and min(4.5 Gbps, cap/1.5). Manual mode needs explicit low/high voltages, matched TX/RX reference and RX linear range/threshold. Unequal references are not renormalized by this engine. No PHY profile is required or inferred; this is not a PHY conformance test. Auto Preview populates the manual fields with the actual resolved settings. Unchanged Run Manual reuses those exact numerical settings; if limited DC requires acknowledgement it is requested again. Editing numerical inputs, mapping or source invalidates the old result and disables stale exports. The Eye overlay includes the incident TX voltage range as a comparison reference.
+Auto Preview uses the mapped mode, FFT length 8192 and 32 samples/UI by default. It assumes PRBS7, TX -200/+200 mV (400 mVpp incident wave), matched equal real reference impedances, threshold 0 mV, RX linear range -1000/+1000 mV; cap and bit rate follow min(10 GHz, measured maximum) and min(4.5 Gbps, cap/1.5). Manual mode needs explicit low/high voltages, matched TX/RX reference and RX linear range/threshold. Unequal references are not renormalized by this engine. No PHY profile is required or inferred; this is not a PHY conformance test. Auto Preview populates the manual fields with the actual resolved settings. Unchanged Run Manual reuses those exact numerical settings; if limited DC requires acknowledgement it is requested again. Editing numerical inputs, mapping or source invalidates the old result and disables stale exports. The Eye overlay includes the incident TX voltage levels in its vertical-axis range as a comparison reference; those levels do not add RX traces.
 
 CSV includes source SHA/revision, mapping, resolved settings, warnings/qualification metadata, full-frame Time_ps, TX_mV, RX_mV, Impulse_Unit, Unit_Pulse and selected Overlay_Index, Phase_UI, Received_mV. Impulse and unit-pulse are dimensionless. PNG renders the selected view independently of viewport dimensions (1200 pixels wide, 420 pixels per panel plus gaps and a provenance footer); this is not raw waveform data. Switching views does not recalculate metrics but resets the view navigation. The images above are historical, not exact current-candidate screenshots.
 
@@ -802,7 +803,7 @@ Implementation: [DC and long-run model in eye.cpp](https://github.com/july-rust/
 
 - Use the same source, reference, mapping, direction, bands, fit, TX/RX and limits when comparing results. Correct phase and reference data are essential for time-domain analysis.
 - A larger eye, smaller residual ILD or smaller integrated ICN is only meaningful under comparable assumptions. Check absolute IL, RL and TDR as well. Do not use any generic metric as a substitute for a protocol's mask, receiver model, calibrated BER, or standard-specific compliance.
-- Export full numerical CSV or Excel where supported and keep source hashes/settings with the report. PNG is a visual record, not full numerical evidence. Source/mapping changes invalidate dependent analysis results.
+- Export full numerical CSV or Excel where supported and keep source SHA-256 hashes/settings with the report. PNG is a visual record, not full numerical evidence. Source/mapping changes invalidate dependent analysis results.
 - COM research is retained but production COM is deferred and not exposed. Do not infer COM from ILD, ICN or Eye metrics.
 - The tagged v1.4.2 passed the [three-platform release CI](https://github.com/july-rust/SParamView-Public/actions/runs/46093773220) and [CodeQL](https://github.com/july-rust/SParamView-Public/actions/runs/46093773213). These automated tests do not certify every physical DPI/monitor, actual board, long-pattern accuracy or instrument equivalence.
 
@@ -879,7 +880,7 @@ See [Temporary Cache Cleanup](Temporary_Cache_Cleanup.md) and [v1.2.5 Release No
 - **Standard representations:** Hz/kHz/MHz/GHz, RI/MA/DB, supported Full/Lower/Upper matrices, physical-port references, two-port ordering, and declared mixed-mode data. Correct P/N and Near/Far mapping still require verified physical evidence.
 - **Port-name comments:** `! Port 1 = J1-A1 NET_P` and vendor `! Port1_J1_A1::NET_P` are both recognized. A `!.DiffChannels` comment block is a vendor extension, **not** the standardized Touchstone `[Mixed-Mode Order]` keyword. Invalid, incomplete or conflicting endpoint/NET/polarity evidence is not silently trusted; confirm mapping manually.
 - **Cache lifecycle:** binary cache metadata schema changed in v1.3.0 to avoid reusing older missing port labels. The v1.2.5 owned-session temporary-file cleanup policy continues unchanged.
-- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. For the official v1.4.3 release, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
+- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. As described for the official v1.4.4 release in section 2, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
 
 Official specification: [IBIS Touchstone v2.1](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). Release verification: [GitHub Actions v1.3.0](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
 
