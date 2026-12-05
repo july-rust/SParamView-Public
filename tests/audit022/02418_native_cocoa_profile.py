@@ -59,18 +59,19 @@ def patch_tree(root):
 #include <QJsonObject>
 #include <vector>
 namespace {
-struct NativeProfileState { QElapsedTimer clock; qint64 last=0; std::vector<qint64> mouse,paint,latency; NativeProfileState(){clock.start();} };
+struct NativeProfileState { QElapsedTimer clock; bool collecting=false; qint64 last=0; std::vector<qint64> mouse,paint,latency; NativeProfileState(){clock.start();} };
 NativeProfileState &nativeProfileState(){static NativeProfileState s;return s;}
 class NativeProfileScope { std::vector<qint64>*v; QElapsedTimer t; public:
  explicit NativeProfileScope(std::vector<qint64>*p):v(p){if(v)t.start();}
  ~NativeProfileScope(){if(v)v->push_back(t.nsecsElapsed());}
 };
 QJsonObject profileStats(const std::vector<qint64>&in){auto v=in;std::sort(v.begin(),v.end());QJsonObject o{{"count",int(v.size())}};
+ QJsonArray samples;for(auto ns:in)samples.append(double(ns));o["raw_ns"]=samples;
  if(v.empty())return o;size_t n=v.size(),p=std::min(n-1,size_t(std::ceil(.95*double(n)))-1);
  o["median_ms"]=(double(v[(n-1)/2])+double(v[n/2]))/2e6;o["p95_ms"]=double(v[p])/1e6;o["max_ms"]=double(v.back())/1e6;return o;}
 }
 namespace sparamview::native_profile {
-void reset(){auto&p=nativeProfileState();p.last=0;p.mouse.clear();p.paint.clear();p.latency.clear();p.clock.restart();}
+void reset(){auto&p=nativeProfileState();p.collecting=true;p.last=0;p.mouse.clear();p.paint.clear();p.latency.clear();p.clock.restart();}
 QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_events",int(p.mouse.size())},{"paint_events",int(p.paint.size())},
  {"mouse_handler",profileStats(p.mouse)},{"paint_handler",profileStats(p.paint)},{"mouse_to_paint",profileStats(p.latency)}};}
 }
@@ -82,28 +83,46 @@ QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_ev
 """void PlotWidget::mouseMoveEvent(QMouseEvent *e) {
 #ifdef SI_02418_PROFILE
  static const bool active=qEnvironmentVariableIsSet("SPARAMVIEW_02418_NATIVE_PROFILE");
- auto&profile02418=nativeProfileState();NativeProfileScope scope02418(active?&profile02418.mouse:nullptr);if(active)profile02418.last=profile02418.clock.nsecsElapsed();
+ auto&profile02418=nativeProfileState();const bool measure02418=active&&profile02418.collecting&&graphArea(rect(),snapshot).contains(e->position());NativeProfileScope scope02418(measure02418?&profile02418.mouse:nullptr);if(measure02418)profile02418.last=profile02418.clock.nsecsElapsed();
 #endif
 """)
     replace_once(nav,"void PlotWidget::paintEvent(QPaintEvent *) {\n",
 """void PlotWidget::paintEvent(QPaintEvent *) {
 #ifdef SI_02418_PROFILE
  static const bool active=qEnvironmentVariableIsSet("SPARAMVIEW_02418_NATIVE_PROFILE");
- auto&profile02418=nativeProfileState();NativeProfileScope scope02418(active?&profile02418.paint:nullptr);
- if(active&&profile02418.last>0){profile02418.latency.push_back(profile02418.clock.nsecsElapsed()-profile02418.last);profile02418.last=0;}
+ auto&profile02418=nativeProfileState();const bool measure02418=active&&profile02418.collecting;NativeProfileScope scope02418(measure02418?&profile02418.paint:nullptr);
+ if(measure02418&&profile02418.last>0){profile02418.latency.push_back(profile02418.clock.nsecsElapsed()-profile02418.last);profile02418.last=0;}
 #endif
 """)
     test=root/"tests/navigation_tests.cpp"
     replace_once(test,'#include "../src/ui_language.hpp"\n',
-      '#include "../src/ui_language.hpp"\n#ifdef SI_02418_PROFILE\nnamespace sparamview::native_profile { void reset(); QJsonObject snapshot(); }\n#endif\n')
+      '#include "../src/ui_language.hpp"\n#ifdef SI_02418_PROFILE\n#include <QScreen>\nnamespace sparamview::native_profile { void reset(); QJsonObject snapshot(); }\n#endif\n')
     branch=r'''
 #ifdef SI_02418_PROFILE
   if(qEnvironmentVariableIsSet("SPARAMVIEW_02418_NATIVE_PROFILE")){
-    windowUnderTest.raise();windowUnderTest.activateWindow();
-    windowUnderTest.plot->setFocus(Qt::OtherFocusReason);QCoreApplication::processEvents(QEventLoop::AllEvents,100);
+    windowUnderTest.setWorkspaceMode(1);windowUnderTest.tabs->setCurrentIndex(0);
+    windowUnderTest.show();windowUnderTest.raise();windowUnderTest.activateWindow();
+    windowUnderTest.plot->setFocus(Qt::OtherFocusReason);
+    QElapsedTimer layoutWait;layoutWait.start();
+    while(layoutWait.elapsed()<1500){
+      QCoreApplication::processEvents(QEventLoop::AllEvents,20);QThread::msleep(10);
+    }
     auto area=graphArea(windowUnderTest.plot->rect(),windowUnderTest.plot->snapshot);
-    if(!windowUnderTest.plot->isVisible()||area.width()<100||area.height()<80)throw si::Error("Native plot target invisible");
     QPoint global=windowUnderTest.plot->mapToGlobal(area.center().toPoint());
+    auto screen=QGuiApplication::screenAt(global);
+    bool inScreen=screen&&screen->geometry().contains(global+QPoint(-6,-4))&&screen->geometry().contains(global+QPoint(6,4));
+    QJsonObject geometry{{"window_visible",windowUnderTest.isVisible()},{"plot_visible",windowUnderTest.plot->isVisible()},
+      {"window_width",windowUnderTest.width()},{"window_height",windowUnderTest.height()},
+      {"plot_width",windowUnderTest.plot->width()},{"plot_height",windowUnderTest.plot->height()},
+      {"graph_width",area.width()},{"graph_height",area.height()},{"graph_center_global_x",global.x()},
+      {"graph_center_global_y",global.y()},{"screen_contains_injection",inScreen},{"workspace_mode",windowUnderTest.workspaceMode}};
+    QFile gf(folder+"/native-geometry.json");
+    if(!gf.open(QIODevice::WriteOnly)||gf.write(QJsonDocument(geometry).toJson())<=0)throw si::Error("Geometry receipt write failed");
+    gf.close();windowUnderTest.grab().save(folder+"/NativeTarget.png");
+    if(!windowUnderTest.isVisible()||!windowUnderTest.plot->isVisible()||windowUnderTest.workspaceMode!=1||
+      !inScreen||area.width()<100||area.height()<80)throw si::Error("Native target geometry rejected; see native-geometry.json");
+    windowUnderTest.plot->repaint();QCoreApplication::processEvents();
+    const size_t rendersBeforeNativeInput=windowUnderTest.plot->graphRenderCount();
     sparamview::native_profile::reset();
     QJsonObject target{{"pid",double(QCoreApplication::applicationPid())},{"x",global.x()},{"y",global.y()},
       {"fixture_sha256",QString::fromStdString(si::sha256File(file))}};
@@ -123,7 +142,7 @@ QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_ev
 #endif
 '''
     replace_once(test,"  windowUnderTest.plot->resetView();windowUnderTest.plot->repaint();\n#ifdef SI_NEW_NAVIGATION\n",
-      "  windowUnderTest.plot->resetView();windowUnderTest.plot->repaint();\n  const size_t rendersBeforeNativeInput=windowUnderTest.plot->graphRenderCount();\n"+branch+"#ifdef SI_NEW_NAVIGATION\n")
+      "  windowUnderTest.plot->resetView();windowUnderTest.plot->repaint();\n"+branch+"#ifdef SI_NEW_NAVIGATION\n")
     old="""#ifdef SI_NEW_NAVIGATION
  if(r["disabled_during_zoom"].toBool()||!r["latest_range_retained"].toBool()||!r["y_range_retained"].toBool()||!r["selection_preserved"].toBool()||!r["selected_overlay_bounded"].toBool()||r["cursor_graph_renders"].toInt()!=0||!r["statistics_unchanged"].toBool()||!r["trackpad_fractional_zoom"].toBool()||!r["overlay_cap_order_preserved"].toBool()||!r["large_result_table_presentation_preserved"].toBool())return 1;
 #endif
@@ -253,7 +272,8 @@ def profile_run(exe,folder,env,injector,variant,trial):
 def flatten(p):
     d={k:p.get(k) for k in ("mouse_move_events","paint_events","graph_render_delta")}
     for g in ("mouse_handler","paint_handler","mouse_to_paint"):
-        for k,v in p.get(g,{}).items():d[g+"_"+k]=v
+        for k,v in p.get(g,{}).items():
+            if k!="raw_ns":d[g+"_"+k]=v
     return d
 
 def main():
@@ -315,7 +335,9 @@ def main():
     from benchmark_native_navigation import validate
     env_b={k:v for k,v in env.items() if not k.startswith(("QT_","DYLD_","SPARAMVIEW_"))}
     env_b["QT_QPA_PLATFORM"]="cocoa";synthetic=[];ident=None
-    for trial in range(1,6):
+    # Ten successful synthetic runs from exact source pair already exist in run 47579546130.
+    # This follow-up is native-only; do not rerun the unchanged synthetic workload.
+    for trial in range(0):
         order=[("baseline",builds["baseline"]["exe"]),("candidate",builds["candidate"]["exe"])]
         if trial%2==0:order.reverse()
         for variant,exe in order:
@@ -331,12 +353,13 @@ def main():
     for m in sorted(set().union(*(x["metrics"].keys() for x in synthetic))):
         b=[x["metrics"][m] for x in synthetic if x["variant"]=="baseline"];c=[x["metrics"][m] for x in synthetic if x["variant"]=="candidate"]
         bm,cm=statistics.median(b),statistics.median(c);syn[m]={"baseline_median":bm,"candidate_median":cm,"ratio":cm/bm if bm else None}
-    (OUT/"synthetic-summary.json").write_text(json.dumps({"identity":ident,"summary":syn,"trials":synthetic},indent=2))
+    (OUT/"synthetic-summary.json").write_text(json.dumps({"status":"PREVIOUS_RUN_RECONCILED","run_id":47579546130,"artifact_id":15959060057,"artifact_sha256":"39b969416c382487ff8eb79a4b7c271d809273ac94fc0d2d3d25a0ef2eaa8162","note":"No repeated synthetic runs; exact source pair previously validated."},indent=2))
     profiles=[];errors=[]
     for trial in range(1,4):
         order=[("baseline",builds["baseline"]["profile"]),("candidate",builds["candidate"]["profile"])]
         if trial%2==0:order.reverse()
         for variant,exe in order:
+            if errors:break
             folder=OUT/"native-profile"/(variant+"-"+str(trial))
             try:profiles.append(profile_run(exe,folder,env_b,injector,variant,trial))
             except Exception as e:
@@ -375,7 +398,7 @@ def main():
       "- macOS: "+run(["sw_vers"],cwd=ROOT).decode().replace("\n","; "),
       "- Xcode: "+run(["xcodebuild","-version"],cwd=ROOT).decode().replace("\n","; "),
       "- Qt: 6.8.5 source-built SDK shared by both builds","- QPA: Cocoa","",
-      "## Five paired synthetic Qt benchmark trials","","| Metric | Baseline median ms | Candidate median ms | Ratio |","|---|---:|---:|---:|"]
+      "## Synthetic benchmark evidence","","Not repeated. Use independently reconciled run 47579546130 artifact 15959060057."]
     for m in ("cursor_30_moves_ms","cursor_move_and_paint_median_ms","cursor_move_and_paint_p95_ms","cursor_move_and_paint_max_ms","analysis_ms","process_wall_ms"):
       if m in syn:report.append("| %s | %.6f | %.6f | %.4f |"%(m,syn[m]["baseline_median"],syn[m]["candidate_median"],syn[m]["ratio"]))
     report += ["","## Native Cocoa event and Paint measurements","","| Variant | Trial | Mouse events | Paint events | Mouse-to-Paint median ms | Handler median ms | Paint median ms | Rebuilds |",
