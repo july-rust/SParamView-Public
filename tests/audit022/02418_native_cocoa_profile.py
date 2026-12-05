@@ -281,9 +281,10 @@ def main():
     OUT.mkdir(parents=True,exist_ok=True);env=dict(os.environ);env["GITHUB_SHA"]=CANDIDATE
     run(["git","merge-base","--is-ancestor",CANDIDATE,"HEAD"],cwd=ROOT)
     if set(git("diff","--name-only",CANDIDATE,"HEAD").splitlines())!={"tests/audit022/02418_native_cocoa_profile.py",".github/workflows/qualification-02418-cocoa-profile.yml"}:raise ValueError("diagnostic branch scope mismatch")
-    if run(["git","ls-remote","origin","refs/heads/main"],cwd=ROOT).decode().split()[0]!=BASELINE:raise ValueError("main changed")
-    run(["git","fetch","--no-tags","--depth=1","origin",BASELINE],cwd=ROOT)
-    run(["git","fetch","--no-tags","--depth=1","origin",CANDIDATE],cwd=ROOT)
+    # checkout uses fetch-depth: 0 and persist-credentials: false; validate the fetched refs locally.
+    if git("rev-parse","refs/remotes/origin/main")!=BASELINE:raise ValueError("checked-out main ref changed")
+    if git("rev-parse","refs/remotes/origin/fix/022-audit-remediation")!=CANDIDATE:raise ValueError("checked-out candidate ref changed")
+    for sha02418 in (BASELINE,CANDIDATE):run(["git","cat-file","-e",sha02418+"^{commit}"],cwd=ROOT)
     if git("rev-parse",CANDIDATE+"^{tree}")!=TREE:raise ValueError("candidate tree mismatch")
     work=Path(os.environ["RUNNER_TEMP"])/"02418-work"
     if work.exists():shutil.rmtree(work)
