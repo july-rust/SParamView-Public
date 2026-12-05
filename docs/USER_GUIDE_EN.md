@@ -77,13 +77,13 @@ The status guidance at the bottom of the main window follows the same basic sequ
 
 ## 4. Main Window
 
-> **v1.4.2 automated validation screenshot** — Main window and RL plot use the official native Windows ARM64 synthetic sample project. The ILD, ICN and Eye window images in chapter 24 use verified pre-017 v1.4.3 native captures and synthetic test fixtures. Layout can differ with OS, DPI and window size. [Image provenance](images/README.md).
+> **v1.4.5 candidate validation images (not a published release)** — Main window, mapping, RL, ILD, ICN, Eye and TDR use actual native Windows ARM64 offscreen QA captures; IL/NEXT/FEXT use actual Linux offscreen export replay. The candidate binaries still display version 1.4.4. All fixtures are synthetic; layout can differ with OS, DPI and window size. [Image provenance](images/README.md).
 
-![SParamView v1.4.2 main window](images/01_Main_Window.png)
+![SParamView candidate main window (displayed version 1.4.4)](images/01_Main_Window.png)
 
 ### 4.1 Header shortcuts
 
-The v1.4.5 candidate source retains the following header shortcuts; the image above is historical, and placement can vary with OS, DPI and window size:
+The v1.4.5 candidate source retains the following header shortcuts; the image above is a candidate QA capture, and placement can vary with OS, DPI and window size:
 
 - **+ Open Touchstone**: open one or more Touchstone files
 - **Open Project**: open an SParamView `.siproject`
@@ -132,7 +132,7 @@ SParamView reads the original Touchstone data locally and does not modify the so
 
 The following dialog was generated automatically during a validation case where mapping could not be confirmed from the input alone. In this situation, verify the physical port relationships and confirm them manually or with a Mapping CSV.
 
-![SParamView Channel Mapping dialog](images/02_Channel_Mapping.png)
+![Candidate Channel Mapping dialog](images/02_Channel_Mapping.png)
 
 Channel Mapping is one of the most important steps for analysis accuracy. A mathematically correct calculation can still produce the wrong engineering result if the physical ports are mapped incorrectly.
 
@@ -212,30 +212,30 @@ Quick RL displays signed S-parameter magnitude in dB, not the conventional posit
 
 The automatically generated validation plot below shows an **Sdd11 Return Loss** example using synthetic differential sample data. The red dashed line is the enabled limit, and the plot shows worst points together with OK/NG status.
 
-![Automated Sdd11 Return Loss validation plot](images/03_RL_Analysis_Graph.png)
+![Candidate Sdd11 Return Loss validation plot (byte-identical to previous image)](images/03_RL_Analysis_Graph.png)
 
 ### 8.2 Insertion Loss
 
-![v1.4.2 signed insertion-loss plot](images/08_IL.png)
+![Candidate signed insertion-loss export (synthetic test limit)](images/08_IL.png)
 
 
 Quick IL displays signed S-parameter magnitude in dB. Forward uses S21/Sdd21 (Near drive, Far response); Reverse uses S12/Sdd12 (Far drive, Near response). Both endpoints must be mapped. With an enabled `-3 dB` lower limit, values at or above `-3 dB` satisfy the limit at evaluated points.
 
 ### 8.3 NEXT
 
-![v1.4.2 NEXT plot](images/09_NEXT.png)
+![Candidate NEXT export (synthetic test limit)](images/09_NEXT.png)
 
 
 NEXT represents coupling from the aggressor to the victim at the same end: Near to Near in Forward, Far to Far in Reverse. Its enabled limit relation is `≤`.
 
 ### 8.4 FEXT
 
-![v1.4.2 FEXT plot](images/10_FEXT.png)
+![Candidate FEXT export (synthetic test limit)](images/10_FEXT.png)
 
 
 FEXT represents coupling from the aggressor to the victim at the opposite end: Near to Far in Forward, Far to Near in Reverse. Its enabled limit relation is `≤`.
 
-**AUTO (same group)** evaluates each eligible other channel in the victim's Group as a separate aggressor path, not a summed crosstalk result. **Advanced > Aggressor** restricts this selection to the named channel; the same-Group restriction still applies. Victim and aggressor must be distinct, both Single-ended or both Differential, with the required endpoints mapped for that direction. Unavailable paths are skipped by Quick job selection; if there are no eligible jobs, the request reports an error rather than a passing trace. A missing path is not PASS. The IL/NEXT/FEXT figures above are historical v1.4.2 examples, not screenshots of the current candidate.
+**AUTO (same group)** evaluates each eligible other channel in the victim's Group as a separate aggressor path, not a summed crosstalk result. **Advanced > Aggressor** restricts this selection to the named channel; the same-Group restriction still applies. Victim and aggressor must be distinct, both Single-ended or both Differential, with the required endpoints mapped for that direction. Unavailable paths are skipped by Quick job selection; if there are no eligible jobs, the request reports an error rather than a passing trace. A missing path is not PASS. The IL/NEXT/FEXT figures above are actual candidate Linux offscreen exports from an analytic synthetic fixture: 1–8 GHz, IL test limit −10 dB and NEXT/FEXT test limit −30 dB, not the application defaults. Constant or coincident traces are intentional. Use the legend for directions and OK/NG.
 
 ---
 
@@ -277,7 +277,9 @@ Limit settings can be saved and loaded as JSON presets.
 
 ## 10. Quick TDR
 
-![v1.4.2 Quick TDR plot](images/11_TDR.png)
+![Candidate Quick TDR zoomed navigation view (Limit Off, cursor marker)](images/11_TDR.png)
+
+The captured navigation test shows a zoomed impedance plot with a 100 Ω differential reference and Limit Off. The cursor marker is not proof of the Peak Marker function or the initial viewport.
 
 
 ### 10.1 Important limitation
@@ -574,7 +576,7 @@ Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Re
 
 ### Document Version
 
-These historical illustrations target the published v1.4.3 (commit `36494ea64edd60e4541fc7194ca0ec6e46e3ac7e`). The window illustrations below were captured before the 017 overlay-selection correction; layout remains applicable, but the displayed trace set is illustrative, not final-commit visual evidence. [Final qualification](Final_Release_1.4.3.md). The [visually inspected v1.4.3 native ARM64 evidence archive](https://github.com/july-rust/SParamView-Public/actions/runs/46136603711/artifacts/15259804829) contains readable current ILD, ICN and Eye Multi View window captures under `analysis-screenshots/`. Actions artifacts are time-limited. The three ILD, ICN and Eye window images below are verified pre-release v1.4.3 captures. The combined export example and other explicitly labeled v1.4.2 illustrations remain historical.
+These illustrations are from the exact candidate source identified in the image provenance file, with displayed version 1.4.4 before the release bump. The original v1.4.3 evidence remains a historical reference: [Final qualification](Final_Release_1.4.3.md); [visually inspected v1.4.3 native ARM64 evidence archive](https://github.com/july-rust/SParamView-Public/actions/runs/46136603711/artifacts/15259804829). Actions artifacts are time-limited. The current guide images use synthetic fixtures, not real measurements or final published v1.4.5 package evidence.
 
 
 
@@ -694,7 +696,7 @@ Implementation: [tdr.cpp](https://github.com/july-rust/SParamView-Public/blob/v1
 
 Open **Analysis → ILD**, select the source revision, confirmed mapped Victim (one transmission channel) and Direction (Forward or Reverse). The worker verifies source SHA-256 and mapping before extracting the complex transmission trace $H(f)$: S21/S12 for single-ended or Sdd21/Sdd12 for differential (logical channel labels, not fixed physical port numbers). No aggressor is needed. The engine uses the extracted S-parameter magnitude, not separately impedance-renormalized voltage gain.
 
-![v1.4.3 ILD analysis](images/04_ILD.png)
+![Candidate ILD analysis](images/04_ILD.png)
 
 **Loss and model.** Unlike signed Quick IL, ILD uses the loss convention $A(f)=-20\log_{10}|H(f)|$ in dB. Magnitude 0.5 gives +6.0206 dB and magnitude 2 gives -6.0206 dB (gain is not clipped). Set $x=f/F$, where $F>0$ is the last included measured frequency in Hz; $x$ is dimensionless and the coefficients are in dB. Fit model choices are Linear, Root + linear, and Root + linear + quadratic:
 
@@ -712,7 +714,7 @@ Example: +0.5 dB residual means the loss is 0.5 dB higher than the fit; -0.5 dB 
 
 **Read results.** Upper plot: raw loss (blue) and fitted loss (orange); lower plot: signed ILD, zero reference and dotted peak indicator. X is GHz, Y is dB. Summary shows band RMS, peak absolute deviation and its frequency, sample count and actual measured band. Detail Y range changes only the view. CSV records requested/actual ranges, normalization, coefficients, weighting, RMS definition, peak frequency, source identity and per-bin values (frequency column GHz, range metadata Hz); PNG exports the plot. Compare the same model and actual band. Smaller residuals suggest smoother loss relative to the trend, not necessarily lower absolute IL.
 
-**Validity and limits.** Frequencies must be finite, nonnegative and strictly increasing, complex data finite, and reference impedances finite and positive. More bins than coefficients are required (at least 3, 4 or 5, up to 1,048,576). Invalid range/weights, zero magnitude within the fit, rank-deficient or ill-conditioned fit and nonfinite coefficients/residuals/RMS are rejected. DC is not required. Failed or invalidated analysis does not retain an exportable prior result. Generic ILD is not IEEE weighted FOM_ILD or IEEE/MIPI compliance; VALID is calculation status, not standard PASS/FAIL. The illustration is historical, not a new candidate capture.
+**Validity and limits.** Frequencies must be finite, nonnegative and strictly increasing, complex data finite, and reference impedances finite and positive. More bins than coefficients are required (at least 3, 4 or 5, up to 1,048,576). Invalid range/weights, zero magnitude within the fit, rank-deficient or ill-conditioned fit and nonfinite coefficients/residuals/RMS are rejected. DC is not required. Failed or invalidated analysis does not retain an exportable prior result. Generic ILD is not IEEE weighted FOM_ILD or IEEE/MIPI compliance; VALID is calculation status, not standard PASS/FAIL. The illustration is an actual candidate QA capture using a synthetic ILD fixture; VALID is calculation status, not compliance.
 
 Implementation: [ild.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/ild.cpp), [ILD numerical contract (012_44 amendment; original 012_05 unweighted/default-model descriptions are historical)](Channel_Analysis_ILD_012_05.md).
 
@@ -720,9 +722,9 @@ Implementation: [ild.cpp](https://github.com/july-rust/SParamView-Public/blob/v1
 
 Open **Analysis → ICN**, select one SHA-verified source revision and confirmed victim mapping. Choose direction and 1–32 distinct (aggressor ID, NEXT/FEXT type) paths in the same group and single-ended/differential mode. Forward drives Near, reverse drives Far; NEXT observes the victim at the stimulus end, FEXT at the opposite end. Auto selects both types for each compatible other channel and rejects zero or more than 32 paths instead of truncating. Auto Analysis uses exploratory assumptions; use Run Manual for known baud, TX Vpp, 10–90% rise time, receiver bandwidth and integration band. Multiple paths require the Independent-path RSS checkbox (initially checked); independence is assumed, not measured, even for two paths from the same aggressor. Select **All three graphs** to compare power sum, weighted noise PSD and cumulative RMS; cumulative RMS including total is the initial view.
 
-![v1.4.3 ICN analysis window](images/05_ICN.png)
+![Candidate ICN Cumulative RMS view](images/05_ICN.png)
 
-Historical synthetic reference image, not current candidate visual evidence.
+Actual candidate synthetic QA capture in Cumulative RMS view; the screenshot does not show all three graph modes simultaneously.
 
 For equiprobable independent zero-mean NRZ symbols, let $T=1/R_s$, $\sigma_V=V_{pp}/2$, $\sigma_t=t_{10-90}/2.5631031310892007$, and $\mathrm{sinc}(x)=\sin(x)/x$. Here $R_s$ is symbol rate in baud (binary NRZ bit rate), $V_{pp}$ is absolute peak-to-peak voltage across the selected mode, $t_{10-90}$ is the Gaussian rise time in seconds, and $f_{\rm RX}$ is the one-pole RX voltage −3 dB bandwidth in Hz. The implemented one-sided weighted PSD in V²/Hz is
 
@@ -749,9 +751,9 @@ Open **Analysis → Eye Diagram**. Confirm source mapping and direction. Use Aut
 - **Impulse / Unit pulse:** normalized channel impulse and response to a one-UI unit-height pulse; tails illustrate how previous symbols can influence later symbols.
 - **All three graphs:** the above plots use a single immutable numerical result; no recalculation on selection. Wide logical layouts place auxiliary panels side by side and narrow layouts stack them. Scroll if necessary; zoom and pan are independent. Mouse wheel zoom, drag pan, and double click reset. Export PNG captures the selected view (including combined view); CSV preserves original numerical samples.
 
-![v1.4.3 Eye Diagram Multi View](images/06_Eye_Multi_View.png)
+![Candidate Eye Diagram Multi View](images/06_Eye_Multi_View.png)
 
-![v1.4.2 exported combined Eye plot](images/07_Eye_Multi_Plot.png)
+![Candidate actual combined Eye PNG export](images/07_Eye_Multi_Plot.png)
 
 
 For NRZ bit rate $R_b$, samples/UI $M$, and FFT length $N$:
@@ -779,7 +781,7 @@ Worked example: 4.5 Gbps gives UI 222.22 ps and reference 2.25 GHz. With $M=32$ 
 
 Auto Preview uses the mapped mode, FFT length 8192 and 32 samples/UI by default. It assumes PRBS7, TX -200/+200 mV (400 mVpp incident wave), matched equal real reference impedances, threshold 0 mV, RX linear range -1000/+1000 mV; cap and bit rate follow min(10 GHz, measured maximum) and min(4.5 Gbps, cap/1.5). Manual mode needs explicit low/high voltages, matched TX/RX reference and RX linear range/threshold. Unequal references are not renormalized by this engine. No PHY profile is required or inferred; this is not a PHY conformance test. Auto Preview populates the manual fields with the actual resolved settings. Unchanged Run Manual reuses those exact numerical settings; if limited DC requires acknowledgement it is requested again. Editing numerical inputs, mapping or source invalidates the old result and disables stale exports. The Eye overlay includes the incident TX voltage levels in its vertical-axis range as a comparison reference; those levels do not add RX traces.
 
-CSV includes source SHA/revision, mapping, resolved settings, warnings/qualification metadata, full-frame Time_ps, TX_mV, RX_mV, Impulse_Unit, Unit_Pulse and selected Overlay_Index, Phase_UI, Received_mV. Impulse and unit-pulse are dimensionless. PNG renders the selected view independently of viewport dimensions (1200 pixels wide, 420 pixels per panel plus gaps and a provenance footer); this is not raw waveform data. Switching views does not recalculate metrics but resets the view navigation. The images above are historical, not exact current-candidate screenshots.
+CSV includes source SHA/revision, mapping, resolved settings, warnings/qualification metadata, full-frame Time_ps, TX_mV, RX_mV, Impulse_Unit, Unit_Pulse and selected Overlay_Index, Phase_UI, Received_mV. Impulse and unit-pulse are dimensionless. PNG renders the selected view independently of viewport dimensions (1200 pixels wide, 420 pixels per panel plus gaps and a provenance footer); this is not raw waveform data. Switching views does not recalculate metrics but resets the view navigation. The images above are actual candidate QA captures: the window uses a scrollable lower panel; the combined PNG includes all three panels and the provenance footer. They are simulated results, not physical measurements.
 
 Implementation: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/channel_analysis/eye.cpp), [Eye plot and export](https://github.com/july-rust/SParamView-Public/blob/fix/022-audit-remediation/src/gui/analysis/analysis_windows.cpp).
 
