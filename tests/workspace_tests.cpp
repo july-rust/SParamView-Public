@@ -1247,6 +1247,87 @@ struct WorkspaceProbe {
    auto *ja=w.findChild<QAction *>("uiLanguage_ja");
    auto *en=w.findChild<QAction *>("uiLanguage_en");
    check(ko && ja && en,"Missing stable language action");
+   // 024_16: explicit reviewed menu oracle, independent of menuText().
+   // The menu tree includes top-level actions and excludes separators.
+   struct ExpectedMenu {const char *parent,*en,*ko,*ja;};
+   const ExpectedMenu expectedMenus[]={
+    {"", "File", "파일", "ファイル"},
+    {"File", "New", "새로 만들기", "新規作成"},
+    {"File", "Open Touchstone...", "Touchstone 열기...", "Touchstoneを開く..."},
+    {"File", "Open Project...", "프로젝트 열기...", "プロジェクトを開く..."},
+    {"File", "Save Project", "프로젝트 저장", "プロジェクトを保存"},
+    {"File", "Save Project As...", "다른 이름으로 프로젝트 저장...", "名前を付けてプロジェクトを保存..."},
+    {"File", "Export Excel Workbook...", "Excel 통합 문서 내보내기...", "Excelブックをエクスポート..."},
+    {"File", "Export Plot as PNG...", "그래프를 PNG로 내보내기...", "グラフをPNGでエクスポート..."},
+    {"File", "Export Selected Trace as CSV...", "선택한 Trace를 CSV로 내보내기...", "選択したトレースをCSVでエクスポート..."},
+    {"File", "Exit", "종료", "終了"},
+    {"", "Channel Mapping", "Channel Mapping", "チャネルマッピング"},
+    {"Channel Mapping", "Edit / Confirm Mapping...", "Mapping 편집 / 확인...", "マッピングの編集 / 確認..."},
+    {"Channel Mapping", "Import Mapping CSV...", "Mapping CSV 가져오기...", "マッピングCSVをインポート..."},
+    {"Channel Mapping", "Export Mapping CSV...", "Mapping CSV 내보내기...", "マッピングCSVをエクスポート..."},
+    {"", "View", "보기", "表示"},
+    {"View", "Split View", "분할 보기", "分割表示"},
+    {"View", "Maximize Plot", "그래프 최대화", "グラフを最大化"},
+    {"View", "Maximize Results", "결과 최대화", "結果を最大化"},
+    {"View", "Channel List", "Channel 목록", "チャネル一覧"},
+    {"View", "Analysis Settings", "분석 설정", "解析設定"},
+    {"View", "Full Screen", "전체 화면", "全画面"},
+    {"View", "Reset Layout", "레이아웃 초기화", "レイアウトをリセット"},
+    {"", "Analysis", "분석", "解析"},
+    {"Analysis", "ILD", "ILD", "ILD"},
+    {"Analysis", "ICN", "ICN", "ICN"},
+    {"Analysis", "Eye Diagram", "Eye Diagram", "アイダイアグラム"},
+    {"", "Limit", "판정 기준", "判定基準"},
+    {"Limit", "Save Preset...", "프리셋 저장...", "プリセットを保存..."},
+    {"Limit", "Load Preset...", "프리셋 불러오기...", "プリセットを読み込む..."},
+    {"Limit", "Edit Frequency Limits...", "주파수별 판정 기준 편집...", "周波数別判定基準を編集..."},
+    {"", "Tools", "도구", "ツール"},
+    {"Tools", "Open Sample Project", "예제 프로젝트 열기", "サンプルプロジェクトを開く"},
+    {"Tools", "Verify Source SHA-256", "원본 SHA-256 검증", "元ファイルのSHA-256を検証"},
+    {"", "About", "프로그램 정보", "このアプリについて"},
+    {"", "Language", "Language", "Language"},
+    {"Language", "English", "English", "English"},
+    {"Language", "Korean", "Korean", "Korean"},
+    {"Language", "Japanese", "Japanese", "Japanese"},
+   };
+   struct MenuState {
+     QAction *action; QMenu *menu; QActionGroup *group;
+     QString parent; QString name; QList<QKeySequence> shortcuts;
+     QAction::MenuRole role; bool checkable,checked,enabled,visible;
+   };
+   auto snapshotMenus=[&] {
+     std::vector<MenuState> result;
+     auto capture=[&](auto &&self,QAction *a,const QString &parent)->void {
+       if(a->isSeparator()) return;
+       result.push_back({a,a->menu(),a->actionGroup(),parent,a->objectName(),
+         a->shortcuts(),a->menuRole(),a->isCheckable(),a->isChecked(),a->isEnabled(),a->isVisible()});
+       if(auto *m=a->menu()) for(auto *child:m->actions()) self(self,child,a->text());
+     };
+     for(auto *a:w.menuBar()->actions()) capture(capture,a,QString());
+     return result;
+   };
+   auto baselineMenus=snapshotMenus();
+   auto verifyMenus=[&](int language) {
+     const auto actual=snapshotMenus();
+     const auto count=sizeof(expectedMenus)/sizeof(expectedMenus[0]);
+     check(actual.size()==count && baselineMenus.size()==count,"024_16 menu inventory count");
+     for(size_t i=0;i<count;++i) {
+       const auto &e=expectedMenus[i]; const auto &a=actual[i]; const auto &b=baselineMenus[i];
+       const auto label=QString::fromUtf8(language==1?e.ko:language==2?e.ja:e.en);
+       QString parent=QString::fromUtf8(e.parent);
+       for(const auto &p:expectedMenus) if(parent==QString::fromUtf8(p.en) && !parent.isEmpty()) {
+         parent=QString::fromUtf8(language==1?p.ko:language==2?p.ja:p.en);break;
+       }
+       if(a.action->text()!=label || a.parent!=parent)
+         throw si::Error(("024_16 menu label or hierarchy: "+std::string(e.en)));
+       check(a.action==b.action && a.menu==b.menu && a.group==b.group && a.name==b.name &&
+             a.shortcuts==b.shortcuts && a.role==b.role && a.checkable==b.checkable &&
+             a.enabled==b.enabled && a.visible==b.visible,"024_16 menu identity or state changed");
+       const bool languageChoice=QString::fromUtf8(e.parent)==QStringLiteral("Language");
+       check(languageChoice || a.checked==b.checked,"024_16 non-language checked state changed");
+     }
+   };
+   verifyMenus(0);
    const auto before=QLocale().name();
    const double limit=w.limitValues[0]->value();
    auto *newAction=w.findChild<QAction *>("newWorkspaceAction");
@@ -1298,10 +1379,12 @@ struct WorkspaceProbe {
            "Analysis interpretation must have separated readable paragraphs");
     }
    };
+   baselineMenus=snapshotMenus();
+   verifyMenus(0);
    // Retain the 100 cycles / 300 switches, alternating the order so both
    // directions are exercised without increasing the stress-test budget.
    auto verifyKorean=[&]{
-    ko->trigger();verify(w,QString::fromUtf8("파일"),"Korean");
+    ko->trigger();verify(w,QString::fromUtf8("파일"),"Korean");verifyMenus(1);
     check(newAction->text()==QString::fromUtf8("새로 만들기"),"Korean New action");
     check(exitAction->text()==QString::fromUtf8("종료"),"Korean Exit action");
     check(w.tabs->tabText(0)==QString::fromUtf8("그래프"),"Korean plot tab");
@@ -1314,7 +1397,7 @@ struct WorkspaceProbe {
     check(QCoreApplication::translate("QPlatformTheme","Cancel")==QString::fromUtf8("취소"),"Korean framework dialog translation");
    };
    auto verifyJapanese=[&]{
-    ja->trigger();verify(w,QString::fromUtf8("ファイル"),"Japanese");
+    ja->trigger();verify(w,QString::fromUtf8("ファイル"),"Japanese");verifyMenus(2);
     check(newAction->text()==QString::fromUtf8("新規作成"),"Japanese New action");
     check(exitAction->text()==QString::fromUtf8("終了"),"Japanese Exit action");
     check(w.tabs->tabText(0)==QString::fromUtf8("グラフ"),"Japanese plot tab");
@@ -1326,7 +1409,7 @@ struct WorkspaceProbe {
     check(QCoreApplication::translate("QPlatformTheme","Cancel")==QString::fromUtf8("キャンセル"),"Japanese framework dialog translation");
    };
    auto verifyEnglish=[&]{
-    en->trigger();verify(w,"File","English");
+    en->trigger();verify(w,"File","English");verifyMenus(0);
     check(newAction->text()=="New","English New action");
     check(exitAction->text()=="Exit","English Exit action");
     checkGuides();
