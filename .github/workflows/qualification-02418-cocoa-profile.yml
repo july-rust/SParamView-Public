@@ -1,48 +1,117 @@
-name: 024_18 isolated Native Cocoa cursor profiling
+name: 024_18 minimal Instruments attach smoke
 on:
   push:
     branches: ['qualification/02418-cocoa-profile']
     paths:
       - '.github/workflows/qualification-02418-cocoa-profile.yml'
-      - 'tests/audit022/02418_native_cocoa_profile.py'
 permissions:
   contents: read
 jobs:
-  native-cocoa-profile:
-    name: Apple Silicon Cocoa cursor event and paint profiling
+  smoke:
     runs-on: macos-15
-    timeout-minutes: 240
+    timeout-minutes: 5
     steps:
-      - name: Checkout isolated diagnostic branch
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify Apple Silicon and Instruments availability
+      - name: Capture native attach and exported samples without Qt
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p evidence
+          mkdir -p evidence/024_18_smoke
+          cd evidence/024_18_smoke
           test "$(uname -m)" = arm64
-          sw_vers | tee evidence/macos-version.txt
-          xcodebuild -version | tee evidence/xcode-version.txt
-          xcrun xctrace list templates | tee evidence/xctrace-templates.txt
-          grep -F 'Time Profiler' evidence/xctrace-templates.txt
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Execute isolated paired Cocoa profiling
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m py_compile tests/audit022/02418_native_cocoa_profile.py
-          python3 tests/audit022/02418_native_cocoa_profile.py
-      - name: Upload native Cocoa traces and qualification evidence
+          sw_vers | tee macos.txt
+          xcodebuild -version | tee xcode.txt
+          xcrun xctrace list templates > templates.txt
+          xcrun xctrace help record > record-help.txt 2>&1 || true
+          cat > smoke.c <<'EOF'
+          #include <stdint.h>
+          #include <stdio.h>
+          #include <unistd.h>
+          #include <time.h>
+          static volatile uint64_t sink;
+          __attribute__((noinline)) void smoke_spin(void) {
+            for (uint64_t i=0;i<1000000;i++) sink = sink*1664525u+i+1013904223u;
+          }
+          int main(void) {
+            printf("PID=%d\n",getpid()); fflush(stdout);
+            time_t start=time(NULL);
+            while(time(NULL)-start<75) smoke_spin();
+            return 0;
+          }
+          EOF
+          xcrun clang -O2 -g -arch arm64 smoke.c -o smoke
+          xcrun dwarfdump --uuid smoke > binary-uuid.txt
+          xcrun dsymutil smoke -o smoke.dSYM
+          xcrun dwarfdump --uuid smoke.dSYM > dsym-uuid.txt
+          python3 - <<'PY'
+          import errno, json, os, pathlib, pty, select, subprocess, time, xml.etree.ElementTree as ET
+          p=pathlib.Path.cwd()
+          app_log=open("target.log","wb")
+          app=subprocess.Popen([str(p/"smoke")],stdout=app_log,stderr=subprocess.STDOUT)
+          recorder=None
+          result={"target_pid":app.pid,"status":"FAIL","marker_events":[]}
+          try:
+              end=time.monotonic()+5
+              while time.monotonic()<end and not (p/"target.log").read_text().strip():
+                  if app.poll() is not None: raise RuntimeError("target exited")
+                  time.sleep(.05)
+              if (p/"target.log").read_text().strip()!=f"PID={app.pid}": raise RuntimeError("target PID not confirmed")
+              master,slave=pty.openpty()
+              start=time.monotonic()
+              cmd=["xcrun","xctrace","record","--template","Time Profiler","--attach",str(app.pid),"--time-limit","8s","--output",str(p/"Smoke.trace"),"--no-prompt"]
+              result["command"]=cmd
+              recorder=subprocess.Popen(cmd,stdout=slave,stderr=slave)
+              os.close(slave)
+              raw=bytearray()
+              with open("recorder.log","wb") as log:
+                  while time.monotonic()-start<60:
+                      if select.select([master],[],[],.2)[0]:
+                          try: chunk=os.read(master,65536)
+                          except OSError as e:
+                              if e.errno==errno.EIO: break
+                              raise
+                          if not chunk: break
+                          log.write(chunk);log.flush();raw.extend(chunk)
+                          result["marker_events"].append({"elapsed_s":round(time.monotonic()-start,3),"text":chunk.decode(errors="replace")})
+                      elif recorder.poll() is not None: break
+                  os.close(master)
+              result["exit_code"]=recorder.wait(timeout=5)
+              result["elapsed_s"]=round(time.monotonic()-start,3)
+              if result["exit_code"]!=0: raise RuntimeError("recorder nonzero exit")
+              if not (p/"Smoke.trace").exists(): raise RuntimeError("trace absent")
+              with open("toc.xml","wb") as f:
+                  subprocess.run(["xcrun","xctrace","export","--input","Smoke.trace","--toc"],stdout=f,stderr=subprocess.PIPE,check=True,timeout=30)
+              toc=ET.parse("toc.xml")
+              tables=[t.attrib for t in toc.iter("table")]
+              result["tables"]=tables
+              if not any(t.get("schema")=="time-profile" for t in tables):raise RuntimeError("time-profile schema absent")
+              subprocess.run(["xcrun","xctrace","export","--input","Smoke.trace","--xpath",'/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]',"--output","samples.xml"],check=True,timeout=40)
+              root=ET.parse("samples.xml")
+              result["sample_rows"]=sum(1 for e in root.iter() if e.tag=="row")
+              result["smoke_spin_symbol"]=b"smoke_spin" in (p/"samples.xml").read_bytes()
+              if result["sample_rows"]<=0 or not result["smoke_spin_symbol"]:raise RuntimeError("sample rows or target symbol missing")
+              result["status"]="PASS"
+          except Exception as e:
+              result["error"]=repr(e)
+          finally:
+              for proc in (recorder,app):
+                  if proc is not None and proc.poll() is None:
+                      proc.terminate()
+                      try:proc.wait(timeout=5)
+                      except subprocess.TimeoutExpired:proc.kill();proc.wait()
+              app_log.close()
+              pathlib.Path("smoke-result.json").write_text(json.dumps(result,indent=2))
+              print(json.dumps(result,indent=2))
+          if result["status"]!="PASS":raise SystemExit(1)
+          PY
+      - name: Upload minimal attach evidence
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: 02418-native-cocoa-cursor-profile
-          path: evidence/024_18/
-          if-no-files-found: warn
+          name: 02418-instruments-attach-smoke
+          path: evidence/024_18_smoke/
+          if-no-files-found: error
           retention-days: 30
