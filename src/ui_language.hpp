@@ -521,7 +521,7 @@ inline const auto &catalogEntries() {
     {"Select at least one analysis type.", "분석 유형을 하나 이상 선택하십시오.", "解析タイプを1つ以上選択してください。"},
     {"Select one result row to export as raw CSV.", "원시 CSV로 내보낼 결과 행을 하나 선택하십시오.", "生CSVへエクスポートする結果行を1つ選択してください。"},
     {"Add at least two revisions.", "Revision을 두 개 이상 추가하십시오.", "リビジョンを2つ以上追加してください。"},
-    {"Compare TDR using plot overlays. Use dB deltas for RL/IL/NEXT/FEXT.", "TDR은 그래프 중첩으로 비교하십시오. RL/IL/NEXT/FEXT는 dB 차이를 사용하십시오.", "TDRはグラフの重ね合わせで比較してください。RL/IL/NEXT/FEXTにはdB差を使用してください。"},
+    {"TDR: The main Plot shows only the active Revision. Switch Revisions to compare traces. Simultaneous multi-Revision overlays are not supported. Use dB deltas for RL/IL/NEXT/FEXT.", "TDR: 메인 Plot에는 현재 선택된 Revision만 표시됩니다. Revision을 전환하여 Trace를 비교하십시오. 여러 Revision의 동시 Overlay는 지원하지 않습니다. RL/IL/NEXT/FEXT는 dB 차이를 사용하십시오.", "TDR: メイン Plot には選択中の Revision のみが表示されます。Revision を切り替えて Trace を比較してください。複数 Revision の同時 Overlay には対応していません。RL/IL/NEXT/FEXT には dB 差を使用してください。"},
     {"Cannot find examples/demo.siproject.", "examples/demo.siproject 파일을 찾을 수 없습니다.", "examples/demo.siprojectが見つかりません。"},
     {"Source hash changed. Reopen the Touchstone file.", "원본 해시 변경: Touchstone 파일을 다시 여십시오.", "ソースハッシュ変更: Touchstoneファイルを開き直してください。"},
     {"Cannot create private workspace cache", "전용 작업 공간 Cache를 생성할 수 없습니다.", "専用ワークスペースキャッシュを作成できません。"},
