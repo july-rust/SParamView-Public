@@ -99,11 +99,12 @@ QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_ev
     branch=r'''
 #ifdef SI_02418_PROFILE
   if(qEnvironmentVariableIsSet("SPARAMVIEW_02418_NATIVE_PROFILE")){
-    sparamview::native_profile::reset();windowUnderTest.raise();windowUnderTest.activateWindow();
+    windowUnderTest.raise();windowUnderTest.activateWindow();
     windowUnderTest.plot->setFocus(Qt::OtherFocusReason);QCoreApplication::processEvents(QEventLoop::AllEvents,100);
     auto area=graphArea(windowUnderTest.plot->rect(),windowUnderTest.plot->snapshot);
     if(!windowUnderTest.plot->isVisible()||area.width()<100||area.height()<80)throw si::Error("Native plot target invisible");
     QPoint global=windowUnderTest.plot->mapToGlobal(area.center().toPoint());
+    sparamview::native_profile::reset();
     QJsonObject target{{"pid",double(QCoreApplication::applicationPid())},{"x",global.x()},{"y",global.y()},
       {"fixture_sha256",QString::fromStdString(si::sha256File(file))}};
     QFile tf(folder+"/native-target.json");
@@ -117,7 +118,7 @@ QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_ev
     p["qt_platform"]=QGuiApplication::platformName();p["fixture_sha256"]=target["fixture_sha256"];
     result["native_event_profile"]=p;QFile pf(folder+"/native-profile.json");
     if(!pf.open(QIODevice::WriteOnly)||pf.write(QJsonDocument(p).toJson())<=0)throw si::Error("Cannot write profile");
-    pf.close();return result;
+    pf.close();windowUnderTest.dirty=false;return result;
   }
 #endif
 '''
@@ -150,6 +151,11 @@ import CoreGraphics
 import Foundation
 func fail(_ s:String)->Never{fputs(s+"\n",stderr);exit(2)}
 let a=CommandLine.arguments
+if a.count == 2 && a[1] == "--preflight" {
+ let allowed=CGPreflightPostEventAccess()
+ print("CGPreflightPostEventAccess="+String(allowed))
+ exit(allowed ? 0 : 2)
+}
 if a.count != 4{fail("usage: injector target.json receipt.json stop-file")}
 if !CGPreflightPostEventAccess(){fail("CGEvent posting authorization unavailable; no permission bypass attempted")}
 let t=try JSONSerialization.jsonObject(with:Data(contentsOf:URL(fileURLWithPath:a[1]))) as? [String:Any]
@@ -175,30 +181,57 @@ print(String(data:d,encoding:.utf8) ?? "")
 
 def profile_run(exe,folder,env,injector,variant,trial):
     folder.mkdir(parents=True,exist_ok=False);trace=folder/"TimeProfiler.trace"
-    cmd=["xcrun","xctrace","record","--template","Time Profiler","--time-limit","90s",
-         "--output",trace,"--no-prompt","--launch","--",exe,folder]
     e=dict(env,QT_QPA_PLATFORM="cocoa",SPARAMVIEW_02418_NATIVE_PROFILE="1")
-    with (folder/"xctrace.log").open("wb") as log:
-        proc=subprocess.Popen([str(x) for x in cmd],cwd=folder,env=e,stdout=log,stderr=subprocess.STDOUT)
-        target=folder/"native-target.json"
+    # Launch the diagnostic target directly so its environment, stderr and actual
+    # exit status are observable; attach Instruments only after its readiness receipt.
+    # No elevated privilege, permission change or TCC workaround is attempted.
+    app=None;proc=None
+    with (folder/"target-process.log").open("wb") as app_log, (folder/"xctrace.log").open("wb") as log:
         try:
-            end=time.monotonic()+120
-            while time.monotonic()<end and not target.exists():
-                if proc.poll() is not None:raise RuntimeError("xctrace exited before target ready")
-                time.sleep(.2)
-            if not target.exists():raise RuntimeError("native target timeout")
+            app=subprocess.Popen([str(exe),str(folder)],cwd=folder,env=e,stdout=app_log,stderr=subprocess.STDOUT)
+            target=folder/"native-target.json"
+            end=time.monotonic()+80
+            ready=None
+            while time.monotonic()<end:
+                if app.poll() is not None:raise RuntimeError("direct target exited before readiness; exit="+str(app.returncode))
+                if target.exists():
+                    try:ready=json.loads(target.read_text());break
+                    except (json.JSONDecodeError,OSError):pass
+                time.sleep(.1)
+            if ready is None:raise RuntimeError("direct target readiness timeout")
+            if int(ready["pid"])!=app.pid:raise RuntimeError("native target PID mismatch")
+            cmd=["xcrun","xctrace","record","--template","Time Profiler","--time-limit","30s",
+                 "--output",trace,"--no-prompt","--attach",str(app.pid)]
+            proc=subprocess.Popen([str(x) for x in cmd],cwd=folder,env=e,stdout=log,stderr=subprocess.STDOUT)
+            end=time.monotonic()+15
+            recording=False
+            while time.monotonic()<end:
+                if proc.poll() is not None:raise RuntimeError("Instruments attach exited: "+str(proc.returncode))
+                if app.poll() is not None:raise RuntimeError("direct target exited during attach: "+str(app.returncode))
+                info=(folder/"xctrace.log").read_text(errors="replace")
+                if "Ctrl-C to stop" in info or "Recording started" in info:
+                    recording=True;break
+                time.sleep(.1)
+            if not recording:raise RuntimeError("Instruments recording readiness not confirmed")
+            time.sleep(.5)
             run([injector,target,folder/"injection.json",folder/"native-stop"],cwd=folder,env=e,
                 log=folder/"injector.log",timeout=60)
-            if proc.wait(timeout=120)!=0:raise RuntimeError("xctrace record failed")
-        except Exception:
+            app_code=app.wait(timeout=30)
+            (folder/"target-exit.txt").write_text(str(app_code)+"\n")
+            if app_code!=0:raise RuntimeError("direct native target exit "+str(app_code))
+            if proc.wait(timeout=60)!=0:raise RuntimeError("xctrace record failed")
+        finally:
             (folder/"native-stop").write_text("stop\n")
-            if proc.poll() is None:
-                proc.terminate()
-                try:proc.wait(timeout=10)
-                except subprocess.TimeoutExpired:proc.kill()
-            raise
+            for child in (app,proc):
+                if child is not None and child.poll() is None:
+                    child.terminate()
+                    try:child.wait(timeout=10)
+                    except subprocess.TimeoutExpired:child.kill();child.wait(timeout=10)
     p=json.loads((folder/"native-profile.json").read_text());bench=json.loads((folder/"benchmark.json").read_text())
-    if bench.get("qt_platform")!="cocoa" or p.get("mouse_move_events",0)<100 or p.get("paint_events",0)<50 or p.get("graph_render_delta")!=0:
+    injected=json.loads((folder/"injection.json").read_text())
+    if int(injected["pid"])!=int(ready["pid"]) or injected["events_posted"]!=500:raise RuntimeError("injection identity mismatch")
+    if p.get("fixture_sha256")!=sha(folder/"input.s4p"):raise RuntimeError("native fixture digest mismatch")
+    if bench.get("qt_platform")!="cocoa" or p.get("mouse_move_events",0)<100 or p.get("paint_events",0)<50 or p.get("mouse_to_paint",{}).get("count",0)<50 or p.get("graph_render_delta")!=0:
         raise RuntimeError("CGEvent did not produce sufficient native Cocoa plot events")
     x={"time_profile":False,"rows":0,"hits":{},"error":""}
     try:
@@ -247,6 +280,9 @@ def main():
       "src/navigation.cpp","src/plot.cpp","src/window.cpp","tests/navigation_tests.cpp","src/app.hpp","src/window_ui.cpp","src/window_project.cpp"],cwd=ROOT))
     (OUT/"source-identity.json").write_text(json.dumps({"baseline":BASELINE,"candidate":CANDIDATE,"tree":TREE,"hot_path_blobs":blobs},indent=2))
     IMPORT_ROOT=cand
+    swift=OUT/"injector.swift";swift.write_text(SWIFT);injector=OUT/"injector"
+    run(["swiftc","-O",swift,"-o",injector],cwd=OUT,log=OUT/"swift-build.log",timeout=300)
+    run([injector,"--preflight"],cwd=OUT,log=OUT/"cgpost-preflight.log",timeout=20)
     qt_src=Path(os.environ["RUNNER_TEMP"])/"qt-release-src";qt_out=OUT/"qt-security";qt_work=Path(os.environ["RUNNER_TEMP"])/"qt-release-build"
     run([sys.executable,cand/"tests/audit022/qt_685_patch_feasibility.py",qt_out,"--source-root",qt_src],
         cwd=cand,env=env,log=OUT/"qt-patches.log",timeout=900)
@@ -296,8 +332,6 @@ def main():
         b=[x["metrics"][m] for x in synthetic if x["variant"]=="baseline"];c=[x["metrics"][m] for x in synthetic if x["variant"]=="candidate"]
         bm,cm=statistics.median(b),statistics.median(c);syn[m]={"baseline_median":bm,"candidate_median":cm,"ratio":cm/bm if bm else None}
     (OUT/"synthetic-summary.json").write_text(json.dumps({"identity":ident,"summary":syn,"trials":synthetic},indent=2))
-    swift=OUT/"injector.swift";swift.write_text(SWIFT);injector=OUT/"injector"
-    run(["swiftc","-O",swift,"-o",injector],cwd=OUT,log=OUT/"swift-build.log",timeout=300)
     profiles=[];errors=[]
     for trial in range(1,4):
         order=[("baseline",builds["baseline"]["profile"]),("candidate",builds["candidate"]["profile"])]
