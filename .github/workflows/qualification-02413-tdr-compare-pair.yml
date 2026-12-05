@@ -1,0 +1,134 @@
+name: 024_13 isolated TDR Compare baseline and candidate (no release)
+on:
+  push:
+    branches: ['qualification/02413-tdr-compare-pair']
+    paths: ['.github/workflows/qualification-02413-tdr-compare-pair.yml']
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 9b7e797e6f3a0dab21d136384ddfe40790e7f01a
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify pinned source trees and prepare isolated paired harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/baseline evidence/candidate
+          test "$(git rev-parse HEAD)" = 9b7e797e6f3a0dab21d136384ddfe40790e7f01a
+          test "$(git rev-parse HEAD^{tree})" = 03187b50d394169bc8dcd1a3ccc52e4c72cc9c5f
+          git worktree add --detach "$RUNNER_TEMP/02413-baseline" 80d091f3bbe11bf89386410e420141f542554a23
+          test "$(git -C "$RUNNER_TEMP/02413-baseline" rev-parse HEAD^{tree})" = c33161d50cab16ac95471412e11a9be08a0048d5
+          git rev-parse HEAD HEAD^{tree} > evidence/candidate/source.txt
+          git -C "$RUNNER_TEMP/02413-baseline" rev-parse HEAD HEAD^{tree} > evidence/baseline/source.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          root = Path.cwd()
+          baseline = Path(os.environ["RUNNER_TEMP"]) / "02413-baseline"
+          rel = Path("tests/workspace_tests.cpp")
+          text = (root/rel).read_text(encoding="utf-8")
+          def rep(s,old,new):
+              assert s.count(old)==1,old
+              return s.replace(old,new)
+          text = rep(text,'  QFile manifest(QDir(root).filePath("024_13.json"));',r'''
+            auto curveEvidence=[](const si::Result &r) {
+              QJsonArray x,y;
+              for(double v:r.plotX)x.append(v);
+              for(double v:r.plotY)y.append(v);
+              return QJsonObject{{"revision",qs(r.revision)},{"channel",qs(r.channelId)},
+                {"termination",int(r.termination)},{"reverse",r.reverse},{"quality",qs(r.quality)},
+                {"status",qs(r.status)},{"worst",r.worst},{"worst_x",r.worstX},
+                {"plot_x",x},{"plot_y",y}};
+            };
+            receipt["paired_numeric_results"]=QString::fromUtf8(numeric);
+            receipt["paired_settings"]=settingsBefore;
+            receipt["paired_a"]=curveEvidence(a);
+            receipt["paired_b"]=curveEvidence(b);
+            receipt["paired_single_a"]=curveEvidence(singleA);
+            QFile manifest(QDir(root).filePath("024_13.json"));''')
+          text=rep(text,'  localizationCatalogQualification();','''  if(qEnvironmentVariableIsSet("SPARAMVIEW_02413_PAIR")){
+              WorkspaceProbe::tdrCompareQualification(out);
+              return 0;
+            }
+            localizationCatalogQualification();''')
+          (root/rel).write_text(text,encoding="utf-8")
+          old_messages=(
+            ("TDR: The main Plot shows only the active Revision. Switch Revisions to compare traces. Simultaneous multi-Revision overlays are not supported. Use dB deltas for RL/IL/NEXT/FEXT.",
+             "Compare TDR using plot overlays. Use dB deltas for RL/IL/NEXT/FEXT."),
+            ("TDR: 메인 Plot에는 현재 선택된 Revision만 표시됩니다. Revision을 전환하여 Trace를 비교하십시오. 여러 Revision의 동시 Overlay는 지원하지 않습니다. RL/IL/NEXT/FEXT는 dB 차이를 사용하십시오.",
+             "TDR은 그래프 중첩으로 비교하십시오. RL/IL/NEXT/FEXT는 dB 차이를 사용하십시오."),
+            ("TDR: メイン Plot には選択中の Revision のみが表示されます。Revision を切り替えて Trace を比較してください。複数 Revision の同時 Overlay には対応していません。RL/IL/NEXT/FEXT には dB 差を使用してください。",
+             "TDRはグラフの重ね合わせで比較してください。RL/IL/NEXT/FEXTにはdB差を使用してください。"))
+          for new,old in old_messages:
+              text=rep(text,new,old)
+          (baseline/rel).write_text(text,encoding="utf-8")
+          PY
+          git diff --check
+          git -C "$RUNNER_TEMP/02413-baseline" diff --check
+          test "$(git diff --name-only)" = tests/workspace_tests.cpp
+          test "$(git -C "$RUNNER_TEMP/02413-baseline" diff --name-only)" = tests/workspace_tests.cpp
+          git diff --binary > evidence/candidate/harness-only.patch
+          git -C "$RUNNER_TEMP/02413-baseline" diff --binary > evidence/baseline/harness-only.patch
+      - name: Install Qt6 and build both exact production trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev fonts-nanum fonts-noto-cjk xvfb xauth
+          pkg-config --modversion Qt6Widgets | tee evidence/qt-version.txt
+          cmake -S "$RUNNER_TEMP/02413-baseline" -B "$RUNNER_TEMP/02413-build-baseline" -DCMAKE_BUILD_TYPE=Release -DSI_BUILD_GUI=ON
+          cmake --build "$RUNNER_TEMP/02413-build-baseline" --target si_workspace_tests --parallel 2
+          cmake -S . -B "$RUNNER_TEMP/02413-build-candidate" -DCMAKE_BUILD_TYPE=Release -DSI_BUILD_GUI=ON
+          cmake --build "$RUNNER_TEMP/02413-build-candidate" --target si_workspace_tests --parallel 2
+          sha256sum "$RUNNER_TEMP/02413-build-baseline/si_workspace_tests" "$RUNNER_TEMP/02413-build-candidate/si_workspace_tests" > evidence/executables.sha256
+      - name: Run and compare actual baseline and candidate Qt responses
+        shell: bash
+        run: |
+          set -euo pipefail
+          export QT_QPA_PLATFORM=offscreen SPARAMVIEW_02413_PAIR=1
+          for version in baseline candidate; do
+            "$RUNNER_TEMP/02413-build-$version/si_workspace_tests" examples/demo.siproject "$PWD/evidence/$version" 2>&1 | tee "evidence/$version/run.log"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, hashlib
+          root=Path("evidence")
+          def load(ver):
+              folder=root/ver/"TDR_Compare"
+              report=json.loads((folder/"024_13.json").read_text(encoding="utf-8"))
+              assert len(report["captures"])==5
+              for capture in report["captures"]:
+                  p=folder/capture["file"]
+                  assert hashlib.sha256(p.read_bytes()).hexdigest()==capture["sha256"]
+                  assert capture["width"]>0 and capture["height"]>0
+              return report
+          baseline,candidate=map(load,("baseline","candidate"))
+          keys=["fixture_A_sha256","fixture_B_sha256","paired_numeric_results","paired_settings",
+                "paired_a","paired_b","paired_single_a","a_worst","b_worst"]
+          for key in keys:
+              assert baseline[key]==candidate[key],key
+          en_old=next(c["text"] for c in baseline["captures"] if c["file"]=="Compare_en.png")
+          en_new=next(c["text"] for c in candidate["captures"] if c["file"]=="Compare_en.png")
+          assert en_old.startswith("Compare TDR using plot overlays.")
+          assert en_new.startswith("TDR: The main Plot shows only the active Revision.")
+          assert baseline["paired_a"]["plot_y"]!=baseline["paired_b"]["plot_y"]
+          result={"baseline_runtime_discrepancy_reproduced":True,"candidate_corrected":True,
+                  "exact_numeric_equality":keys,"baseline_message":en_old,"candidate_message":en_new,
+                  "baseline_qt":baseline["qt"],"candidate_qt":candidate["qt"]}
+          (root/"pair-verdict.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(json.dumps(result,indent=2))
+          PY
+      - name: Upload paired evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: 02413-isolated-paired-tdr-compare
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
