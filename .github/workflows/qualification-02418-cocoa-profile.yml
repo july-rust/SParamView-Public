@@ -1,4 +1,4 @@
-name: 024_18 minimal Instruments attach smoke
+name: 024_18 Instruments notification gate and native qualification
 on:
   push:
     branches: ['qualification/02418-cocoa-profile']
@@ -9,13 +9,17 @@ permissions:
 jobs:
   smoke:
     runs-on: macos-15
-    timeout-minutes: 5
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
       - name: Capture native attach and exported samples without Qt
+        timeout-minutes: 7
         shell: bash
         run: |
           set -euo pipefail
@@ -38,36 +42,66 @@ jobs:
           int main(void) {
             printf("PID=%d\n",getpid()); fflush(stdout);
             time_t start=time(NULL);
-            while(time(NULL)-start<75) smoke_spin();
+            while(time(NULL)-start<360) smoke_spin();
             return 0;
           }
           EOF
-          xcrun clang -O2 -g -arch arm64 smoke.c -o smoke
+          xcrun clang -O2 -g -arch arm64 -c smoke.c -o smoke.o
+          xcrun clang -g -arch arm64 smoke.o -o smoke
           xcrun dwarfdump --uuid smoke > binary-uuid.txt
           xcrun dsymutil smoke -o smoke.dSYM
           xcrun dwarfdump --uuid smoke.dSYM > dsym-uuid.txt
           python3 - <<'PY'
-          import errno, json, os, pathlib, pty, select, subprocess, time, xml.etree.ElementTree as ET
+          import ctypes, errno, json, os, pathlib, pty, select, subprocess, time, uuid, xml.etree.ElementTree as ET
+          class RecorderStarted:
+              """Observe xctrace's documented Darwin notification, not terminal text."""
+              def __init__(self, name):
+                  import ctypes
+                  self.c=ctypes
+                  self.lib=ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+                  self.lib.notify_register_check.argtypes=[ctypes.c_char_p,ctypes.POINTER(ctypes.c_int)]
+                  self.lib.notify_register_check.restype=ctypes.c_uint32
+                  self.lib.notify_check.argtypes=[ctypes.c_int,ctypes.POINTER(ctypes.c_int)]
+                  self.lib.notify_check.restype=ctypes.c_uint32
+                  self.lib.notify_cancel.argtypes=[ctypes.c_int]
+                  self.lib.notify_cancel.restype=ctypes.c_uint32
+                  self.token=ctypes.c_int()
+                  if self.lib.notify_register_check(name.encode(),ctypes.byref(self.token))!=0:
+                      raise RuntimeError("Darwin notify_register_check failed")
+                  self.check()  # drain initial registration indication before launching recorder
+              def check(self):
+                  flag=self.c.c_int()
+                  if self.lib.notify_check(self.token,self.c.byref(flag))!=0:
+                      raise RuntimeError("Darwin notify_check failed")
+                  return flag.value!=0
+              def close(self):
+                  self.lib.notify_cancel(self.token)
           p=pathlib.Path.cwd()
           app_log=open("target.log","wb")
           app=subprocess.Popen([str(p/"smoke")],stdout=app_log,stderr=subprocess.STDOUT)
-          recorder=None
-          result={"target_pid":app.pid,"status":"FAIL","marker_events":[]}
+          recorder=None;notification=None
+          result={"target_pid":app.pid,"status":"FAIL","marker_events":[],"notification_received":False}
           try:
               end=time.monotonic()+5
               while time.monotonic()<end and not (p/"target.log").read_text().strip():
                   if app.poll() is not None: raise RuntimeError("target exited")
                   time.sleep(.05)
               if (p/"target.log").read_text().strip()!=f"PID={app.pid}": raise RuntimeError("target PID not confirmed")
+              name="com.sparamview.qualification.02418.smoke."+uuid.uuid4().hex
+              notification=RecorderStarted(name)
               master,slave=pty.openpty()
               start=time.monotonic()
-              cmd=["xcrun","xctrace","record","--template","Time Profiler","--attach",str(app.pid),"--time-limit","8s","--output",str(p/"Smoke.trace"),"--no-prompt"]
+              cmd=["xcrun","xctrace","record","--template","Time Profiler","--attach",str(app.pid),"--time-limit","8s","--output",str(p/"Smoke.trace"),"--no-prompt","--notify-tracing-started",name]
               result["command"]=cmd
               recorder=subprocess.Popen(cmd,stdout=slave,stderr=slave)
               os.close(slave)
               raw=bytearray()
               with open("recorder.log","wb") as log:
-                  while time.monotonic()-start<60:
+                  while time.monotonic()-start<270:
+                      if not result["notification_received"] and notification.check():
+                          result["notification_received"]=True
+                          result["notification_elapsed_s"]=round(time.monotonic()-start,3)
+                      if not result["notification_received"] and time.monotonic()-start>=180:raise RuntimeError("official start notification timeout")
                       if select.select([master],[],[],.2)[0]:
                           try: chunk=os.read(master,65536)
                           except OSError as e:
@@ -78,7 +112,8 @@ jobs:
                           result["marker_events"].append({"elapsed_s":round(time.monotonic()-start,3),"text":chunk.decode(errors="replace")})
                       elif recorder.poll() is not None: break
                   os.close(master)
-              result["exit_code"]=recorder.wait(timeout=5)
+              result["exit_code"]=recorder.wait(timeout=20)
+              if not result["notification_received"]:raise RuntimeError("official start notification missing")
               result["elapsed_s"]=round(time.monotonic()-start,3)
               if result["exit_code"]!=0: raise RuntimeError("recorder nonzero exit")
               if not (p/"Smoke.trace").exists(): raise RuntimeError("trace absent")
@@ -97,6 +132,7 @@ jobs:
           except Exception as e:
               result["error"]=repr(e)
           finally:
+              if notification is not None:notification.close()
               for proc in (recorder,app):
                   if proc is not None and proc.poll() is None:
                       proc.terminate()
@@ -114,4 +150,18 @@ jobs:
           name: 02418-instruments-attach-smoke
           path: evidence/024_18_smoke/
           if-no-files-found: error
+          retention-days: 30
+      - name: Native paired qualification only after actual recorder smoke PASS
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tests/audit022/02418_native_cocoa_profile.py
+          python3 tests/audit022/02418_native_cocoa_profile.py
+      - name: Upload native paired qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: 02418-native-cocoa-cursor-profile
+          path: evidence/024_18/
+          if-no-files-found: ignore
           retention-days: 30

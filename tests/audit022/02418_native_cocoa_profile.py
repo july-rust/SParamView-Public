@@ -122,15 +122,25 @@ QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_ev
     if(!windowUnderTest.isVisible()||!windowUnderTest.plot->isVisible()||windowUnderTest.workspaceMode!=1||
       !inScreen||area.width()<100||area.height()<80)throw si::Error("Native target geometry rejected; see native-geometry.json");
     windowUnderTest.plot->repaint();QCoreApplication::processEvents();
-    const size_t rendersBeforeNativeInput=windowUnderTest.plot->graphRenderCount();
-    sparamview::native_profile::reset();
     QJsonObject target{{"pid",double(QCoreApplication::applicationPid())},{"x",global.x()},{"y",global.y()},
       {"fixture_sha256",QString::fromStdString(si::sha256File(file))}};
     QFile tf(folder+"/native-target.json");
     if(!tf.open(QIODevice::WriteOnly)||tf.write(QJsonDocument(target).toJson())<=0)throw si::Error("Cannot write native target");
     tf.close();QElapsedTimer wait;wait.start();
-    while(!QFile::exists(folder+"/native-stop")){QCoreApplication::processEvents(QEventLoop::AllEvents,20);QThread::msleep(1);
-      if(wait.elapsed()>90000)throw si::Error("Native CGEvent timeout");}
+    while(!QFile::exists(folder+"/native-arm")){
+      QCoreApplication::processEvents(QEventLoop::AllEvents,20);QThread::msleep(2);
+      if(QFile::exists(folder+"/native-stop")||wait.elapsed()>240000)throw si::Error("Recorder start/arm timeout");
+    }
+    windowUnderTest.plot->repaint();QCoreApplication::processEvents();
+    const size_t rendersBeforeNativeInput=windowUnderTest.plot->graphRenderCount();
+    sparamview::native_profile::reset();
+    QFile armed(folder+"/native-armed");
+    if(!armed.open(QIODevice::WriteOnly)||armed.write("armed")!=5)throw si::Error("Cannot acknowledge native arm");
+    armed.close();wait.restart();
+    while(!QFile::exists(folder+"/native-stop")){
+      QCoreApplication::processEvents(QEventLoop::AllEvents,20);QThread::msleep(1);
+      if(wait.elapsed()>60000)throw si::Error("Native CGEvent timeout");
+    }
     QCoreApplication::processEvents(QEventLoop::AllEvents,250);
     QJsonObject p=sparamview::native_profile::snapshot();
     p["graph_render_delta"]=int(windowUnderTest.plot->graphRenderCount()-rendersBeforeNativeInput);
@@ -198,13 +208,37 @@ try d.write(to:URL(fileURLWithPath:a[2]));try Data("stop\n".utf8).write(to:URL(f
 print(String(data:d,encoding:.utf8) ?? "")
 '''
 
+class RecorderStarted:
+    """Observe xctrace's documented Darwin notification, not terminal text."""
+    def __init__(self, name):
+        import ctypes
+        self.c=ctypes
+        self.lib=ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+        self.lib.notify_register_check.argtypes=[ctypes.c_char_p,ctypes.POINTER(ctypes.c_int)]
+        self.lib.notify_register_check.restype=ctypes.c_uint32
+        self.lib.notify_check.argtypes=[ctypes.c_int,ctypes.POINTER(ctypes.c_int)]
+        self.lib.notify_check.restype=ctypes.c_uint32
+        self.lib.notify_cancel.argtypes=[ctypes.c_int]
+        self.lib.notify_cancel.restype=ctypes.c_uint32
+        self.token=ctypes.c_int()
+        if self.lib.notify_register_check(name.encode(),ctypes.byref(self.token))!=0:
+            raise RuntimeError("Darwin notify_register_check failed")
+        self.check()  # drain initial registration indication before launching recorder
+    def check(self):
+        flag=self.c.c_int()
+        if self.lib.notify_check(self.token,self.c.byref(flag))!=0:
+            raise RuntimeError("Darwin notify_check failed")
+        return flag.value!=0
+    def close(self):
+        self.lib.notify_cancel(self.token)
+
 def profile_run(exe,folder,env,injector,variant,trial):
     folder.mkdir(parents=True,exist_ok=False);trace=folder/"TimeProfiler.trace"
     e=dict(env,QT_QPA_PLATFORM="cocoa",SPARAMVIEW_02418_NATIVE_PROFILE="1")
     # Launch the diagnostic target directly so its environment, stderr and actual
     # exit status are observable; attach Instruments only after its readiness receipt.
     # No elevated privilege, permission change or TCC workaround is attempted.
-    app=None;proc=None
+    app=None;proc=None;notification=None
     with (folder/"target-process.log").open("wb") as app_log, (folder/"xctrace.log").open("wb") as log:
         try:
             app=subprocess.Popen([str(exe),str(folder)],cwd=folder,env=e,stdout=app_log,stderr=subprocess.STDOUT)
@@ -219,27 +253,45 @@ def profile_run(exe,folder,env,injector,variant,trial):
                 time.sleep(.1)
             if ready is None:raise RuntimeError("direct target readiness timeout")
             if int(ready["pid"])!=app.pid:raise RuntimeError("native target PID mismatch")
+            import uuid
+            name="com.sparamview.qualification.02418."+uuid.uuid4().hex
+            notification=RecorderStarted(name)
             cmd=["xcrun","xctrace","record","--template","Time Profiler","--time-limit","30s",
-                 "--output",trace,"--no-prompt","--attach",str(app.pid)]
+                 "--output",trace,"--no-prompt","--notify-tracing-started",name,"--attach",str(app.pid)]
+            started=time.monotonic_ns()
             proc=subprocess.Popen([str(x) for x in cmd],cwd=folder,env=e,stdout=log,stderr=subprocess.STDOUT)
-            end=time.monotonic()+15
-            recording=False
+            end=time.monotonic()+180
+            confirmed=None
             while time.monotonic()<end:
                 if proc.poll() is not None:raise RuntimeError("Instruments attach exited: "+str(proc.returncode))
                 if app.poll() is not None:raise RuntimeError("direct target exited during attach: "+str(app.returncode))
-                info=(folder/"xctrace.log").read_text(errors="replace")
-                if "Ctrl-C to stop" in info or "Recording started" in info:
-                    recording=True;break
-                time.sleep(.1)
-            if not recording:raise RuntimeError("Instruments recording readiness not confirmed")
-            time.sleep(.5)
+                if notification.check():
+                    confirmed=time.monotonic_ns();break
+                time.sleep(.05)
+            if confirmed is None:raise RuntimeError("Instruments Darwin start notification not received")
+            receipt={"pid":app.pid,"notification":name,"record_launch_ns":str(started),"record_confirmed_ns":str(confirmed),
+                     "startup_seconds":(confirmed-started)/1e9}
+            (folder/"recorder-start.json").write_text(json.dumps(receipt,indent=2))
+            (folder/"native-arm").write_text("arm\n")
+            end=time.monotonic()+5
+            while time.monotonic()<end and not (folder/"native-armed").exists():
+                if app.poll() is not None or proc.poll() is not None:raise RuntimeError("target/recorder exited during arm")
+                time.sleep(.05)
+            if not (folder/"native-armed").exists():raise RuntimeError("native arm not acknowledged")
+            if proc.poll() is not None:raise RuntimeError("recorder stopped before injection")
+            receipt["injection_begin_ns"]=str(time.monotonic_ns())
             run([injector,target,folder/"injection.json",folder/"native-stop"],cwd=folder,env=e,
-                log=folder/"injector.log",timeout=60)
+                log=folder/"injector.log",timeout=20)
+            receipt["injection_end_ns"]=str(time.monotonic_ns())
+            receipt["recorder_alive_after_injection"]=proc.poll() is None
+            (folder/"recorder-start.json").write_text(json.dumps(receipt,indent=2))
+            if not receipt["recorder_alive_after_injection"]:raise RuntimeError("recorder stopped during injection")
             app_code=app.wait(timeout=30)
             (folder/"target-exit.txt").write_text(str(app_code)+"\n")
             if app_code!=0:raise RuntimeError("direct native target exit "+str(app_code))
             if proc.wait(timeout=60)!=0:raise RuntimeError("xctrace record failed")
         finally:
+            if notification is not None:notification.close()
             (folder/"native-stop").write_text("stop\n")
             for child in (app,proc):
                 if child is not None and child.poll() is None:
@@ -249,7 +301,8 @@ def profile_run(exe,folder,env,injector,variant,trial):
     p=json.loads((folder/"native-profile.json").read_text());bench=json.loads((folder/"benchmark.json").read_text())
     injected=json.loads((folder/"injection.json").read_text())
     if int(injected["pid"])!=int(ready["pid"]) or injected["events_posted"]!=500:raise RuntimeError("injection identity mismatch")
-    if p.get("fixture_sha256")!=sha(folder/"input.s4p"):raise RuntimeError("native fixture digest mismatch")
+    if p.get("fixture_sha256")!=sha(folder/"input.s4p") or p.get("fixture_sha256")!="38ffbc3c39db72e8fc0830ddc092cece48666211e0b6bbd1699a5425a511c574":raise RuntimeError("native fixture digest mismatch")
+    if bench.get("results")!=320 or bench.get("overlays")!=5:raise RuntimeError("native fixture result counts mismatch")
     if bench.get("qt_platform")!="cocoa" or p.get("mouse_move_events",0)<100 or p.get("paint_events",0)<50 or p.get("mouse_to_paint",{}).get("count",0)<50 or p.get("graph_render_delta")!=0:
         raise RuntimeError("CGEvent did not produce sufficient native Cocoa plot events")
     x={"time_profile":False,"rows":0,"hits":{},"error":""}
@@ -279,6 +332,10 @@ def flatten(p):
 def main():
     global IMPORT_ROOT
     OUT.mkdir(parents=True,exist_ok=True);env=dict(os.environ);env["GITHUB_SHA"]=CANDIDATE
+    smoke=ROOT/"evidence/024_18_smoke/smoke-result.json"
+    receipt_smoke=json.loads(smoke.read_text())
+    if receipt_smoke.get("status")!="PASS" or not receipt_smoke.get("notification_received") or receipt_smoke.get("sample_rows",0)<1 or not receipt_smoke.get("smoke_spin_symbol"):raise RuntimeError("Minimal recorder qualification not PASS")
+    shutil.copy2(smoke,OUT/"smoke-gate-receipt.json")
     run(["git","merge-base","--is-ancestor",CANDIDATE,"HEAD"],cwd=ROOT)
     if set(git("diff","--name-only",CANDIDATE,"HEAD").splitlines())!={"tests/audit022/02418_native_cocoa_profile.py",".github/workflows/qualification-02418-cocoa-profile.yml"}:raise ValueError("diagnostic branch scope mismatch")
     # checkout uses fetch-depth: 0 and persist-credentials: false; validate the fetched refs locally.
