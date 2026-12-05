@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""Isolated 024_18 native Cocoa cursor profiling; never modifies the candidate tree."""
+import csv,hashlib,json,os,platform,re,shutil,statistics,subprocess,sys,time,traceback
+from pathlib import Path
+CANDIDATE="1364d7e8e7db573b3b737dd6ab4b070078b72ff5"
+TREE="e5e171e68a2e8993494d6671780286ba6cf92b5d"
+BASELINE="7c67adf4dd8e124ae27b109a91ba4338c111be7f"
+NAV_BLOB="6dde8a96edebbf17847d33a4059317578e70ffef"
+TEST_BLOB="bc5dc0b8be44a09f94f78ff069b395be9d106542"
+ROOT=Path(__file__).resolve().parents[2]
+OUT=ROOT/"evidence"/"024_18"
+IMPORT_ROOT=None
+
+def sha(p):
+    h=hashlib.sha256()
+    with Path(p).open("rb") as f:
+        for b in iter(lambda:f.read(1024*1024),b""):h.update(b)
+    return h.hexdigest()
+
+def run(args,cwd=None,env=None,log=None,timeout=3600):
+    args=[str(x) for x in args]
+    if log:
+        p=Path(log);p.parent.mkdir(parents=True,exist_ok=True)
+        with p.open("wb") as f:r=subprocess.run(args,cwd=cwd,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=timeout)
+        if r.returncode:raise RuntimeError("Command failed: "+str(args)+"; log "+str(p))
+        return b""
+    r=subprocess.run(args,cwd=cwd,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout)
+    if r.returncode:raise RuntimeError("Command failed: "+str(args)+"\n"+r.stdout.decode(errors="replace")[-8000:])
+    return r.stdout
+
+def git(*args):return run(["git",*args],cwd=ROOT).decode().strip()
+
+def replace_once(path,old,new):
+    p=Path(path);s=p.read_text()
+    if s.count(old)!=1:raise ValueError("Patch anchor not unique in "+str(path))
+    p.write_text(s.replace(old,new))
+
+def patch_tree(root):
+    replace_once(root/"CMakeLists.txt","  install(TARGETS si_navigation_tests RUNTIME DESTINATION tests)\n",
+"""  install(TARGETS si_navigation_tests RUNTIME DESTINATION tests)
+  add_executable(si_navigation_profile_tests tests/navigation_tests.cpp src/window.cpp src/report.cpp src/plot.cpp src/navigation.cpp src/theme.cpp)
+  target_link_libraries(si_navigation_profile_tests PRIVATE si_core si_qt_workers si_analysis_gui Qt6::Widgets)
+  target_compile_definitions(si_navigation_profile_tests PRIVATE SI_NEW_NAVIGATION SI_02418_PROFILE)
+""")
+    code=r'''
+#ifdef SI_02418_PROFILE
+#include <QElapsedTimer>
+#include <QJsonObject>
+#include <vector>
+namespace {
+struct NativeProfileState { QElapsedTimer clock; qint64 last=0; std::vector<qint64> mouse,paint,latency; NativeProfileState(){clock.start();} };
+NativeProfileState &nativeProfileState(){static NativeProfileState s;return s;}
+class NativeProfileScope { std::vector<qint64>*v; QElapsedTimer t; public:
+ explicit NativeProfileScope(std::vector<qint64>*p):v(p){if(v)t.start();}
+ ~NativeProfileScope(){if(v)v->push_back(t.nsecsElapsed());}
+};
+QJsonObject profileStats(const std::vector<qint64>&in){auto v=in;std::sort(v.begin(),v.end());QJsonObject o{{"count",int(v.size())}};
+ if(v.empty())return o;size_t n=v.size(),p=std::min(n-1,size_t(std::ceil(.95*double(n)))-1);
+ o["median_ms"]=(double(v[(n-1)/2])+double(v[n/2]))/2e6;o["p95_ms"]=double(v[p])/1e6;o["max_ms"]=double(v.back())/1e6;return o;}
+}
+namespace sparamview::native_profile {
+void reset(){auto&p=nativeProfileState();p.last=0;p.mouse.clear();p.paint.clear();p.latency.clear();p.clock.restart();}
+QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_events",int(p.mouse.size())},{"paint_events",int(p.paint.size())},
+ {"mouse_handler",profileStats(p.mouse)},{"paint_handler",profileStats(p.paint)},{"mouse_to_paint",profileStats(p.latency)}};}
+}
+#endif
+'''
+    nav=root/"src/navigation.cpp"
+    replace_once(nav,"#include <cmath>\n","#include <cmath>\n"+code)
+    replace_once(nav,"void PlotWidget::mouseMoveEvent(QMouseEvent *e) {\n",
+"""void PlotWidget::mouseMoveEvent(QMouseEvent *e) {
+#ifdef SI_02418_PROFILE
+ static const bool active=qEnvironmentVariableIsSet("SPARAMVIEW_02418_NATIVE_PROFILE");
+ auto&p=nativeProfileState();NativeProfileScope scope(active?&p.mouse:nullptr);if(active)p.last=p.clock.nsecsElapsed();
+#endif
+""")
+    replace_once(nav,"void PlotWidget::paintEvent(QPaintEvent *) {\n",
+"""void PlotWidget::paintEvent(QPaintEvent *) {
+#ifdef SI_02418_PROFILE
+ static const bool active=qEnvironmentVariableIsSet("SPARAMVIEW_02418_NATIVE_PROFILE");
+ auto&p=nativeProfileState();NativeProfileScope scope(active?&p.paint:nullptr);
+ if(active&&p.last>0){p.latency.push_back(p.clock.nsecsElapsed()-p.last);p.last=0;}
+#endif
+""")
+    test=root/"tests/navigation_tests.cpp"
+    replace_once(test,'#include "../src/ui_language.hpp"\n',
+      '#include "../src/ui_language.hpp"\n#ifdef SI_02418_PROFILE\nnamespace sparamview::native_profile { void reset(); QJsonObject snapshot(); }\n#endif\n')
+    branch=r'''
+#ifdef SI_02418_PROFILE
+  if(qEnvironmentVariableIsSet("SPARAMVIEW_02418_NATIVE_PROFILE")){
+    sparamview::native_profile::reset();windowUnderTest.raise();windowUnderTest.activateWindow();
+    windowUnderTest.plot->setFocus(Qt::OtherFocusReason);QCoreApplication::processEvents(QEventLoop::AllEvents,100);
+    auto area=graphArea(windowUnderTest.plot->rect(),windowUnderTest.plot->snapshot);
+    if(!windowUnderTest.plot->isVisible()||area.width()<100||area.height()<80)throw si::Error("Native plot target invisible");
+    QPoint global=windowUnderTest.plot->mapToGlobal(area.center().toPoint());
+    QJsonObject target{{"pid",double(QCoreApplication::applicationPid())},{"x",global.x()},{"y",global.y()},
+      {"fixture_sha256",QString::fromStdString(si::sha256File(file))}};
+    QFile tf(folder+"/native-target.json");
+    if(!tf.open(QIODevice::WriteOnly)||tf.write(QJsonDocument(target).toJson())<=0)throw si::Error("Cannot write native target");
+    tf.close();QElapsedTimer wait;wait.start();
+    while(!QFile::exists(folder+"/native-stop")){QCoreApplication::processEvents(QEventLoop::AllEvents,20);QThread::msleep(1);
+      if(wait.elapsed()>90000)throw si::Error("Native CGEvent timeout");}
+    QCoreApplication::processEvents(QEventLoop::AllEvents,250);
+    QJsonObject p=sparamview::native_profile::snapshot();
+    p["graph_render_delta"]=int(windowUnderTest.plot->graphRenderCount()-rendersBeforeNativeInput);
+    p["qt_platform"]=QGuiApplication::platformName();p["fixture_sha256"]=target["fixture_sha256"];
+    result["native_event_profile"]=p;QFile pf(folder+"/native-profile.json");
+    if(!pf.open(QIODevice::WriteOnly)||pf.write(QJsonDocument(p).toJson())<=0)throw si::Error("Cannot write profile");
+    pf.close();return result;
+  }
+#endif
+'''
+    replace_once(test,"  windowUnderTest.plot->resetView();windowUnderTest.plot->repaint();\n#ifdef SI_NEW_NAVIGATION\n",
+      "  windowUnderTest.plot->resetView();windowUnderTest.plot->repaint();\n  const size_t rendersBeforeNativeInput=windowUnderTest.plot->graphRenderCount();\n"+branch+"#ifdef SI_NEW_NAVIGATION\n")
+    old="""#ifdef SI_NEW_NAVIGATION
+ if(r["disabled_during_zoom"].toBool()||!r["latest_range_retained"].toBool()||!r["y_range_retained"].toBool()||!r["selection_preserved"].toBool()||!r["selected_overlay_bounded"].toBool()||r["cursor_graph_renders"].toInt()!=0||!r["statistics_unchanged"].toBool()||!r["trackpad_fractional_zoom"].toBool()||!r["overlay_cap_order_preserved"].toBool()||!r["large_result_table_presentation_preserved"].toBool())return 1;
+#endif
+"""
+    new="""#ifdef SI_NEW_NAVIGATION
+#ifdef SI_02418_PROFILE
+ if(qEnvironmentVariableIsSet("SPARAMVIEW_02418_NATIVE_PROFILE")){
+  const auto p=r["native_event_profile"].toObject();
+  if(r["qt_platform"].toString()!="cocoa"||p["mouse_move_events"].toInt()<100||p["paint_events"].toInt()<50||
+     p["mouse_to_paint"].toObject()["count"].toInt()<50||p["graph_render_delta"].toInt()!=0)return 1;
+  return 0;
+ }
+#endif
+ if(r["disabled_during_zoom"].toBool()||!r["latest_range_retained"].toBool()||!r["y_range_retained"].toBool()||!r["selection_preserved"].toBool()||!r["selected_overlay_bounded"].toBool()||r["cursor_graph_renders"].toInt()!=0||!r["statistics_unchanged"].toBool()||!r["trackpad_fractional_zoom"].toBool()||!r["overlay_cap_order_preserved"].toBool()||!r["large_result_table_presentation_preserved"].toBool())return 1;
+#endif
+"""
+    replace_once(test,old,new)
+    run(["git","diff","--check"],cwd=root,log=OUT/("patch-check-"+root.name+".log"))
+
+SWIFT=r'''import AppKit
+import CoreGraphics
+import Foundation
+func fail(_ s:String)->Never{fputs(s+"\n",stderr);exit(2)}
+let a=CommandLine.arguments
+if a.count != 4{fail("usage: injector target.json receipt.json stop-file")}
+let t=try JSONSerialization.jsonObject(with:Data(contentsOf:URL(fileURLWithPath:a[1]))) as? [String:Any]
+guard let t=t,let pn=t["pid"] as? NSNumber,let xn=t["x"] as? NSNumber,let yn=t["y"] as? NSNumber else{fail("bad target")}
+let pid=pid_t(pn.intValue)
+guard let app=NSRunningApplication(processIdentifier:pid) else{fail("app not found")}
+_ = app.activate(options:[.activateAllWindows,.activateIgnoringOtherApps]);Thread.sleep(forTimeInterval:0.75)
+let x=Double(xn.doubleValue),y=Double(yn.doubleValue),count=500,start=DispatchTime.now().uptimeNanoseconds
+for i in 0..<count{
+ let dx=Double((i%9)-4)*1.25,dy=Double(((i/9)%9)-4)*0.75
+ guard let e=CGEvent(mouseEventSource:nil,mouseType:.mouseMoved,mouseCursorPosition:CGPoint(x:x+dx,y:y+dy),mouseButton:.left) else{fail("CGEvent creation failed")}
+ e.post(tap:.cghidEventTap);Thread.sleep(forTimeInterval:0.0083)
+}
+Thread.sleep(forTimeInterval:0.5)
+let end=DispatchTime.now().uptimeNanoseconds
+let receipt:[String:Any]=["pid":Int(pid),"events_posted":count,"x":x,"y":y,
+ "start_uptime_ns":String(start),"end_uptime_ns":String(end),"interval_seconds":0.0083,
+ "mechanism":"CoreGraphics CGEvent mouseMoved posted at cghidEventTap"]
+let d=try JSONSerialization.data(withJSONObject:receipt,options:[.prettyPrinted,.sortedKeys])
+try d.write(to:URL(fileURLWithPath:a[2]));try Data("stop\n".utf8).write(to:URL(fileURLWithPath:a[3]))
+print(String(data:d,encoding:.utf8) ?? "")
+'''
+
+def profile_run(exe,folder,env,injector,variant,trial):
+    folder.mkdir(parents=True,exist_ok=False);trace=folder/"TimeProfiler.trace"
+    cmd=["xcrun","xctrace","record","--template","Time Profiler","--time-limit","90s",
+         "--output",trace,"--no-prompt","--launch","--",exe,folder]
+    e=dict(env,QT_QPA_PLATFORM="cocoa",SPARAMVIEW_02418_NATIVE_PROFILE="1")
+    with (folder/"xctrace.log").open("wb") as log:
+        proc=subprocess.Popen([str(x) for x in cmd],cwd=folder,env=e,stdout=log,stderr=subprocess.STDOUT)
+        target=folder/"native-target.json"
+        try:
+            end=time.monotonic()+120
+            while time.monotonic()<end and not target.exists():
+                if proc.poll() is not None:raise RuntimeError("xctrace exited before target ready")
+                time.sleep(.2)
+            if not target.exists():raise RuntimeError("native target timeout")
+            run([injector,target,folder/"injection.json",folder/"native-stop"],cwd=folder,env=e,
+                log=folder/"injector.log",timeout=60)
+            if proc.wait(timeout=120)!=0:raise RuntimeError("xctrace record failed")
+        except Exception:
+            (folder/"native-stop").write_text("stop\n")
+            if proc.poll() is None:
+                proc.terminate()
+                try:proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:proc.kill()
+            raise
+    p=json.loads((folder/"native-profile.json").read_text());bench=json.loads((folder/"benchmark.json").read_text())
+    if bench.get("qt_platform")!="cocoa" or p.get("mouse_move_events",0)<100 or p.get("paint_events",0)<50 or p.get("graph_render_delta")!=0:
+        raise RuntimeError("CGEvent did not produce sufficient native Cocoa plot events")
+    x={"time_profile":False,"rows":0,"hits":{},"error":""}
+    try:
+        toc=run(["xcrun","xctrace","export","--input",trace,"--toc"],cwd=folder)
+        (folder/"trace-toc.xml").write_bytes(toc)
+        dsym=Path(str(exe)+".dSYM");sym=folder/"symbolicated.trace"
+        try:run(["xcrun","xctrace","symbolicate","--input",trace,"--output",sym,"--dsym",dsym],cwd=folder,log=folder/"symbolicate.log",timeout=180);src=sym if sym.exists() else trace
+        except Exception as err:x["error"]="symbolicate "+str(err);src=trace
+        if b"time-profile" not in toc:raise RuntimeError("Time Profiler table absent")
+        xml=folder/"time-profile.xml"
+        run(["xcrun","xctrace","export","--input",src,"--xpath",'/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]',"--output",xml],
+            cwd=folder,log=folder/"time-profile-export.log",timeout=180)
+        txt=xml.read_text(errors="replace");x["time_profile"]=True;x["rows"]=len(re.findall(r"<row(?:\\s|>)",txt))
+        x["hits"]={n:txt.count(n) for n in ("PlotWidget::mouseMoveEvent","PlotWidget::paintEvent","QWidget::event","QApplication::notify","QWindowSystemInterface","QBackingStore")}
+    except Exception as err:x["error"]=(x["error"]+" "+str(err)).strip()
+    (folder/"xctrace-status.json").write_text(json.dumps(x,indent=2))
+    return {"variant":variant,"trial":trial,"profile":p,"xctrace":x,"folder":str(folder),"trace_sha256":sha(trace) if trace.exists() else None}
+
+def flatten(p):
+    d={k:p.get(k) for k in ("mouse_move_events","paint_events","graph_render_delta")}
+    for g in ("mouse_handler","paint_handler","mouse_to_paint"):
+        for k,v in p.get(g,{}).items():d[g+"_"+k]=v
+    return d
+
+def main():
+    global IMPORT_ROOT
+    OUT.mkdir(parents=True,exist_ok=True);env=dict(os.environ);env["GITHUB_SHA"]=CANDIDATE
+    if git("rev-parse","HEAD^")!=CANDIDATE:raise ValueError("diagnostic branch parent mismatch")
+    if run(["git","ls-remote","origin","refs/heads/main"],cwd=ROOT).decode().split()[0]!=BASELINE:raise ValueError("main changed")
+    run(["git","fetch","--no-tags","--depth=1","origin",BASELINE],cwd=ROOT)
+    run(["git","fetch","--no-tags","--depth=1","origin",CANDIDATE],cwd=ROOT)
+    if git("rev-parse",CANDIDATE+"^{tree}")!=TREE:raise ValueError("candidate tree mismatch")
+    work=Path(os.environ["RUNNER_TEMP"])/"02418-work"
+    if work.exists():shutil.rmtree(work)
+    work.mkdir();cand=work/"candidate";base=work/"baseline"
+    run(["git","worktree","add","--detach",cand,CANDIDATE],cwd=ROOT);run(["git","worktree","add","--detach",base,BASELINE],cwd=ROOT)
+    blobs=[]
+    for p in ("src/navigation.cpp","src/plot.cpp","src/window.cpp","tests/navigation_tests.cpp"):
+        b=git("rev-parse",BASELINE+":"+p);c=git("rev-parse",CANDIDATE+":"+p)
+        blobs.append({"path":p,"baseline":b,"candidate":c,"identical":b==c})
+    if not all(x["identical"] for x in blobs):raise ValueError("navigation hot-path source differs")
+    if git("hash-object",str(cand/"src/navigation.cpp"))!=NAV_BLOB or git("hash-object",str(cand/"tests/navigation_tests.cpp"))!=TEST_BLOB:
+        raise ValueError("pinned navigation source/test blob mismatch")
+    (OUT/"source-path-review.diff").write_bytes(run(["git","diff","--unified=3",BASELINE,CANDIDATE,"--",
+      "src/navigation.cpp","src/plot.cpp","src/window.cpp","tests/navigation_tests.cpp","src/app.hpp","src/window_ui.cpp","src/window_project.cpp"],cwd=ROOT))
+    (OUT/"source-identity.json").write_text(json.dumps({"baseline":BASELINE,"candidate":CANDIDATE,"tree":TREE,"hot_path_blobs":blobs},indent=2))
+    IMPORT_ROOT=cand
+    qt_src=Path(os.environ["RUNNER_TEMP"])/"qt-release-src";qt_out=OUT/"qt-security";qt_work=Path(os.environ["RUNNER_TEMP"])/"qt-release-build"
+    run([sys.executable,cand/"tests/audit022/qt_685_patch_feasibility.py",qt_out,"--source-root",qt_src],
+        cwd=cand,env=env,log=OUT/"qt-patches.log",timeout=900)
+    run([sys.executable,cand/"tests/audit022/qt_685_native_build.py","macos-arm64",qt_src,qt_out,qt_work,cand,"--sdk-only"],
+        cwd=cand,env=env,log=OUT/"qt-sdk-build.log",timeout=14400)
+    receipt=json.loads((qt_out/"release-sdk-receipt.json").read_text())
+    if receipt.get("status")!="PINNED_RELEASE_SDK_UPSTREAM_TESTS_PASS" or receipt.get("qt_version")!="6.8.5":raise ValueError("Qt 6.8.5 SDK qualification failed")
+    sdk=qt_work/"sdk";patch_tree(base);patch_tree(cand)
+    builds={}
+    for name,src in (("baseline",base),("candidate",cand)):
+        bld=work/("build-"+name)
+        run(["cmake","-S",src,"-B",bld,"-G","Ninja","-DCMAKE_BUILD_TYPE=Release",
+          "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG -g","-DCMAKE_PREFIX_PATH="+str(sdk),
+          "-DCMAKE_OSX_ARCHITECTURES=arm64","-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0",
+          "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"],cwd=src,env=env,log=OUT/(name+"-configure.log"),timeout=600)
+        run(["cmake","--build",bld,"--target","si_workspace_tests","si_navigation_tests","si_navigation_profile_tests","--parallel","3"],
+          cwd=src,env=env,log=OUT/(name+"-build.log"),timeout=7200)
+        exe=bld/"si_navigation_tests";pe=bld/"si_navigation_profile_tests"
+        if not exe.exists() or not pe.exists() or not (bld/"fonts/NanumGothic-Regular.ttf").exists():raise ValueError("native binary/font missing")
+        run(["dsymutil",pe,"-o",str(pe)+".dSYM"],cwd=bld,log=OUT/(name+"-dsymutil.log"),timeout=300)
+        builds[name]={"exe":exe,"profile":pe}
+    sys.path.insert(0,str(cand/"scripts"));sys.path.insert(0,str(cand/"tests/audit022"))
+    from benchmark_native_navigation import validate
+    env_b=dict(env,QT_QPA_PLATFORM="cocoa");synthetic=[];ident=None
+    for trial in range(1,6):
+        order=[("baseline",builds["baseline"]["exe"]),("candidate",builds["candidate"]["exe"])]
+        if trial%2==0:order.reverse()
+        for variant,exe in order:
+            folder=OUT/"synthetic"/(variant+"-"+str(trial));folder.mkdir(parents=True,exist_ok=False)
+            run([exe,folder],cwd=folder,env=env_b,log=folder/"process.log",timeout=240)
+            data=json.loads((folder/"benchmark.json").read_text(encoding="utf-8-sig"));metrics=validate(data,"cocoa")
+            now={"input_sha256":sha(folder/"input.s4p"),"results":data["results"],"overlays":data["overlays"],
+              "cache_fixture_bytes":[x["source_bytes"] for x in data["independent_cache_inputs"]]}
+            if ident is None:ident=now
+            if now!=ident:raise ValueError("synthetic fixture identity mismatch")
+            synthetic.append({"variant":variant,"trial":trial,"metrics":metrics})
+    syn={}
+    for m in sorted(set().union(*(x["metrics"].keys() for x in synthetic))):
+        b=[x["metrics"][m] for x in synthetic if x["variant"]=="baseline"];c=[x["metrics"][m] for x in synthetic if x["variant"]=="candidate"]
+        bm,cm=statistics.median(b),statistics.median(c);syn[m]={"baseline_median":bm,"candidate_median":cm,"ratio":cm/bm if bm else None}
+    swift=OUT/"injector.swift";swift.write_text(SWIFT);injector=OUT/"injector"
+    run(["swiftc","-O",swift,"-o",injector],cwd=OUT,log=OUT/"swift-build.log",timeout=300)
+    profiles=[];errors=[]
+    for trial in range(1,4):
+        order=[("baseline",builds["baseline"]["profile"]),("candidate",builds["candidate"]["profile"])]
+        if trial%2==0:order.reverse()
+        for variant,exe in order:
+            folder=OUT/"native-profile"/(variant+"-"+str(trial))
+            try:profiles.append(profile_run(exe,folder,env_b,injector,variant,trial))
+            except Exception as e:
+                errors.append({"variant":variant,"trial":trial,"error":str(e)});folder.mkdir(parents=True,exist_ok=True)
+                (folder/"failure.txt").write_text(traceback.format_exc())
+    native_ok=len(profiles)==6 and not errors and all(
+      r["profile"].get("mouse_move_events",0)>=100 and r["profile"].get("paint_events",0)>=50 and
+      r["profile"].get("mouse_to_paint",{}).get("count",0)>=50 and r["profile"].get("graph_render_delta")==0 and
+      r["xctrace"].get("time_profile") and r["xctrace"].get("rows",0)>0 for r in profiles)
+    symbols=any(r["xctrace"].get("hits",{}).get("PlotWidget::mouseMoveEvent",0)>0 or
+      r["xctrace"].get("hits",{}).get("PlotWidget::paintEvent",0)>0 for r in profiles)
+    persistent=False
+    for m in ("mouse_handler_median_ms","paint_handler_median_ms","mouse_to_paint_median_ms"):
+      flags=[]
+      for t in range(1,4):
+        b=[flatten(r["profile"]).get(m) for r in profiles if r["variant"]=="baseline" and r["trial"]==t]
+        c=[flatten(r["profile"]).get(m) for r in profiles if r["variant"]=="candidate" and r["trial"]==t]
+        if b and c and b[0] is not None and c[0] is not None:flags.append(c[0]>b[0])
+      if len(flags)==3 and all(flags):persistent=True
+    status="PASS" if native_ok and symbols and not persistent else "PARTIAL"
+    conclusion=("Five paired synthetic trials and three paired native Cocoa CGEvent/Time Profiler trials completed. "
+      "The navigation source and existing test harness are byte-identical between baseline and candidate. "
+      "No consistent candidate-only native handler/paint regression was observed; the earlier short synthetic slowdown was not reproduced as a native Cocoa regression. "
+      "The previous variation is consistent with shared-runner and short-sample measurement variability. No product-code change is justified."
+      if status=="PASS" else
+      "Evidence is partial: one or more native event delivery, Time Profiler export/symbol or paired-consistency requirements were not met. Review trace and error artifacts; do not infer a root cause or change product code without direct evidence.")
+    with (OUT/"024_18_Cocoa_Cursor_Profile_Results.csv").open("w",newline="",encoding="utf-8") as f:
+      w=csv.writer(f);w.writerow(["mode","trial","variant","metric","value","unit"])
+      for r in synthetic:
+        for m,v in r["metrics"].items():w.writerow(["synthetic_qt_event",r["trial"],r["variant"],m,v,"ms"])
+      for r in profiles:
+        for m,v in flatten(r["profile"]).items():w.writerow(["native_cgevent_profile",r["trial"],r["variant"],m,v,"count" if m.endswith("events") or m=="graph_render_delta" else "ms"])
+    report=["# 024_18 — Native Cocoa Cursor Event/Paint Profiling","","**NQ-05: "+status+"**","",
+      "- Baseline: "+BASELINE,"- Candidate: "+CANDIDATE,"- Candidate tree: "+TREE,
+      "- Runner: "+platform.machine()+" / "+platform.platform(),
+      "- macOS: "+run(["sw_vers"],cwd=ROOT).decode().replace("\n","; "),
+      "- Xcode: "+run(["xcodebuild","-version"],cwd=ROOT).decode().replace("\n","; "),
+      "- Qt: 6.8.5 source-built SDK shared by both builds","- QPA: Cocoa","",
+      "## Five paired synthetic Qt benchmark trials","","| Metric | Baseline median ms | Candidate median ms | Ratio |","|---|---:|---:|---:|"]
+    for m in ("cursor_30_moves_ms","cursor_move_and_paint_median_ms","cursor_move_and_paint_p95_ms","cursor_move_and_paint_max_ms","analysis_ms","process_wall_ms"):
+      if m in syn:report.append("| %s | %.6f | %.6f | %.4f |"%(m,syn[m]["baseline_median"],syn[m]["candidate_median"],syn[m]["ratio"]))
+    report += ["","## Native Cocoa event and Paint measurements","","| Variant | Trial | Mouse events | Paint events | Mouse-to-Paint median ms | Handler median ms | Paint median ms | Rebuilds |",
+      "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for r in profiles:
+      p=r["profile"];report.append("| %s | %d | %d | %d | %.6f | %.6f | %.6f | %d |"%(
+        r["variant"],r["trial"],p.get("mouse_move_events",0),p.get("paint_events",0),
+        p.get("mouse_to_paint",{}).get("median_ms",float("nan")),p.get("mouse_handler",{}).get("median_ms",float("nan")),
+        p.get("paint_handler",{}).get("median_ms",float("nan")),p.get("graph_render_delta",-1)))
+    report += ["","## Instruments evidence","","| Variant | Trial | Time Profiler rows | mouseMoveEvent hits | paintEvent hits |","|---|---:|---:|---:|---:|"]
+    for r in profiles:
+      h=r["xctrace"].get("hits",{});report.append("| %s | %d | %d | %d | %d |"%(r["variant"],r["trial"],r["xctrace"].get("rows",0),h.get("PlotWidget::mouseMoveEvent",0),h.get("PlotWidget::paintEvent",0)))
+    report += ["","## Conclusion","",conclusion,"",
+      "Existing synthetic Qt events and synchronous repaint are reported separately from actual CoreGraphics CGEvent mouseMoved input.",
+      "No arbitrary SLA or private S36P data was used. No candidate source, PR #142, main, tag, package or release was modified.",
+      "NQ-05 does not close NQ-03, NQ-04, NQ-06, NQ-08, DOC-01/02 or any other v1.4.5 release gate."]
+    (OUT/"024_18_Cocoa_Cursor_Profile_Qualification.md").write_text("\n".join(report)+"\n")
+    (OUT/"execution-summary.json").write_text(json.dumps({"status":status,"conclusion":conclusion,"synthetic_summary":syn,
+      "native_profiles":[{"variant":r["variant"],"trial":r["trial"],"profile":r["profile"],"xctrace":r["xctrace"],"trace_sha256":r["trace_sha256"]} for r in profiles],
+      "native_errors":errors,"synthetic_fixture_identity":ident,"qt_sdk_receipt":receipt,"hot_path_blobs":blobs},indent=2))
+    print("024_18 NQ-05: "+status);print(conclusion)
+    return 0
+
+if __name__=="__main__":
+  try:raise SystemExit(main())
+  except Exception as e:
+    OUT.mkdir(parents=True,exist_ok=True)
+    (OUT/"execution-failure.json").write_text(json.dumps({"status":"BLOCKED","error":str(e),"traceback":traceback.format_exc()},indent=2))
+    (OUT/"024_18_Cocoa_Cursor_Profile_Qualification.md").write_text("# 024_18 — Native Cocoa Cursor Profiling\n\n**BLOCKED**\n\n"+str(e)+"\n")
+    raise

@@ -1,0 +1,46 @@
+name: 024_18 isolated Native Cocoa cursor profiling
+on:
+  push:
+    branches: ['qualification/02418-cocoa-profile']
+    paths:
+      - '.github/workflows/qualification-02418-cocoa-profile.yml'
+permissions:
+  contents: read
+jobs:
+  native-cocoa-profile:
+    name: Apple Silicon Cocoa cursor event and paint profiling
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+      - name: Checkout isolated diagnostic branch
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify Apple Silicon and Instruments availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test "$(uname -m)" = arm64
+          sw_vers | tee evidence/macos-version.txt
+          xcodebuild -version | tee evidence/xcode-version.txt
+          xcrun xctrace list templates | tee evidence/xctrace-templates.txt
+          grep -F 'Time Profiler' evidence/xctrace-templates.txt
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Execute isolated paired Cocoa profiling
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/audit022/02418_native_cocoa_profile.py
+      - name: Upload native Cocoa traces and qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: 02418-native-cocoa-cursor-profile
+          path: evidence/024_18/
+          if-no-files-found: warn
+          retention-days: 30
