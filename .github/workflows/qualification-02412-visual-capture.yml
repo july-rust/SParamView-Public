@@ -55,7 +55,7 @@ jobs:
               }
           ''')
           insert('tests/navigation_tests.cpp',
-              '   result["independent_cache_inputs"]=cacheInputTimings();\n', r'''
+              '  result["independent_cache_inputs"]=cacheInputTimings();\n', r'''
              if(!qEnvironmentVariable("SPARAMVIEW_02412_EVIDENCE").isEmpty()){
                QDir out(qEnvironmentVariable("SPARAMVIEW_02412_EVIDENCE"));
                if(windowUnderTest.resultRows.empty()) throw si::Error("02412 TDR results absent");
