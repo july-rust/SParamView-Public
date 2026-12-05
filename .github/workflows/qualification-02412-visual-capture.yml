@@ -1,0 +1,136 @@
+name: 024_12 isolated visual evidence (no release)
+on:
+  push:
+    branches: ['qualification/02412-visual-capture']
+    paths: ['.github/workflows/qualification-02412-visual-capture.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 80d091f3bbe11bf89386410e420141f542554a23
+          persist-credentials: false
+      - name: Verify exact immutable candidate and prepare isolated capture hooks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test "$(git rev-parse HEAD)" = 80d091f3bbe11bf89386410e420141f542554a23
+          test "$(git rev-parse HEAD^{tree})" = c33161d50cab16ac95471412e11a9be08a0048d5
+          git rev-parse HEAD HEAD^{tree} > evidence/base.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          def insert(path, anchor, extra):
+              p=Path(path)
+              b=p.read_text()
+              assert b.count(anchor)==1, path
+              p.write_text(b.replace(anchor,anchor+extra))
+          insert('tests/channel_analysis/channel_gui_tests.cpp',
+              '    capture016(icn,"05_ICN.png");\n', r'''
+              if(!qEnvironmentVariable("SPARAMVIEW_02412_EVIDENCE").isEmpty()) {
+                QDir out(qEnvironmentVariable("SPARAMVIEW_02412_EVIDENCE"));
+                auto *view=icn->findChild<QComboBox *>("icnPlotView");
+                auto *graph=icn->findChild<QWidget *>("icnResultGraph");
+                check(view && graph && view->currentIndex()==3,"02412 initial ICN view");
+                const QSize before=icn->size();
+                icn->resize(1280,1000);
+                view->setCurrentIndex(0);
+                QApplication::processEvents();
+                check(view->currentText()=="All three graphs","02412 ICN selector");
+                for(int panel=0;panel<3;++panel) {
+                  auto a=paintedAxes(graph,panel);
+                  std::cout<<"02412 ICN panel "<<panel<<" axes ";
+                  for(const auto &v:a) std::cout<<v.toDouble()<<" ";
+                  std::cout<<std::endl;
+                }
+                check(icn->grab().save(out.filePath("ICN_All_Three_Window.png")),"02412 ICN window capture");
+                check(icn->saveIcnPng(out.filePath("ICN_All_Three_Graphs.png")),"02412 ICN actual export");
+                view->setCurrentIndex(3);
+                icn->resize(before);
+                QApplication::processEvents();
+              }
+          ''')
+          insert('tests/navigation_tests.cpp',
+              '   result["independent_cache_inputs"]=cacheInputTimings();\n', r'''
+             if(!qEnvironmentVariable("SPARAMVIEW_02412_EVIDENCE").isEmpty()){
+               QDir out(qEnvironmentVariable("SPARAMVIEW_02412_EVIDENCE"));
+               if(windowUnderTest.resultRows.empty()) throw si::Error("02412 TDR results absent");
+               windowUnderTest.table->clearSelection();
+               windowUnderTest.table->selectRow(0);
+               settle(windowUnderTest);
+               windowUnderTest.setWorkspaceMode(1);
+               windowUnderTest.resize(1440,960);
+               settle(windowUnderTest);
+               auto &snap=windowUnderTest.plot->snapshot;
+               if(snap.metric!=si::Metric::TDR || snap.curves.size()!=1 ||
+                  snap.settings.markers<=0 || windowUnderTest.markerBox->currentIndex()==3)
+                 throw si::Error("02412 expected one actual TDR curve and enabled marker selector");
+               double x=si::NaN,y=si::NaN;
+               for(const auto &p:snap.curves.front().peaks) {
+                 if(p.global && !p.manual && std::isfinite(p.x) && std::isfinite(p.y)){x=p.x;y=p.y;break;}
+               }
+               if(!std::isfinite(x)||!std::isfinite(y)) throw si::Error("02412 automatic peak absent");
+               windowUnderTest.plot->resetView();
+               settle(windowUnderTest);
+               auto range=graphXRange(snap);
+               if(x<range.first || x>range.second){
+                 windowUnderTest.plot->setView(std::max(0.0,x-0.4e-9),x+0.4e-9);
+                 windowUnderTest.zoom(snap.viewStart,snap.viewStop);
+                 settle(windowUnderTest);
+                 range=graphXRange(snap);
+               }
+               auto yrange=graphYRange(snap);
+               if(x<range.first || x>range.second || y<yrange.first || y>yrange.second)
+                 throw si::Error("02412 peak outside plot bounds");
+               windowUnderTest.plot->repaint();
+               if(!windowUnderTest.grab().save(out.filePath("TDR_Peak_Marker_Window.png")) ||
+                  !graphImage(snap,QSize(2400,1400)).save(out.filePath("TDR_Peak_Marker_Graph.png")))
+                 throw si::Error("02412 TDR capture failed");
+               std::cout<<"02412 TDR automatic global peak time_s="<<std::setprecision(17)<<x
+                        <<" y="<<y<<" selector="<<windowUnderTest.markerBox->currentText().toStdString()
+                        <<" markers_setting="<<snap.settings.markers<<" count="<<snap.curves.front().peaks.size()
+                        <<" range_s="<<range.first<<","<<range.second<<std::endl;
+               std::cout<<"02412 TDR fixture SHA256 "<<si::sha256File(file)<<std::endl;
+             }
+          ''')
+          PY
+          git diff --check
+          test "$(git diff --name-only | sort | paste -sd, -)" = 'tests/channel_analysis/channel_gui_tests.cpp,tests/navigation_tests.cpp'
+          git diff --binary > evidence/capture-only.patch
+      - name: Install Qt6 and build two capture harnesses only
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev fonts-nanum fonts-noto-cjk xvfb xauth
+          pkg-config --modversion Qt6Widgets | tee evidence/qt-version.txt
+          cmake -S . -B build-capture -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-capture --target si_channel_gui_tests si_navigation_tests --parallel 2
+          sha256sum build-capture/si_channel_gui_tests build-capture/si_navigation_tests > evidence/executables.sha256
+      - name: Run ICN and TDR real GUI capture independently
+        shell: bash
+        run: |
+          set -uo pipefail
+          export SPARAMVIEW_02412_EVIDENCE="$PWD/evidence"
+          export SPARAMVIEW_ANALYSIS_CAPTURE_FONT="$PWD/build-capture/fonts/NanumGothic-Regular.ttf"
+          export QT_QPA_PLATFORM=offscreen
+          build-capture/si_channel_gui_tests 2>&1 | tee evidence/icn-run.log
+          icn=$?
+          build-capture/si_navigation_tests "$RUNNER_TEMP/nav-02412" 2>&1 | tee evidence/tdr-run.log
+          tdr=$?
+          printf 'icn=%s\ntdr=%s\n' "$icn" "$tdr" > evidence/exit-codes.txt
+          test "$icn" -eq 0 && test "$tdr" -eq 0 || exit 1
+          test -s evidence/ICN_All_Three_Graphs.png && test -s evidence/ICN_All_Three_Window.png
+          test -s evidence/TDR_Peak_Marker_Window.png && test -s evidence/TDR_Peak_Marker_Graph.png
+          sha256sum evidence/*.png > evidence/images.sha256
+      - name: Upload actual images and provenance even on failure
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: 02412-isolated-visual-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
