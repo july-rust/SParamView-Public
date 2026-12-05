@@ -1,3 +1,5 @@
+#include "project_json.hpp"
+
 void MainWindow::newWorkspace() {
   if (busy) return;
   // Refuse to retire a directory that no longer belongs to this session.
@@ -119,6 +121,7 @@ void MainWindow::saveProject(bool as) {
                            {"geometry",
                             QString::fromLatin1(saveGeometry().toBase64())}}}};
     const auto projectJsonBytes = QJsonDocument(obj).toJson();
+    sparamview::requireProjectJsonSize(projectJsonBytes.size(), "Project file is too large");
     ProtectedSaveFile file(path, protectedOutputPaths(false));
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(projectJsonBytes) != projectJsonBytes.size() || !file.commit())
@@ -136,18 +139,12 @@ void MainWindow::loadProject(QString path, bool rememberDirectory) {
   if (busy)
     return;
   try {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-      throw si::Error("Cannot open project");
-    if (file.size() > 16 * 1024 * 1024)
-      throw si::Error("Project file is too large");
-    QJsonParseError err;
-    auto doc = QJsonDocument::fromJson(file.readAll(), &err);
-    if (err.error != QJsonParseError::NoError ||
-        doc["format"].toString() != "SIAnalyzerProject" ||
-        doc["schema"].toInt() != 1)
+    auto obj = sparamview::readBoundedProjectJson(
+        path, "Cannot open project", "Project file is too large",
+        "Invalid/unsupported project format");
+    if (obj["format"].toString() != "SIAnalyzerProject" ||
+        obj["schema"].toInt() != 1)
       throw si::Error("Invalid/unsupported project format");
-    auto obj = doc.object();
     auto sources = obj["revisions"].toArray();
     auto loaded = std::make_shared<std::vector<Revision>>();
     QDir base = QFileInfo(path).absoluteDir();
@@ -307,37 +304,42 @@ void MainWindow::preset(bool save) {
                                             "JSON (*.json)");
     if (path.isEmpty())
       return;
-    if (save) {
-      auto obj = settingsJson(settings);
-      QJsonObject only{{"format", "SIAnalyzerLimitPreset"},
-                       {"limits", obj["limits"]},
-                       {"targetOhm", obj["targetOhm"]},
-                       {"tdrLimit", obj["tdrLimit"]},
-                       {"tolerancePercent", obj["tolerancePercent"]}};
-      const auto bytes = QJsonDocument(only).toJson();
-      ProtectedSaveFile f(path, protectedOutputPaths());
-      if (!f.open(QIODevice::WriteOnly) ||
-          f.write(bytes) != bytes.size() || !f.commit())
-        throw si::Error("Preset save failed");
-    } else {
-      QFile f(path);
-      if (!f.open(QIODevice::ReadOnly))
-        throw si::Error("Cannot open preset");
-      auto obj = QJsonDocument::fromJson(f.readAll()).object();
-      if (obj["format"].toString() != "SIAnalyzerLimitPreset")
-        throw si::Error("Not an SParamView limit preset");
-      syncSettings();
-      auto current = settingsJson(settings);
-      for (auto key : {"limits", "targetOhm", "tdrLimit", "tolerancePercent"})
-        current[key] = obj[key];
-      settings = settingsFromJson(current);
-      applySettings();
-      dirty = true;
-    }
-    sparamview::preferences::rememberFile(path);
+    presetFile(save, path);
   } catch (const std::exception &e) {
     error(qs(e.what()));
   }
+}
+// Selected-path operation shared by the menu and deterministic regression tests.
+// The save caller synchronizes UI settings before file selection, as before.
+void MainWindow::presetFile(bool save, const QString &path) {
+  if (save) {
+    auto obj = settingsJson(settings);
+    QJsonObject only{{"format", "SIAnalyzerLimitPreset"},
+                     {"limits", obj["limits"]},
+                     {"targetOhm", obj["targetOhm"]},
+                     {"tdrLimit", obj["tdrLimit"]},
+                     {"tolerancePercent", obj["tolerancePercent"]}};
+    const auto bytes = QJsonDocument(only).toJson();
+    sparamview::requireProjectJsonSize(bytes.size(), "Preset file is too large");
+    ProtectedSaveFile f(path, protectedOutputPaths());
+    if (!f.open(QIODevice::WriteOnly) ||
+        f.write(bytes) != bytes.size() || !f.commit())
+      throw si::Error("Preset save failed");
+  } else {
+    auto obj = sparamview::readBoundedProjectJson(
+        path, "Cannot open preset", "Preset file is too large",
+        "Not an SParamView limit preset");
+    if (obj["format"].toString() != "SIAnalyzerLimitPreset")
+      throw si::Error("Not an SParamView limit preset");
+    syncSettings();
+    auto current = settingsJson(settings);
+    for (auto key : {"limits", "targetOhm", "tdrLimit", "tolerancePercent"})
+      current[key] = obj[key];
+    settings = settingsFromJson(current);
+    applySettings();
+    dirty = true;
+  }
+  sparamview::preferences::rememberFile(path);
 }
 void MainWindow::frequencyLimit() {
   if (displayed == si::Metric::TDR) {

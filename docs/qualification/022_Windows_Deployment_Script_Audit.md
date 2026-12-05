@@ -1,0 +1,15 @@
+# 022 — Windows deployment script audit (REL-04 and REL-05)
+
+Baseline: 573d36fe352bc25c35591468db4bd8a6a65548ee. All CI #744 nonpublication jobs, Qt/source audit #10, CodeQL #99 and file-preservation audit #53 passed; 78/78 Core and sanitizer, 90 original paired cache rows. Exact source archive verified against artifact 15454345186 SHA-256 76f9942465acea1af7c773ba47a80b2b35d5e47cee9bf22aa318b5df305eac24.
+
+## REL-04: repeated deployment tail
+
+scripts/build_windows.ps1 has 617 lines at baseline. Its 133-line block starting with ProductName validation and ending with Validation metadata is byte-identical four times, separated by blank lines. Original x64 job log [CI #744](https://github.com/july-rust/SParamView-Public/actions/runs/46578550068/job/142411399832) confirms actual 97/97 CTest and Ready/Validation metadata outputs four times (05:06:47, 05:07:32, 05:08:15, 05:08:59 UTC). Cross-deployment similarly repeats install/deploy. Each extra tail can delete and recreate the deployment root, rerun tests and replace evidence. Removed exactly three duplicate tails (402 lines including separators), then added the explicit routing helper and adjusted target-specific runtime selection. Final script 234 lines. The initial CMake build and single complete deploy/test/architecture verification retained. No changes to the application's numerical code.
+
+## REL-05: target-native CRT
+
+The direct deployment branch selected the x64 Visual Studio component and x64 Microsoft.VC143.CRT folder even on a native ARM64 OS. The full PE gate would reject copied x64 DLLs, but only after unnecessary deployment failure. A pure routing helper now selects the CRT folder and Visual Studio component based on target architecture, and uses existing host-tool deployment when an ARM64 target kit lacks windeployqt or the OS is not ARM64. Native ARM64 target deployment suppresses software OpenGL and uses the existing deploy_arm64_crt.py PE/dependency selection, including rejection of an unavailable imported CRT. x64 retains its existing verification and copy path. No architecture gate weakened.
+
+## Qualification scope
+
+Local exact-source static reproduction of both defects and byte comparison of repeated tails passed. Corrected file Git blob 4b247bc35451de37f8a9cc33b87fa3b71a1628f3 matches locally inspected bytes. PowerShell not installed in local Linux working environment; new parser/routing test is wired into both Windows matrix jobs and native ARM64 package gate. Six cases exercise x64/ARM64 OS/target/tool availability, exact CRT/component selection, and single deploy/test/metadata phases. Actual corrected script x64 build and ARM64 cross-build will be exercised by CI; native ARM64 direct-build path is distinct from executing an ARM64 package produced on x64. Do not claim full native direct-build qualification based solely on the routing test. Historical MinGW and legacy prepare_arm64_release.ps1 (old version/sample baseline) paths remain unqualified and must not be used as release evidence. New REL-04/05 required by final receipt. No release or main merge.

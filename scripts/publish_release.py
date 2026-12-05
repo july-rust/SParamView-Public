@@ -317,6 +317,57 @@ def validated_ci_only_v131(endpoint, repo, version, existing, ref, commit):
                     and item.get('filename') in allowed for item in files)
             and len(files) == len({item['filename'] for item in files}))
 
+# 022 release gate: the current engineering candidate is not authorization
+# to publish v1.4.5. The receipt excludes its own Git blob from the fingerprint,
+# allowing a separate evidence-only commit without blessing later code changes.
+AUDIT_022_RECEIPT = 'docs/qualification/022_Final_Release_Receipt.json'
+AUDIT_022_DEFECTS = frozenset(('CLI-01','CLI-02','NET-06','NET-07','NET-08','PERF-01','REL-04','REL-05','SEC-01','APP-01','APP-02','APP-03','APP-04',
+    'NET-01','NET-02','NET-03','NET-04','NET-05','ADV-01','EYE-01',
+    'GUI-01','GUI-02','REL-01','REL-02','REL-03','DOC-01','DOC-02'))
+AUDIT_022_LIMITS = frozenset(('EYE-02','EYE-03'))
+AUDIT_022_GATES = frozenset(('original_019_full_replay','private_s36p_replay',
+    'full_source_audit','paired_performance','native_three_platforms',
+    'package_contents_and_runtime_inventory','documentation_and_images',
+    'predecessor_asset_integrity','existing_release_ci_only_route',
+    'security_and_sanitizers','final_independent_review'))
+
+def qualification_tree_fingerprint():
+    entries = subprocess.check_output(['git','ls-tree','-r','-z','HEAD']).split(b'\0')
+    retained = []
+    for entry in entries:
+        if not entry:
+            continue
+        _, name = entry.split(b'\t', 1)
+        if name != AUDIT_022_RECEIPT.encode('utf-8'):
+            retained.append(entry)
+    if not retained:
+        raise RuntimeError('022 source tree inventory is empty')
+    return hashlib.sha256(b'\0'.join(sorted(retained))+b'\0').hexdigest()
+
+def require_022_release_qualification(version, receipt_path=None):
+    if version != '1.4.5':
+        return
+    path = Path(receipt_path or AUDIT_022_RECEIPT)
+    if not path.is_file():
+        raise RuntimeError('022 final qualification receipt missing; v1.4.5 publication blocked')
+    try:
+        receipt = json.loads(path.read_text(encoding='utf-8'))
+        if receipt['schema'] != 1 or receipt['version'] != version or receipt['status'] != 'QUALIFIED':
+            raise ValueError('incorrect schema, version or overall status')
+        if receipt['source_tree_sha256'] != qualification_tree_fingerprint():
+            raise ValueError('qualified source tree differs from publication checkout')
+        for field, ids, verdict in (('defects',AUDIT_022_DEFECTS,'PASS'),
+                                    ('physical_limitations',AUDIT_022_LIMITS,'LIMITATION_QUALIFIED'),
+                                    ('gates',AUDIT_022_GATES,'PASS')):
+            rows = receipt[field]
+            if set(rows) != ids:
+                raise ValueError(field+' does not contain the exact mandatory IDs')
+            for identifier, row in rows.items():
+                if row['status'] != verdict or not isinstance(row['evidence'],str) or not row['evidence'].strip():
+                    raise ValueError(identifier+' incomplete or lacks evidence reference')
+    except (KeyError,TypeError,ValueError,OSError) as error:
+        raise RuntimeError('022 final qualification incomplete; v1.4.5 publication blocked: '+str(error)) from error
+
 def main():
     version, commit, repo = (os.environ[k] for k in
                              ('SPARAMVIEW_VERSION', 'GITHUB_SHA', 'GITHUB_REPOSITORY'))
@@ -325,6 +376,7 @@ def main():
     actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     if actual != commit:
         raise RuntimeError('Checkout and build commit differ')
+    require_022_release_qualification(version)
     tag = 'v' + version
     endpoint = f'repos/{repo}'
     existing = api(f'{endpoint}/releases/tags/{tag}', missing=True)
@@ -348,6 +400,8 @@ def main():
     jobs = api(f'{endpoint}/actions/runs/{os.environ["GITHUB_RUN_ID"]}/jobs?per_page=100')['jobs']
     required = ['Version and release consistency', 'Core quality gates', 'Windows x64',
                 'Windows ARM64', 'Native Windows ARM64 packaged-binary gate', 'macOS Apple Silicon arm64']
+    if version == '1.4.5':
+        required.append('Original 019 Linux GUI and export replay')
     gates = {}
     for name in required:
         matching = [job for job in jobs if job['name'] == name]
@@ -362,9 +416,26 @@ def main():
 
     output = Path('release-assets')
     output.mkdir(exist_ok=True)
+    if version == '1.4.5':
+        from qt_release_runtime import DIFFS, SOURCE_NAME, verify_zip
+        source = Path('package/macos') / SOURCE_NAME
+        source_receipt = json.loads(source.with_name(SOURCE_NAME+'.json').read_text(encoding='utf-8'))
+        if (source_receipt.get('source_diff_sha256_normalized') != DIFFS
+                or source_receipt.get('commit') != commit
+                or source_receipt.get('run_id') != os.environ['GITHUB_RUN_ID']
+                or source_receipt.get('name') != SOURCE_NAME
+                or source_receipt.get('sha256') != sha(source)
+                or source_receipt.get('bytes') != source.stat().st_size):
+            raise RuntimeError('Missing exact corresponding Qt source archive')
+        import shutil
+        shutil.copyfile(source, output/SOURCE_NAME)
+        shutil.copyfile(source.with_name(SOURCE_NAME+'.json'), output/(SOURCE_NAME+'.json'))
     for arch in ('x64', 'ARM64'):
         folder = Path('package/windows-' + arch.lower())
         user, qa = verify_windows_candidate(folder, version, commit, arch)
+        if version == '1.4.5':
+            for package in (user, qa):
+                verify_zip(package, 'windows-'+arch.lower(), commit, os.environ['GITHUB_RUN_ID'])
         evidence_root = Path('package/evidence')
         receipts = [json.loads(p.read_text(encoding='utf-8')) for p in evidence_root.rglob('user-package-smoke.json')]
         matching = [r for r in receipts if r.get('platform') == arch]
@@ -390,6 +461,8 @@ def main():
         shutil.copyfile(source, output/name)
     with zipfile.ZipFile(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip') as archive:
         check_provenance(json.loads(archive.read('SParamView.app/Contents/Resources/build-provenance.json')), version, commit)
+    if version == '1.4.5':
+        verify_zip(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip', 'macos-arm64', commit, os.environ['GITHUB_RUN_ID'])
     for language in ('EN', 'KO'):
         shutil.copyfile(f'docs/USER_GUIDE_{language}.md', output/f'SParamView_User_Guide_{language}_v{version}.md')
     shutil.copyfile('README_FIRST.txt', output/f'README_FIRST_v{version}.txt')

@@ -1,5 +1,7 @@
 #include "si/core.hpp"
 #include <chrono>
+#include <charconv>
+#include <string_view>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -7,6 +9,17 @@
 #include <system_error>
 using namespace si;
 namespace {
+// Public CLI ports are one-based decimal integers. Only the channel
+// command's optional endpoints may use 0 (internal sentinel -1).
+int parsePort(std::string_view token, bool optional) {
+  unsigned int value = 0;
+  const auto parsed = std::from_chars(token.data(), token.data()+token.size(), value);
+  if (token.empty() || parsed.ec != std::errc() || parsed.ptr != token.data()+token.size() ||
+      value > static_cast<unsigned int>(std::numeric_limits<int>::max()) ||
+      (!optional && value == 0))
+    throw Error("Invalid CLI port: " + std::string(token));
+  return value == 0 ? -1 : static_cast<int>(value)-1;
+}
 struct CommandCache {
   fs::path directory;
   CommandCache() {
@@ -34,15 +47,21 @@ struct CommandCache {
 }
 int main(int argc, char **argv) {
   try {
-    if (argc < 3) {
+    if (argc == 1 || (argc == 2 && (std::string_view(argv[1]) == "--help" ||
+                                    std::string_view(argv[1]) == "-h"))) {
       std::cout
           << "SParamView " << version
           << "\ninspect file.sNp [cache-dir]\ntrace file.sNp response-port "
              "stimulus-port output.csv [cache-dir]\nchannel file.sNp NearP "
-             "NearN FarP FarN RL|IL|TDR output.csv [reference|resistor|split|open|short]\n";
+             "NearN FarP FarN RL|IL|TDR output.csv [reference|resistor|split|open|short]\n"
+          << "Ports are positive decimal integers; 0 means an absent optional channel endpoint.\n";
       return 0;
     }
     std::string command = argv[1];
+    const bool validArgs = ((command == "inspect" || command == "benchmark") && (argc == 3 || argc == 4)) ||
+                           (command == "trace" && (argc == 6 || argc == 7)) ||
+                           (command == "channel" && (argc == 9 || argc == 10));
+    if (!validArgs) throw Error("Invalid command/arguments");
     auto src = pathFromUtf8(argv[2]);
     std::unique_ptr<CommandCache> commandCache;
     fs::path dir;
@@ -80,7 +99,7 @@ int main(int argc, char **argv) {
       return 0;
     }
     if (command == "trace" && argc >= 6) {
-      int i = std::stoi(argv[3]) - 1, j = std::stoi(argv[4]) - 1;
+      int i = parsePort(argv[3], false), j = parsePort(argv[4], false);
       auto f = cache->frequencies();
       auto s = cache->trace({{i, 1}}, {{j, 1}});
       auto outputPath = pathFromUtf8(argv[5]);
@@ -96,10 +115,10 @@ int main(int argc, char **argv) {
       requireSafeOutput(outputPath, {src});
       Channel c;
       c.id = c.name = "Test";
-      c.nearP = std::stoi(argv[3]) - 1;
-      c.nearN = std::stoi(argv[4]) - 1;
-      c.farP = std::stoi(argv[5]) - 1;
-      c.farN = std::stoi(argv[6]) - 1;
+      c.nearP = parsePort(argv[3], false);
+      c.nearN = parsePort(argv[4], true);
+      c.farP = parsePort(argv[5], true);
+      c.farN = parsePort(argv[6], true);
       validateMapping({c}, m);
       std::string kind = argv[7];
       if (kind != "RL" && kind != "IL" && kind != "TDR")

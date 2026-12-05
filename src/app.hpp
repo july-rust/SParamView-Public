@@ -237,6 +237,7 @@ private:
   void savePng();
   void saveCsv();
   void preset(bool save);
+  void presetFile(bool save, const QString &path);
   void frequencyLimit();
   void compareRevisions();
   void loadDemo();

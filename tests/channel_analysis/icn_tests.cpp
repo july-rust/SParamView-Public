@@ -34,6 +34,17 @@ double independentPsd(double frequency,const IcnSettings &s) {
   return 2*std::pow(s.txPeakToPeakV/2,2)/s.symbolRateHz*sinc*sinc/
          (1+std::pow(frequency/s.rxBandwidthHz,2));
 }
+// Independent composite Simpson rule on the continuous piecewise-linear
+// model; unlike the original endpoint trapezoid, it resolves the weighting
+// even when H has only two measured samples. Existing pointwise checks and
+// relative tolerances below are retained.
+template<class F> long double simpson(long double lo,long double hi,const F &f) {
+  constexpr int n=4096;
+  const long double step=(hi-lo)/n;
+  long double sum=f(lo)+f(hi);
+  for(int i=1;i<n;++i) sum+=(i%2?4:2)*f(lo+step*i);
+  return sum*step/3;
+}
 }
 int main() {
   try {
@@ -45,9 +56,24 @@ int main() {
     const auto &freq=single.value->frequencyHz;
     double golden=0;
     for(size_t i=1;i<freq.size();++i)
-      golden+=0.5*(independentPsd(freq[i-1],s)+independentPsd(freq[i],s))*
-              (freq[i]-freq[i-1])*0.01;
-    close(single.value->totalRmsV,std::sqrt(golden),1e-12,"Trapezoidal independent oracle");
+      golden+=double(simpson(freq[i-1],freq[i],[&](long double f) {
+        return 0.01L*independentPsd(double(f),s);
+      }));
+    close(single.value->totalRmsV,std::sqrt(golden),1e-12,"Continuous independent oracle");
+    // Audit 019 ADV-01: old 2/3-point results were 80/56.5685 mV,
+    // both exceeding the 40 mV unfiltered upper bound.
+    auto audit=s; audit.stopHz=8e9; audit.symbolRateHz=2e9;
+    audit.riseTimeSeconds=30e-12; audit.rxBandwidthHz=5e9;
+    for(int samples : {2,3,9,65}) {
+      auto trace=flat(.1);
+      trace.frequencyHz.resize(samples); trace.transfer.assign(samples,si::Complex(.1,0));
+      for(int i=0;i<samples;++i) trace.frequencyHz[i]=8e9*i/(samples-1);
+      const auto result=calculateIcn({{"A",IcnEnd::Next,trace}},audit);
+      require(result.usable(),"ADV-01 usable");
+      close(result.value->totalRmsV,0.038540107673562055,1e-10,"ADV-01 independent continuous reference");
+      require(result.value->totalRmsV<=.04,"ADV-01 physical upper bound");
+      close(result.value->nextRmsV,result.value->aggressors[0].rmsV,1e-12,"ADV-01 path/group consistency");
+    }
     auto multi=calculateIcn({{"A",IcnEnd::Next,flat(0.1)},
                             {"B",IcnEnd::Fext,flat(0.2)}},s);
     close(multi.value->totalRmsV,single.value->totalRmsV*std::sqrt(5.0),1e-12,
@@ -76,7 +102,7 @@ int main() {
     const std::array<long double,4> re{0.2L,0.3L,-0.1L,0.26L};
     const std::array<long double,4> im{0.0L,-0.2L,0.4L,0.16L};
     const long double pi=std::acos(-1.0L);
-    long double integral=0, prev=0;
+    long double integral=0;
     require(d.frequencyHz.size()==f.size(),"Exact clipped grid size");
     for(size_t i=0;i<f.size();++i) {
       const long double z=pi*f[i]/4e9L;
@@ -84,8 +110,16 @@ int main() {
       const long double rx=f[i]/1e9L;
       const long double psd=0.32L/4e9L*std::pow(std::sin(z)/z,2)*
           std::exp(-edge*edge)/(1+rx*rx)*(re[i]*re[i]+im[i]*im[i]);
-      if(i) integral+=(prev+psd)*(f[i]-f[i-1])/2;
-      prev=psd;
+      if(i) integral+=simpson(f[i-1],f[i],[&](long double hz) {
+        const long double t=(hz-f[i-1])/(f[i]-f[i-1]);
+        const long double real=(1-t)*re[i-1]+t*re[i];
+        const long double imag=(1-t)*im[i-1]+t*im[i];
+        const long double x=pi*hz/4e9L;
+        const long double e=2*pi*hz*80e-12L/2.5631031310892007L;
+        const long double r=hz/1e9L;
+        return 0.32L/4e9L*std::pow(std::sin(x)/x,2)*std::exp(-e*e)/
+            (1+r*r)*(real*real+imag*imag);
+      });
       close(d.frequencyHz[i],double(f[i]),1e-13,"Clipped bin");
       require(std::abs(d.nextDensityV2Hz[i]-double(psd))<=1e-23+1e-12*double(psd),"Complex Gaussian RX PSD");
       close(d.nextPowerDb[i],double(10*std::log10(re[i]*re[i]+im[i]*im[i])),1e-12,"Complex power");
@@ -109,6 +143,8 @@ int main() {
     auto rejects=[&](const std::vector<IcnAggressorInput>& a,const IcnSettings &cfg) {
       try {(void)calculateIcn(a,cfg);return false;} catch(const si::Error&) {return true;}
     };
+    auto budget=s;budget.symbolRateHz=1;
+    require(rejects({{"A",IcnEnd::Next,flat(.1)}},budget),"Integration budget rejected");
     many.push_back({"overflow",IcnEnd::Next,flat(0.1)});
     require(rejects(many,s),"33 paths rejected");
     auto outside=s; outside.startHz=3e9;outside.stopHz=4e9;
@@ -155,14 +191,10 @@ int main() {
     const auto autoResult=calculateIcn(autoPaths,automatic);
     const auto manualResult=calculateIcn(autoPaths,explicitSettings);
     close(autoResult.value->totalRmsV,manualResult.value->totalRmsV,1e-12,"auto/manual ICN RMS");
-    double autoPower=0,previousPsd=0;
-    for(size_t i=0;i<autoTrace.frequencyHz.size();++i) {
-      const double autoFrequency=autoTrace.frequencyHz[i];
-      const double edge=2*std::acos(-1.)*autoFrequency*30e-12/2.5631031310892007;
-      const double p=0.05*independentPsd(autoFrequency,explicitSettings)*std::exp(-edge*edge);
-      if(i) autoPower+=0.5*(p+previousPsd)*(autoFrequency-autoTrace.frequencyHz[i-1]);
-      previousPsd=p;
-    }
+    const double autoPower=double(simpson(0,2e9,[&](long double hz) {
+      const long double edge=2*std::acos(-1.L)*hz*30e-12L/2.5631031310892007L;
+      return .05L*independentPsd(double(hz),explicitSettings)*std::exp(-edge*edge);
+    }));
     close(autoResult.value->totalRmsV,std::sqrt(autoPower),1e-12,"auto independent PSD integral");
     auto variation=automatic;variation.txPeakToPeakV*=1.1;
     close(calculateIcn(autoPaths,variation).value->totalRmsV,1.1*autoResult.value->totalRmsV,1e-12,"auto amplitude sensitivity");

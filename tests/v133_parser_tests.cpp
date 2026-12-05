@@ -34,6 +34,37 @@ int main() {
   TestDirectoryCleanup cleanup{dir};
   try {
     const auto cacheDir = dir / "cache";
+    // Exact five 019 invalid fixtures plus independent positive controls.
+    const auto reject = [&](const std::string &name,const std::string &body) {
+      bool rejected=false;
+      try { (void)Cache::open(write(dir,name,body),cacheDir,nullptr,true); }
+      catch(const Error &) { rejected=true; }
+      require(rejected,"022 parser accepted "+name);
+    };
+    reject("invalid_two_units.s1p","# GHz Hz S RI R 50\n1 .1 0\n");
+    reject("invalid_multi_R_not_last.s2p","# R 50 75 Hz S RI\n1 0 0 1 0 1 0 0 0\n");
+    reject("invalid_empty_mixed.s1p","[Version] 2.1\n# Hz S RI\n[Number of Ports] 1\n"
+           "[Number of Frequencies] 1\n[Mixed-Mode Order]\n[Network Data]\n1 .1 0\n[End]\n");
+    reject("invalid_legacy_record_shift.s1p","# Hz S RI R 50\n1 .2\n0 2 .3 0\n");
+    reject("invalid_legacy_bracket.s1p","# Hz S RI R 50\n1 .1 0\n[End]\n");
+    reject("invalid_formats.s1p","# Hz S RI MA R 50\n1 .1 0\n");
+    reject("invalid_two_records.s1p","# Hz S RI\n1 .1 0 2 .2 0\n");
+    reject("invalid_split_two.s2p","# Hz S RI\n1 .1 0 .2 0\n.3 0 .4 0\n");
+    const auto reordered=Cache::open(write(dir,"reordered.s1p","# S R 100 GHz RI\n1 .1 0\n"),cacheDir);
+    require(reordered->meta().points==1 && reordered->meta().reference[0]==100,
+            "022 valid reordered single R rejected");
+    const auto multiRef=Cache::open(write(dir,"multi_ref.s2p","# S Hz RI R 50 75\n1 .1 0 .2 0 .3 0 .4 0\n"),cacheDir);
+    require(multiRef->meta().version=="1.1" && multiRef->meta().reference[1]==75,
+            "022 valid final multi R rejected");
+    for(const std::string version : {"2.0","2.1"}) {
+      const auto modern=Cache::open(write(dir,"modern_"+version+".ts",
+          "[Version] "+version+"\n# Hz S RI\n[Number of Ports] 1\n"
+          "[Number of Frequencies] 2\n[Network Data]\n1 .2\n0 2 .3 0\n[End]\n"),cacheDir);
+      require(modern->meta().points==2,"022 valid modern multiline rejected");
+    }
+    const auto wide=Cache::open(write(dir,"vendor_wide.s3p",
+          "# Hz S RI\n1 .1 0 .2 0 .3 0 .4 0 .5 0 .6 0 .7 0 .8 0 .9 0\n"),cacheDir);
+    require(wide->meta().points==1,"022 prior unambiguous wide legacy compatibility");
     for (const auto &name : {"S1 S2", "s1 s2", "D1,2 C1,2"}) {
       const auto c = Cache::open(write(dir,"valid.ts",mixed(name)),cacheDir,nullptr,true);
       require(c->meta().ports == 2 && c->meta().points == 1,

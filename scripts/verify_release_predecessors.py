@@ -1,0 +1,38 @@
+"""Read-only protection of all official predecessor tags/releases/assets."""
+import json
+import os
+from pathlib import Path
+from publish_release import api, publication_needed
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    expected = json.loads((root/'docs/qualification/022_predecessor_releases.json').read_text(encoding='utf-8'))
+    repo = os.environ['GITHUB_REPOSITORY']
+    seen = set()
+    total = 0
+    for entry in expected['releases']:
+        tag = entry['tag']
+        if tag in seen:
+            raise RuntimeError('Duplicate baseline tag: ' + tag)
+        seen.add(tag)
+        release = api(f'repos/{repo}/releases/tags/{tag}')
+        ref = api(f'repos/{repo}/git/ref/tags/{tag}')['object']
+        actual = sorted(({k:a.get(k) for k in ('name','id','size','digest')} for a in release['assets']), key=lambda a:a['name'])
+        if (release['id'] != entry['release_id'] or release['tag_name'] != tag
+                or release['draft'] != entry['draft'] or release['prerelease'] != entry['prerelease']
+                or release['target_commitish'] != entry['target_commitish']
+                or {k:ref[k] for k in ('type','sha')} != entry['ref']
+                or actual != entry['assets']):
+            raise RuntimeError('Predecessor release, tag or assets changed: ' + tag)
+        total += len(actual)
+        print(f'PASS: {tag}: release identity, tag object, {len(actual)} asset metadata/digests unchanged')
+    # Exercise the actual API-backed decision from the publishing workflow,
+    # not a mock. The older 695 failure must now take the CI-only branch.
+    for version in ('1.4.3', '1.4.4'):
+        if publication_needed(repo, version):
+            raise RuntimeError('Existing official release must not be republished: '+version)
+        print('PASS: existing v'+version+' publication_needed=False (read-only)')
+    print(f'PASS: {len(seen)} predecessor releases, {total} assets')
+
+if __name__ == '__main__':
+    main()

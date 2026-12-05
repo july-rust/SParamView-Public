@@ -1,0 +1,211 @@
+name: Audit 022 exact Qt and source inspection evidence
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'include/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'CMakeLists.txt'
+      - 'docs/**'
+      - '.github/workflows/audit-022-source-and-qt.yml'
+permissions:
+  contents: read
+concurrency:
+  group: audit022-source-qt-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source:
+    if: github.head_ref == 'fix/022-audit-remediation'
+    name: Original source and static diagnostic evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Archive exact public tracked source only
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/audit022-source"
+          out="$RUNNER_TEMP/audit022-source"
+          git rev-parse HEAD > "$out/commit.txt"
+          git archive --format=zip HEAD > "$out/source.zip"
+          sha256sum "$out/source.zip" > "$out/source.sha256"
+          git ls-files '*.cpp' '*.cc' | sort > "$out/static-input.txt"
+      - name: Install independent static analyzer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cppcheck
+      - name: Run full tracked C++ input static diagnostic scan
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/audit022-source"
+          cppcheck --version > "$out/cppcheck-version.txt"
+          cppcheck --std=c++20 --enable=warning,performance,portability --platform=unix64 --library=qt -j2 -Iinclude -Isrc --file-list="$out/static-input.txt" --xml --xml-version=2 > "$out/cppcheck-progress.log" 2> "$out/cppcheck.xml"
+          python3 - "$out" <<'PY'
+          import json, pathlib, sys, xml.etree.ElementTree as ET
+          out=pathlib.Path(sys.argv[1])
+          errors=ET.parse(out/'cppcheck.xml').findall('.//error')
+          summary={'inputs':len((out/'static-input.txt').read_text().splitlines()),'diagnostics':len(errors),'status':'TRIAGE_REQUIRED','scope':'static scan completed; semantic audit and diagnostic adjudication not established'}
+          print(json.dumps(summary,indent=2))
+          (out/'summary.json').write_text(json.dumps(summary,indent=2))
+          PY
+      - name: Upload source and static evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit022-public-source-static
+          path: ${{ runner.temp }}/audit022-source/
+          if-no-files-found: error
+          retention-days: 14
+  qt682:
+    if: github.head_ref == 'fix/022-audit-remediation'
+    name: Exact Qt 6.8.2 original Linux offscreen replay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install Qt 6.8.2 and original Linux font environment
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 fonts-nanum fonts-noto-cjk
+          python -m pip install --disable-pip-version-check aqtinstall==3.3.0
+          python -m aqt install-qt linux desktop 6.8.2 linux_gcc_64 -O "$RUNNER_TEMP/qt"
+      - name: Build exact candidate with Qt 6.8.2
+        run: |
+          set -euo pipefail
+          kit="$RUNNER_TEMP/qt/6.8.2/gcc_64"
+          test "$("$kit/bin/qmake" -query QT_VERSION)" = '6.8.2'
+          cmake -S . -B build-qt682 -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$kit"
+          cmake --build build-qt682 --target si_workspace_tests si_channel_gui_tests si_audit022_physical --parallel 2
+      - name: Replay original compact geometry and advanced PNG export
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -euo pipefail
+          mkdir -p build-qt682/audit-evidence/workspace
+          out="$PWD/build-qt682/audit-evidence"
+          git rev-parse HEAD > "$out/commit.txt"
+          "$RUNNER_TEMP/qt/6.8.2/gcc_64/bin/qmake" -query QT_VERSION > "$out/qt-version.txt"
+          build-qt682/si_workspace_tests examples/demo.siproject "$out/workspace" 1440 980 2>&1 | tee "$out/workspace.log"
+          SPARAMVIEW_ANALYSIS_CAPTURE_DIR="$out/analysis-screenshots" SPARAMVIEW_ANALYSIS_CAPTURE_FONT="$PWD/build-qt682/fonts/NanumGothic-Regular.ttf" build-qt682/si_channel_gui_tests 2>&1 | tee "$out/channel-gui.log"
+      - name: Upload exact original Qt and GUI evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit022-qt682-original-replay
+          path: build-qt682/audit-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  predecessor_bytes:
+    if: github.head_ref == 'fix/022-audit-remediation'
+    name: Read-only predecessor release asset byte verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify tamper and missing-file detection
+        run: python3 tests/audit022/test_predecessor_bytes.py
+      - name: Independently download and hash all existing release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          python3 scripts/verify_predecessor_bytes.py "$RUNNER_TEMP/predecessor-bytes"
+      - name: Preserve hash comparison only, not the release binaries
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit022-predecessor-release-bytes
+          path: ${{ runner.temp }}/predecessor-bytes/
+          if-no-files-found: warn
+          retention-days: 14
+
+  qt_source_delivery:
+    if: github.head_ref == 'fix/022-audit-remediation'
+    name: Verify official Qt 6.8.3 source archive availability and integrity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Download and independently check upstream source
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/qt-source-delivery"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$out"
+          git rev-parse HEAD > "$out/commit.txt"
+          cd "$work"
+          cat > "$out/expected.sha256" <<'HASHES'
+          56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80  qtbase-everywhere-src-6.8.3.tar.xz
+          35eb516460f00f264eb504baa253432384351cf23fb9980a5857190e8deef438  qtsvg-everywhere-src-6.8.3.tar.xz
+          HASHES
+          for module in qtbase qtsvg; do
+            name="$module-everywhere-src-6.8.3.tar.xz"
+            curl --fail --location --retry 2 --max-time 300 --output "$name" "https://download.qt.io/archive/qt/6.8/6.8.3/submodules/$name"
+            sha256sum "$name" >> "$out/actual.sha256"
+          done
+          sha256sum --check "$out/expected.sha256"
+          for module in qtbase qtsvg; do
+            name="$module-everywhere-src-6.8.3.tar.xz"
+            tar -tf "$name" > "$out/$module-members.txt"
+            grep -F '/LICENSES/LGPL-3.0-only.txt' "$out/$module-members.txt"
+            grep -F '/LICENSES/GPL-3.0-only.txt' "$out/$module-members.txt"
+          done
+          printf '%s\n' 'PASS: exact official Qt source archives available; license members present. Not a certification of corresponding binary build, vulnerability closure or legal compliance.' | tee "$out/status.txt"
+      - name: Preserve source availability evidence only
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit022-qt-source-delivery
+          path: ${{ runner.temp }}/qt-source-delivery/
+          if-no-files-found: error
+          retention-days: 14
+
+  qt_685_patch_feasibility:
+    if: github.head_ref == 'fix/022-audit-remediation'
+    name: SEC-01 Qt 6.8.5 source and Linux regression build (scoped, no release)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify pinned 6.8 patch bytes and trial the official LGPL source tag
+        run: python3 tests/audit022/qt_685_patch_feasibility.py "$RUNNER_TEMP/qt685-trial" --source-root "$RUNNER_TEMP/qt685-src"
+      - name: Install native Linux Qt build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1-mesa-dev libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-cursor-dev libxcb-glx0-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-render-util0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xkb-dev libx11-xcb-dev libxext-dev libxrender-dev libxi-dev libssl-dev fonts-nanum fonts-noto-cjk
+      - name: Build shared Qt from the exact trial source and run upstream regression tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python3 tests/audit022/qt_685_source_build.py "$RUNNER_TEMP/qt685-src" "$RUNNER_TEMP/qt685-trial" "$RUNNER_TEMP/qt685-build" --app "$GITHUB_WORKSPACE"
+      - name: Retain patch and conflict evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit023-qt685-patch-feasibility
+          path: ${{ runner.temp }}/qt685-trial/
+          if-no-files-found: error
+          retention-days: 14

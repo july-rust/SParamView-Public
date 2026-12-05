@@ -268,6 +268,147 @@ struct WorkspaceProbe {
    {"margin",r.margin},{"parameter",qs(r.parameter)},{"termination",int(r.termination)}});
   return QJsonDocument(a).toJson(QJsonDocument::Compact);
  }
+
+ static void tdrCompareQualification(const QString &out) {
+  stage("024_13 TDR Compare guidance");
+  using namespace sparamview::ui_language;
+  const auto root=QDir(out).filePath("TDR_Compare");
+  check(QDir().mkpath(root),"024_13 evidence directory");
+  QTemporaryDir fixture;
+  check(fixture.isValid(),"024_13 synthetic fixture directory");
+  MainWindow w;
+  w.resize(1024,700);w.show();settle(w);
+  const QString en=QStringLiteral("TDR: The main Plot shows only the active Revision. Switch Revisions to compare traces. Simultaneous multi-Revision overlays are not supported. Use dB deltas for RL/IL/NEXT/FEXT.");
+  const QString ko=QStringLiteral("TDR: 메인 Plot에는 현재 선택된 Revision만 표시됩니다. Revision을 전환하여 Trace를 비교하십시오. 여러 Revision의 동시 Overlay는 지원하지 않습니다. RL/IL/NEXT/FEXT는 dB 차이를 사용하십시오.");
+  const QString ja=QStringLiteral("TDR: メイン Plot には選択中の Revision のみが表示されます。Revision を切り替えて Trace を比較してください。複数 Revision の同時 Overlay には対応していません。RL/IL/NEXT/FEXT には dB 差を使用してください。");
+  QJsonArray captures;
+  auto save=[&](QWidget &widget,const QString &name) {
+    const auto path=QDir(root).filePath(name);
+    const auto image=widget.grab();
+    check(!image.isNull()&&image.save(path),"024_13 screenshot save failed");
+    captures.append(QJsonObject{{"file",name},{"sha256",qs(si::sha256File(fp(path)))},
+      {"width",image.width()},{"height",image.height()}});
+  };
+  auto setLanguage=[&](const QString &name) {
+    auto *action=w.findChild<QAction *>("uiLanguage_"+name);
+    check(action!=nullptr,"024_13 language action missing");
+    action->trigger();settle(w);
+    check(code(current(&w))==name,"024_13 language selection failed");
+  };
+  auto compareMessage=[&](const QString &expected,const QString &name=QString()) {
+    QString actual;int seen=0;bool captured=name.isEmpty();
+    QTimer answers;answers.setInterval(20);
+    QObject::connect(&answers,&QTimer::timeout,&w,[&]{
+      auto *box=qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+      if(!box)return;
+      answers.stop();++seen;actual=box->text();
+      if(!name.isEmpty()){
+        const auto path=QDir(root).filePath(name);
+        const auto image=box->grab();
+        captured=!image.isNull()&&image.save(path);
+        if(captured)captures.append(QJsonObject{{"file",name},{"width",image.width()},{"height",image.height()}});
+      }
+      box->accept();
+    });
+    answers.start();w.compareRevisions();answers.stop();settle(w);
+    check(seen==1 && actual==expected && captured,"024_13 Compare diagnostic or capture mismatch");
+    if(!name.isEmpty()){
+      auto entry=captures.last().toObject();
+      entry["sha256"]=qs(si::sha256File(fp(QDir(root).filePath(name))));
+      entry["text"]=actual;captures.replace(captures.size()-1,entry);
+    }
+  };
+  auto addRevision=[&](const QString &name,const QByteArray &reflection,bool confirmed) {
+    const auto source=fixture.filePath(name+".s2p");
+    QByteArray data="# Hz S RI R 50\n";
+    for(int i=0;i<=200;++i){
+      data+=QByteArray::number(qint64(i)*100000000)+" "+reflection+" 0 .6 0 .6 0 "+reflection+" 0\n";
+    }
+    QFile file(source);
+    check(file.open(QIODevice::WriteOnly)&&file.write(data)==data.size(),"024_13 fixture write");
+    file.close();
+    si::Channel ch;ch.id=ch.name="CMP";ch.nearP=0;ch.farP=1;
+    Revision rev;rev.name=name;rev.source=source;rev.confirmed=confirmed;
+    rev.channels={ch};rev.cache=si::Cache::open(fp(source),fp(fixture.filePath(name+"-cache")));
+    w.revisions.push_back(rev);w.revisionBox->addItem(name);w.rebuildChannels();
+  };
+  auto currentCurve=[&](const std::string &revision) {
+    const auto &curves=w.plot->snapshot.curves;
+    check(w.displayed==si::Metric::TDR && w.plot->snapshot.metric==si::Metric::TDR &&
+          curves.size()==1,"024_13 expected one active TDR curve");
+    const auto &r=curves.front();
+    check(r.revision==revision && r.channelId=="CMP" && r.metric==si::Metric::TDR &&
+          r.quality!="UNSUITABLE" && std::isfinite(r.worst) && !r.plotX.empty() &&
+          r.plotX.size()==r.plotY.size() &&
+          std::all_of(r.plotY.begin(),r.plotY.end(),[](double y){return std::isfinite(y);}),
+          "024_13 active curve identity or data");
+    check(!w.resultRows.empty()&&std::all_of(w.resultRows.begin(),w.resultRows.end(),
+      [&](size_t i){return i<w.results.size()&&w.results[i].revision==revision&&w.results[i].channelId=="CMP";}),
+      "024_13 result table leaked another Revision");
+    return r;
+  };
+  auto sameCurve=[](const si::Result &a,const si::Result &b) {
+    return a.revision==b.revision && a.channelId==b.channelId && a.metric==b.metric &&
+      a.reverse==b.reverse && a.termination==b.termination && a.worst==b.worst &&
+      a.worstX==b.worstX && a.status==b.status && a.quality==b.quality &&
+      a.plotX==b.plotX && a.plotY==b.plotY;
+  };
+  setLanguage("en");
+  w.directionMode=0;
+  w.settings.tdrTerminations={si::Termination::Reference};
+  w.settings.tdrStartSeconds=0;w.settings.tdrStopSeconds=3e-9;
+  w.settings.tdrReflection=true;w.applySettings();
+  addRevision("CMP-A",".1",true);
+  w.run({si::Metric::TDR});settle(w);
+  const auto singleA=currentCurve("CMP-A"); // TC-01
+  compareMessage(QStringLiteral("Add at least two revisions.")); // TC-08
+  addRevision("CMP-B",".2",false);
+  compareMessage(QStringLiteral("Mapping confirmation required: CMP-B")); // TC-08
+  w.revisions.back().confirmed=true;
+  w.revisionBox->setCurrentIndex(1);settle(w);
+  check(w.plot->snapshot.curves.empty(),"024_13 unanalysed Revision retained stale curve");
+  const auto beforeMissing=values(w);
+  compareMessage(en); // existing two-confirmed-Revision TDR guard, even before B is analysed
+  check(w.plot->snapshot.curves.empty()&&values(w)==beforeMissing,"024_13 missing result mutated");
+  w.revisionBox->setCurrentIndex(0);settle(w);
+  w.run({si::Metric::TDR});settle(w);
+  const auto a=currentCurve("CMP-A");
+  check(sameCurve(singleA,a),"024_13 A single versus paired numeric regression"); // TC-01/12
+  check(w.revisions[0].cache->meta().sha256!=w.revisions[1].cache->meta().sha256,
+        "024_13 fixtures must differ");
+  save(w,"Revision_A.png");
+  w.revisionBox->setCurrentIndex(1);settle(w);
+  const auto b=currentCurve("CMP-B"); // TC-02/03/05/06
+  check(a.plotX==b.plotX&&a.plotY!=b.plotY&&a.worst!=b.worst,
+        "024_13 synthetic Revision curves not distinguishable");
+  save(w,"Revision_B.png");
+  w.revisionBox->setCurrentIndex(0);settle(w);
+  check(sameCurve(a,currentCurve("CMP-A")),"024_13 A/B/A restoration"); // TC-04
+  const auto numeric=values(w);const auto settingsBefore=settingsJson(w.lastSettings);
+  const auto jobs=w.lastJobs.size();const auto tab=w.tabs->currentIndex();
+  const auto rows=w.compareTable->rowCount();
+  for(const auto &pair:{std::pair<QString,QString>{"en",en},{"ko",ko},{"ja",ja}}){
+    setLanguage(pair.first);
+    compareMessage(pair.second,"Compare_"+pair.first+".png"); // TC-07/09/10/11
+    check(sameCurve(a,currentCurve("CMP-A")) && values(w)==numeric &&
+          settingsJson(w.lastSettings)==settingsBefore && w.lastJobs.size()==jobs &&
+          w.tabs->currentIndex()==tab && w.compareTable->rowCount()==rows,
+          "024_13 Compare changed analysis or view state"); // TC-12
+  }
+  setLanguage("en");
+  QJsonObject receipt{{"qt",QString::fromLatin1(qVersion())},{"platform",QGuiApplication::platformName()},
+    {"fixture_A_sha256",qs(w.revisions[0].cache->meta().sha256)},
+    {"fixture_B_sha256",qs(w.revisions[1].cache->meta().sha256)},
+    {"a_worst",a.worst},{"b_worst",b.worst},{"captures",captures},
+    {"single_paired_a_equal",true},{"a_b_a_equal",true},{"compare_nonmutation",true}};
+  QFile manifest(QDir(root).filePath("024_13.json"));
+  check(manifest.open(QIODevice::WriteOnly),"024_13 receipt open");
+  const auto bytes=QJsonDocument(receipt).toJson();
+  check(manifest.write(bytes)==bytes.size(),"024_13 receipt write");
+  manifest.close();
+  std::cout<<"024_13 TC-01--TC-12 candidate regression PASS\n"<<bytes.constData()<<std::flush;
+  w.dirty=false;
+ }
  static void compactMainWindowQualification(MainWindow &w,const QString &out) {
   stage("012_58 compact main workspace qualification");
   const auto originalSize=w.size();
@@ -1106,6 +1247,87 @@ struct WorkspaceProbe {
    auto *ja=w.findChild<QAction *>("uiLanguage_ja");
    auto *en=w.findChild<QAction *>("uiLanguage_en");
    check(ko && ja && en,"Missing stable language action");
+   // 024_16: explicit reviewed menu oracle, independent of menuText().
+   // The menu tree includes top-level actions and excludes separators.
+   struct ExpectedMenu {const char *parent,*en,*ko,*ja;};
+   const ExpectedMenu expectedMenus[]={
+    {"", "File", "파일", "ファイル"},
+    {"File", "New", "새로 만들기", "新規作成"},
+    {"File", "Open Touchstone...", "Touchstone 열기...", "Touchstoneを開く..."},
+    {"File", "Open Project...", "프로젝트 열기...", "プロジェクトを開く..."},
+    {"File", "Save Project", "프로젝트 저장", "プロジェクトを保存"},
+    {"File", "Save Project As...", "다른 이름으로 프로젝트 저장...", "名前を付けてプロジェクトを保存..."},
+    {"File", "Export Excel Workbook...", "Excel 통합 문서 내보내기...", "Excelブックをエクスポート..."},
+    {"File", "Export Plot as PNG...", "그래프를 PNG로 내보내기...", "グラフをPNGでエクスポート..."},
+    {"File", "Export Selected Trace as CSV...", "선택한 Trace를 CSV로 내보내기...", "選択したトレースをCSVでエクスポート..."},
+    {"File", "Exit", "종료", "終了"},
+    {"", "Channel Mapping", "Channel Mapping", "チャネルマッピング"},
+    {"Channel Mapping", "Edit / Confirm Mapping...", "Mapping 편집 / 확인...", "マッピングの編集 / 確認..."},
+    {"Channel Mapping", "Import Mapping CSV...", "Mapping CSV 가져오기...", "マッピングCSVをインポート..."},
+    {"Channel Mapping", "Export Mapping CSV...", "Mapping CSV 내보내기...", "マッピングCSVをエクスポート..."},
+    {"", "View", "보기", "表示"},
+    {"View", "Split View", "분할 보기", "分割表示"},
+    {"View", "Maximize Plot", "그래프 최대화", "グラフを最大化"},
+    {"View", "Maximize Results", "결과 최대화", "結果を最大化"},
+    {"View", "Channel List", "Channel 목록", "チャネル一覧"},
+    {"View", "Analysis Settings", "분석 설정", "解析設定"},
+    {"View", "Full Screen", "전체 화면", "全画面"},
+    {"View", "Reset Layout", "레이아웃 초기화", "レイアウトをリセット"},
+    {"", "Analysis", "분석", "解析"},
+    {"Analysis", "ILD", "ILD", "ILD"},
+    {"Analysis", "ICN", "ICN", "ICN"},
+    {"Analysis", "Eye Diagram", "Eye Diagram", "アイダイアグラム"},
+    {"", "Limit", "판정 기준", "判定基準"},
+    {"Limit", "Save Preset...", "프리셋 저장...", "プリセットを保存..."},
+    {"Limit", "Load Preset...", "프리셋 불러오기...", "プリセットを読み込む..."},
+    {"Limit", "Edit Frequency Limits...", "주파수별 판정 기준 편집...", "周波数別判定基準を編集..."},
+    {"", "Tools", "도구", "ツール"},
+    {"Tools", "Open Sample Project", "예제 프로젝트 열기", "サンプルプロジェクトを開く"},
+    {"Tools", "Verify Source SHA-256", "원본 SHA-256 검증", "元ファイルのSHA-256を検証"},
+    {"", "About", "프로그램 정보", "このアプリについて"},
+    {"", "Language", "Language", "Language"},
+    {"Language", "English", "English", "English"},
+    {"Language", "Korean", "Korean", "Korean"},
+    {"Language", "Japanese", "Japanese", "Japanese"},
+   };
+   struct MenuState {
+     QAction *action; QMenu *menu; QActionGroup *group;
+     QString parent; QString name; QList<QKeySequence> shortcuts;
+     QAction::MenuRole role; bool checkable,checked,enabled,visible;
+   };
+   auto snapshotMenus=[&] {
+     std::vector<MenuState> result;
+     auto capture=[&](auto &&self,QAction *a,const QString &parent)->void {
+       if(a->isSeparator()) return;
+       result.push_back({a,a->menu(),a->actionGroup(),parent,a->objectName(),
+         a->shortcuts(),a->menuRole(),a->isCheckable(),a->isChecked(),a->isEnabled(),a->isVisible()});
+       if(auto *m=a->menu()) for(auto *child:m->actions()) self(self,child,a->text());
+     };
+     for(auto *a:w.menuBar()->actions()) capture(capture,a,QString());
+     return result;
+   };
+   auto baselineMenus=snapshotMenus();
+   auto verifyMenus=[&](int language) {
+     const auto actual=snapshotMenus();
+     const auto count=sizeof(expectedMenus)/sizeof(expectedMenus[0]);
+     check(actual.size()==count && baselineMenus.size()==count,"024_16 menu inventory count");
+     for(size_t i=0;i<count;++i) {
+       const auto &e=expectedMenus[i]; const auto &a=actual[i]; const auto &b=baselineMenus[i];
+       const auto label=QString::fromUtf8(language==1?e.ko:language==2?e.ja:e.en);
+       QString parent=QString::fromUtf8(e.parent);
+       for(const auto &p:expectedMenus) if(parent==QString::fromUtf8(p.en) && !parent.isEmpty()) {
+         parent=QString::fromUtf8(language==1?p.ko:language==2?p.ja:p.en);break;
+       }
+       if(a.action->text()!=label || a.parent!=parent)
+         throw si::Error(("024_16 menu label or hierarchy: "+std::string(e.en)));
+       check(a.action==b.action && a.menu==b.menu && a.group==b.group && a.name==b.name &&
+             a.shortcuts==b.shortcuts && a.role==b.role && a.checkable==b.checkable &&
+             a.enabled==b.enabled && a.visible==b.visible,"024_16 menu identity or state changed");
+       const bool languageChoice=QString::fromUtf8(e.parent)==QStringLiteral("Language");
+       check(languageChoice || a.checked==b.checked,"024_16 non-language checked state changed");
+     }
+   };
+   verifyMenus(0);
    const auto before=QLocale().name();
    const double limit=w.limitValues[0]->value();
    auto *newAction=w.findChild<QAction *>("newWorkspaceAction");
@@ -1157,10 +1379,12 @@ struct WorkspaceProbe {
            "Analysis interpretation must have separated readable paragraphs");
     }
    };
+   baselineMenus=snapshotMenus();
+   verifyMenus(0);
    // Retain the 100 cycles / 300 switches, alternating the order so both
    // directions are exercised without increasing the stress-test budget.
    auto verifyKorean=[&]{
-    ko->trigger();verify(w,QString::fromUtf8("파일"),"Korean");
+    ko->trigger();verify(w,QString::fromUtf8("파일"),"Korean");verifyMenus(1);
     check(newAction->text()==QString::fromUtf8("새로 만들기"),"Korean New action");
     check(exitAction->text()==QString::fromUtf8("종료"),"Korean Exit action");
     check(w.tabs->tabText(0)==QString::fromUtf8("그래프"),"Korean plot tab");
@@ -1173,7 +1397,7 @@ struct WorkspaceProbe {
     check(QCoreApplication::translate("QPlatformTheme","Cancel")==QString::fromUtf8("취소"),"Korean framework dialog translation");
    };
    auto verifyJapanese=[&]{
-    ja->trigger();verify(w,QString::fromUtf8("ファイル"),"Japanese");
+    ja->trigger();verify(w,QString::fromUtf8("ファイル"),"Japanese");verifyMenus(2);
     check(newAction->text()==QString::fromUtf8("新規作成"),"Japanese New action");
     check(exitAction->text()==QString::fromUtf8("終了"),"Japanese Exit action");
     check(w.tabs->tabText(0)==QString::fromUtf8("グラフ"),"Japanese plot tab");
@@ -1185,7 +1409,7 @@ struct WorkspaceProbe {
     check(QCoreApplication::translate("QPlatformTheme","Cancel")==QString::fromUtf8("キャンセル"),"Japanese framework dialog translation");
    };
    auto verifyEnglish=[&]{
-    en->trigger();verify(w,"File","English");
+    en->trigger();verify(w,"File","English");verifyMenus(0);
     check(newAction->text()=="New","English New action");
     check(exitAction->text()=="Exit","English Exit action");
     checkGuides();
@@ -1323,6 +1547,7 @@ int main(int argc,char**argv){
   WorkspaceProbe::preferencesQualification(out);
   WorkspaceProbe::fileWorkflowQualification(QString::fromLocal8Bit(argv[1]),out);
   WorkspaceProbe::integratedAnalysisQualification(out);
+  WorkspaceProbe::tdrCompareQualification(out);
   QJsonObject result;
   WorkspaceProbe::stage("construct MainWindow");
   {MainWindow w;WorkspaceProbe::stage("MainWindow constructed");applyCompactAnalysisSettings(w);w.installHeaderProjectButtons();result=WorkspaceProbe::run(w,QString::fromLocal8Bit(argv[1]),out,size);}
