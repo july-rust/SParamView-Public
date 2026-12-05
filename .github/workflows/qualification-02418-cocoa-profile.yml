@@ -4,6 +4,7 @@ on:
     branches: ['qualification/02418-cocoa-profile']
     paths:
       - '.github/workflows/qualification-02418-cocoa-profile.yml'
+      - 'tests/audit022/02418_native_cocoa_profile.py'
 permissions:
   contents: read
 jobs:
@@ -35,6 +36,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 -m py_compile tests/audit022/02418_native_cocoa_profile.py
           python3 tests/audit022/02418_native_cocoa_profile.py
       - name: Upload native Cocoa traces and qualification evidence
         if: always()

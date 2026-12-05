@@ -17,6 +17,17 @@ def sha(p):
         for b in iter(lambda:f.read(1024*1024),b""):h.update(b)
     return h.hexdigest()
 
+def trace_digest(p):
+    p=Path(p)
+    if p.is_file():return sha(p)
+    if not p.is_dir():raise ValueError("Trace missing")
+    rows=[{"path":f.relative_to(p).as_posix(),"sha256":sha(f),"bytes":f.stat().st_size}
+          for f in sorted(p.rglob("*")) if f.is_file() and not f.is_symlink()]
+    if not rows:raise ValueError("Trace empty")
+    raw=json.dumps(rows,sort_keys=True,separators=(",",":")).encode()
+    (p.parent/(p.name+".manifest.json")).write_bytes(raw)
+    return hashlib.sha256(raw).hexdigest()
+
 def run(args,cwd=None,env=None,log=None,timeout=3600):
     args=[str(x) for x in args]
     if log:
@@ -71,15 +82,15 @@ QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_ev
 """void PlotWidget::mouseMoveEvent(QMouseEvent *e) {
 #ifdef SI_02418_PROFILE
  static const bool active=qEnvironmentVariableIsSet("SPARAMVIEW_02418_NATIVE_PROFILE");
- auto&p=nativeProfileState();NativeProfileScope scope(active?&p.mouse:nullptr);if(active)p.last=p.clock.nsecsElapsed();
+ auto&profile02418=nativeProfileState();NativeProfileScope scope02418(active?&profile02418.mouse:nullptr);if(active)profile02418.last=profile02418.clock.nsecsElapsed();
 #endif
 """)
     replace_once(nav,"void PlotWidget::paintEvent(QPaintEvent *) {\n",
 """void PlotWidget::paintEvent(QPaintEvent *) {
 #ifdef SI_02418_PROFILE
  static const bool active=qEnvironmentVariableIsSet("SPARAMVIEW_02418_NATIVE_PROFILE");
- auto&p=nativeProfileState();NativeProfileScope scope(active?&p.paint:nullptr);
- if(active&&p.last>0){p.latency.push_back(p.clock.nsecsElapsed()-p.last);p.last=0;}
+ auto&profile02418=nativeProfileState();NativeProfileScope scope02418(active?&profile02418.paint:nullptr);
+ if(active&&profile02418.last>0){profile02418.latency.push_back(profile02418.clock.nsecsElapsed()-profile02418.last);profile02418.last=0;}
 #endif
 """)
     test=root/"tests/navigation_tests.cpp"
@@ -130,6 +141,9 @@ QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_ev
 """
     replace_once(test,old,new)
     run(["git","diff","--check"],cwd=root,log=OUT/("patch-check-"+root.name+".log"))
+    changed=run(["git","diff","--name-only"],cwd=root).decode().splitlines()
+    if set(changed)!={"CMakeLists.txt","src/navigation.cpp","tests/navigation_tests.cpp"}:raise ValueError("diagnostic patch scope mismatch")
+    (OUT/("diagnostic-"+root.name+".patch")).write_bytes(run(["git","diff","--binary"],cwd=root))
 
 SWIFT=r'''import AppKit
 import CoreGraphics
@@ -137,6 +151,7 @@ import Foundation
 func fail(_ s:String)->Never{fputs(s+"\n",stderr);exit(2)}
 let a=CommandLine.arguments
 if a.count != 4{fail("usage: injector target.json receipt.json stop-file")}
+if !CGPreflightPostEventAccess(){fail("CGEvent posting authorization unavailable; no permission bypass attempted")}
 let t=try JSONSerialization.jsonObject(with:Data(contentsOf:URL(fileURLWithPath:a[1]))) as? [String:Any]
 guard let t=t,let pn=t["pid"] as? NSNumber,let xn=t["x"] as? NSNumber,let yn=t["y"] as? NSNumber else{fail("bad target")}
 let pid=pid_t(pn.intValue)
@@ -196,11 +211,11 @@ def profile_run(exe,folder,env,injector,variant,trial):
         xml=folder/"time-profile.xml"
         run(["xcrun","xctrace","export","--input",src,"--xpath",'/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]',"--output",xml],
             cwd=folder,log=folder/"time-profile-export.log",timeout=180)
-        txt=xml.read_text(errors="replace");x["time_profile"]=True;x["rows"]=len(re.findall(r"<row(?:\\s|>)",txt))
+        txt=xml.read_text(errors="replace");x["time_profile"]=True;x["rows"]=len(re.findall(r"<row(?:\s|>)",txt))
         x["hits"]={n:txt.count(n) for n in ("PlotWidget::mouseMoveEvent","PlotWidget::paintEvent","QWidget::event","QApplication::notify","QWindowSystemInterface","QBackingStore")}
     except Exception as err:x["error"]=(x["error"]+" "+str(err)).strip()
     (folder/"xctrace-status.json").write_text(json.dumps(x,indent=2))
-    return {"variant":variant,"trial":trial,"profile":p,"xctrace":x,"folder":str(folder),"trace_sha256":sha(trace) if trace.exists() else None}
+    return {"variant":variant,"trial":trial,"profile":p,"xctrace":x,"folder":str(folder),"trace_sha256":trace_digest(trace) if trace.exists() else None}
 
 def flatten(p):
     d={k:p.get(k) for k in ("mouse_move_events","paint_events","graph_render_delta")}
@@ -211,7 +226,8 @@ def flatten(p):
 def main():
     global IMPORT_ROOT
     OUT.mkdir(parents=True,exist_ok=True);env=dict(os.environ);env["GITHUB_SHA"]=CANDIDATE
-    if git("rev-parse","HEAD^")!=CANDIDATE:raise ValueError("diagnostic branch parent mismatch")
+    run(["git","merge-base","--is-ancestor",CANDIDATE,"HEAD"],cwd=ROOT)
+    if set(git("diff","--name-only",CANDIDATE,"HEAD").splitlines())!={"tests/audit022/02418_native_cocoa_profile.py",".github/workflows/qualification-02418-cocoa-profile.yml"}:raise ValueError("diagnostic branch scope mismatch")
     if run(["git","ls-remote","origin","refs/heads/main"],cwd=ROOT).decode().split()[0]!=BASELINE:raise ValueError("main changed")
     run(["git","fetch","--no-tags","--depth=1","origin",BASELINE],cwd=ROOT)
     run(["git","fetch","--no-tags","--depth=1","origin",CANDIDATE],cwd=ROOT)
@@ -252,9 +268,17 @@ def main():
         if not exe.exists() or not pe.exists() or not (bld/"fonts/NanumGothic-Regular.ttf").exists():raise ValueError("native binary/font missing")
         run(["dsymutil",pe,"-o",str(pe)+".dSYM"],cwd=bld,log=OUT/(name+"-dsymutil.log"),timeout=300)
         builds[name]={"exe":exe,"profile":pe}
+    for name,b in builds.items():
+        exe=b["profile"];dsym=Path(str(exe)+".dSYM")
+        uu=run(["dwarfdump","--uuid",exe],cwd=exe.parent).decode()
+        du=run(["dwarfdump","--uuid",dsym],cwd=exe.parent).decode()
+        if uu.split()[1:3]!=du.split()[1:3]:raise ValueError("dSYM UUID mismatch")
+        (OUT/(name+"-binary-identity.json")).write_text(json.dumps({"exe_sha256":sha(b["exe"]),"profile_exe_sha256":sha(exe),"uuid":uu,"dsym_uuid":du,"font_sha256":sha(exe.parent/"fonts/NanumGothic-Regular.ttf")},indent=2))
+    if sha(builds["baseline"]["exe"].parent/"fonts/NanumGothic-Regular.ttf")!=sha(builds["candidate"]["exe"].parent/"fonts/NanumGothic-Regular.ttf"):raise ValueError("Font identity mismatch")
     sys.path.insert(0,str(cand/"scripts"));sys.path.insert(0,str(cand/"tests/audit022"))
     from benchmark_native_navigation import validate
-    env_b=dict(env,QT_QPA_PLATFORM="cocoa");synthetic=[];ident=None
+    env_b={k:v for k,v in env.items() if not k.startswith(("QT_","DYLD_","SPARAMVIEW_"))}
+    env_b["QT_QPA_PLATFORM"]="cocoa";synthetic=[];ident=None
     for trial in range(1,6):
         order=[("baseline",builds["baseline"]["exe"]),("candidate",builds["candidate"]["exe"])]
         if trial%2==0:order.reverse()
@@ -271,6 +295,7 @@ def main():
     for m in sorted(set().union(*(x["metrics"].keys() for x in synthetic))):
         b=[x["metrics"][m] for x in synthetic if x["variant"]=="baseline"];c=[x["metrics"][m] for x in synthetic if x["variant"]=="candidate"]
         bm,cm=statistics.median(b),statistics.median(c);syn[m]={"baseline_median":bm,"candidate_median":cm,"ratio":cm/bm if bm else None}
+    (OUT/"synthetic-summary.json").write_text(json.dumps({"identity":ident,"summary":syn,"trials":synthetic},indent=2))
     swift=OUT/"injector.swift";swift.write_text(SWIFT);injector=OUT/"injector"
     run(["swiftc","-O",swift,"-o",injector],cwd=OUT,log=OUT/"swift-build.log",timeout=300)
     profiles=[];errors=[]
@@ -297,19 +322,19 @@ def main():
         c=[flatten(r["profile"]).get(m) for r in profiles if r["variant"]=="candidate" and r["trial"]==t]
         if b and c and b[0] is not None and c[0] is not None:flags.append(c[0]>b[0])
       if len(flags)==3 and all(flags):persistent=True
-    status="PASS" if native_ok and symbols and not persistent else "PARTIAL"
+    status="REVIEW_REQUIRED" if native_ok and symbols else "PARTIAL"
     conclusion=("Five paired synthetic trials and three paired native Cocoa CGEvent/Time Profiler trials completed. "
       "The navigation source and existing test harness are byte-identical between baseline and candidate. "
       "No consistent candidate-only native handler/paint regression was observed; the earlier short synthetic slowdown was not reproduced as a native Cocoa regression. "
       "The previous variation is consistent with shared-runner and short-sample measurement variability. No product-code change is justified."
-      if status=="PASS" else
-      "Evidence is partial: one or more native event delivery, Time Profiler export/symbol or paired-consistency requirements were not met. Review trace and error artifacts; do not infer a root cause or change product code without direct evidence.")
+      if False else
+      "Independent review required: compare all paired results, event delivery, Time Profiler exports and trace scope. No automatic causal verdict or NQ-05 PASS. Incomplete or invalid measurements remain PARTIAL.")
     with (OUT/"024_18_Cocoa_Cursor_Profile_Results.csv").open("w",newline="",encoding="utf-8") as f:
       w=csv.writer(f);w.writerow(["mode","trial","variant","metric","value","unit"])
       for r in synthetic:
         for m,v in r["metrics"].items():w.writerow(["synthetic_qt_event",r["trial"],r["variant"],m,v,"ms"])
       for r in profiles:
-        for m,v in flatten(r["profile"]).items():w.writerow(["native_cgevent_profile",r["trial"],r["variant"],m,v,"count" if m.endswith("events") or m=="graph_render_delta" else "ms"])
+        for m,v in flatten(r["profile"]).items():w.writerow(["native_cgevent_profile",r["trial"],r["variant"],m,v,"count" if m.endswith("events") or m.endswith("_count") or m=="graph_render_delta" else "ms"])
     report=["# 024_18 — Native Cocoa Cursor Event/Paint Profiling","","**NQ-05: "+status+"**","",
       "- Baseline: "+BASELINE,"- Candidate: "+CANDIDATE,"- Candidate tree: "+TREE,
       "- Runner: "+platform.machine()+" / "+platform.platform(),
