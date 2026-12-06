@@ -1,4 +1,4 @@
-name: 024_18 Instruments notification gate and native qualification
+name: 024_18 controlled geometry and phase symbol qualification
 on:
   push:
     branches: ['qualification/02418-cocoa-profile']

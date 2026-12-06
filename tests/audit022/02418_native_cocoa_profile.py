@@ -72,6 +72,7 @@ QJsonObject profileStats(const std::vector<qint64>&in){auto v=in;std::sort(v.beg
 }
 namespace sparamview::native_profile {
 void reset(){auto&p=nativeProfileState();p.collecting=true;p.last=0;p.mouse.clear();p.paint.clear();p.latency.clear();p.clock.restart();}
+void stop(){auto&p=nativeProfileState();p.collecting=false;p.last=0;}
 QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_events",int(p.mouse.size())},{"paint_events",int(p.paint.size())},
  {"mouse_handler",profileStats(p.mouse)},{"paint_handler",profileStats(p.paint)},{"mouse_to_paint",profileStats(p.latency)}};}
 }
@@ -96,11 +97,12 @@ QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_ev
 """)
     test=root/"tests/navigation_tests.cpp"
     replace_once(test,'#include "../src/ui_language.hpp"\n',
-      '#include "../src/ui_language.hpp"\n#ifdef SI_02418_PROFILE\n#include <QScreen>\nnamespace sparamview::native_profile { void reset(); QJsonObject snapshot(); }\n#endif\n')
+      '#include "../src/ui_language.hpp"\n#ifdef SI_02418_PROFILE\n#include <QScreen>\nnamespace sparamview::native_profile { void reset(); void stop(); QJsonObject snapshot(); }\n__attribute__((noinline)) static void nativeCursorPhase02418(const QString &folder){\n QElapsedTimer wait;wait.start();\n while(!QFile::exists(folder+"/native-stop")){QCoreApplication::processEvents(QEventLoop::AllEvents,20);QThread::msleep(1);if(wait.elapsed()>60000)throw si::Error("Native CGEvent timeout");}\n QCoreApplication::processEvents(QEventLoop::AllEvents,250);\n}\n#endif\n')
     branch=r'''
 #ifdef SI_02418_PROFILE
   if(qEnvironmentVariableIsSet("SPARAMVIEW_02418_NATIVE_PROFILE")){
     windowUnderTest.setWorkspaceMode(1);windowUnderTest.tabs->setCurrentIndex(0);
+    windowUnderTest.plot->setFixedSize(958,383);
     windowUnderTest.show();windowUnderTest.raise();windowUnderTest.activateWindow();
     windowUnderTest.plot->setFocus(Qt::OtherFocusReason);
     QElapsedTimer layoutWait;layoutWait.start();
@@ -114,14 +116,40 @@ QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_ev
     QJsonObject geometry{{"window_visible",windowUnderTest.isVisible()},{"plot_visible",windowUnderTest.plot->isVisible()},
       {"window_width",windowUnderTest.width()},{"window_height",windowUnderTest.height()},
       {"plot_width",windowUnderTest.plot->width()},{"plot_height",windowUnderTest.plot->height()},
-      {"graph_width",area.width()},{"graph_height",area.height()},{"graph_center_global_x",global.x()},
+      {"graph_width",area.width()},{"graph_height",area.height()},{"dpr",windowUnderTest.plot->devicePixelRatioF()},{"graph_center_global_x",global.x()},
       {"graph_center_global_y",global.y()},{"screen_contains_injection",inScreen},{"workspace_mode",windowUnderTest.workspaceMode}};
     QFile gf(folder+"/native-geometry.json");
     if(!gf.open(QIODevice::WriteOnly)||gf.write(QJsonDocument(geometry).toJson())<=0)throw si::Error("Geometry receipt write failed");
     gf.close();windowUnderTest.grab().save(folder+"/NativeTarget.png");
     if(!windowUnderTest.isVisible()||!windowUnderTest.plot->isVisible()||windowUnderTest.workspaceMode!=1||
-      !inScreen||area.width()<100||area.height()<80)throw si::Error("Native target geometry rejected; see native-geometry.json");
+      !inScreen||area.width()!=651||area.height()!=197||windowUnderTest.plot->size()!=QSize(958,383))throw si::Error("Native target geometry rejected; see native-geometry.json");
     windowUnderTest.plot->repaint();QCoreApplication::processEvents();
+    // Paired incremental hook-overhead calibration: same instrumented binary,
+    // same 100 direct Qt events and synchronous paints, alternate OFF/ON order.
+    // This does not estimate full recorder overhead or physical HID latency.
+    QJsonArray calibration;
+    const auto warmRenders=windowUnderTest.plot->graphRenderCount();
+    for(int pair=0;pair<5;++pair){
+      for(int order=0;order<2;++order){
+        bool on=(pair%2==0)?(order==1):(order==0);
+        if(on)sparamview::native_profile::reset();else sparamview::native_profile::stop();
+        QElapsedTimer outer;outer.start();
+        for(int i=0;i<100;++i){
+          QPointF pt=area.center()+QPointF((i%9)-4,((i/9)%9)-4);
+          QMouseEvent ev(QEvent::MouseMove,pt,pt,Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+          QApplication::sendEvent(windowUnderTest.plot,&ev);windowUnderTest.plot->repaint();
+        }
+        auto elapsed=outer.nsecsElapsed();
+        auto measured=sparamview::native_profile::snapshot();
+        if(on&&measured["mouse_move_events"].toInt()!=100)throw si::Error("Calibration event count mismatch");
+        calibration.append(QJsonObject{{"pair",pair+1},{"enabled",on},{"moves",100},{"elapsed_ns",double(elapsed)}});
+      }
+    }
+    sparamview::native_profile::stop();
+    if(windowUnderTest.plot->graphRenderCount()!=warmRenders)throw si::Error("Calibration graph rebuilt");
+    QFile cf(folder+"/hook-overhead.json");
+    if(!cf.open(QIODevice::WriteOnly)||cf.write(QJsonDocument(calibration).toJson())<=0)throw si::Error("Calibration receipt failed");
+    cf.close();QCoreApplication::processEvents();
     QJsonObject target{{"pid",double(QCoreApplication::applicationPid())},{"x",global.x()},{"y",global.y()},
       {"fixture_sha256",QString::fromStdString(si::sha256File(file))}};
     QFile tf(folder+"/native-target.json");
@@ -136,12 +164,7 @@ QJsonObject snapshot(){const auto&p=nativeProfileState();return {{"mouse_move_ev
     sparamview::native_profile::reset();
     QFile armed(folder+"/native-armed");
     if(!armed.open(QIODevice::WriteOnly)||armed.write("armed")!=5)throw si::Error("Cannot acknowledge native arm");
-    armed.close();wait.restart();
-    while(!QFile::exists(folder+"/native-stop")){
-      QCoreApplication::processEvents(QEventLoop::AllEvents,20);QThread::msleep(1);
-      if(wait.elapsed()>60000)throw si::Error("Native CGEvent timeout");
-    }
-    QCoreApplication::processEvents(QEventLoop::AllEvents,250);
+    armed.close();nativeCursorPhase02418(folder);
     QJsonObject p=sparamview::native_profile::snapshot();
     p["graph_render_delta"]=int(windowUnderTest.plot->graphRenderCount()-rendersBeforeNativeInput);
     p["qt_platform"]=QGuiApplication::platformName();p["fixture_sha256"]=target["fixture_sha256"];
@@ -317,10 +340,74 @@ def profile_run(exe,folder,env,injector,variant,trial):
         run(["xcrun","xctrace","export","--input",src,"--xpath",'/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]',"--output",xml],
             cwd=folder,log=folder/"time-profile-export.log",timeout=180)
         txt=xml.read_text(errors="replace");x["time_profile"]=True;x["rows"]=len(re.findall(r"<row(?:\s|>)",txt))
-        x["hits"]={n:txt.count(n) for n in ("PlotWidget::mouseMoveEvent","PlotWidget::paintEvent","QWidget::event","QApplication::notify","QWindowSystemInterface","QBackingStore")}
+        x["phase"]=resolve_application_frames(xml,exe,folder,int(ready["pid"]))
+        x["hits"]={"PlotWidget::mouseMoveEvent":x["phase"]["inclusive_weight_ns"]["mouse_handler"],"PlotWidget::paintEvent":x["phase"]["inclusive_weight_ns"]["paint_handler"]}
     except Exception as err:x["error"]=(x["error"]+" "+str(err)).strip()
     (folder/"xctrace-status.json").write_text(json.dumps(x,indent=2))
     return {"variant":variant,"trial":trial,"profile":p,"xctrace":x,"folder":str(folder),"trace_sha256":trace_digest(trace) if trace.exists() else None}
+
+def resolve_application_frames(xml,exe,folder,pid):
+    """UUID-checked, ASLR-aware address map and phase-restricted weighted stacks."""
+    import xml.etree.ElementTree as ET
+    root=ET.parse(xml).getroot()
+    ids={e.attrib["id"]:e for e in root.iter() if "id" in e.attrib}
+    def resolve(e):
+        return ids[e.attrib["ref"]] if e is not None and "ref" in e.attrib else e
+    uuid=run(["dwarfdump","--uuid",exe]).decode().split()[1].upper()
+    dwarf=Path(str(exe)+".dSYM")/"Contents/Resources/DWARF"/exe.name
+    if run(["dwarfdump","--uuid",dwarf]).decode().split()[1].upper()!=uuid:raise ValueError("dSYM identity")
+    frames={};app_addresses={}
+    for f in root.iter("frame"):
+        f=resolve(f)
+        binary=resolve(f.find("binary"))
+        if binary is None:continue
+        name=binary.get("name","");addr=f.get("addr","");load=binary.get("load-addr","")
+        if name==exe.name:
+            if binary.get("UUID","").upper()!=uuid or not addr or not load:raise ValueError("Trace app UUID or address mismatch")
+            app_addresses.setdefault(load,set()).add(addr)
+    if not app_addresses:raise ValueError("No application addresses")
+    for load,values in app_addresses.items():
+        addrs=sorted(values,key=lambda a:int(a,16))
+        for i in range(0,len(addrs),100):
+            batch=addrs[i:i+100]
+            lines=run(["xcrun","atos","-arch","arm64","-o",dwarf,"-l",load,*batch],cwd=folder,timeout=60).decode().splitlines()
+            if len(lines)!=len(batch):raise ValueError("atos output count mismatch")
+            for a,line in zip(batch,lines):frames[(load,a)]=line
+    mapping=[{"uuid":uuid,"load_addr":l,"addr":a,"symbol":v} for (l,a),v in sorted(frames.items())]
+    (folder/"application-address-map.json").write_text(json.dumps(mapping,indent=2))
+    rules={"mouse_handler":("PlotWidget::mouseMoveEvent",),"paint_handler":("PlotWidget::paintEvent",),
+           "lookup":("lower_bound",),"cursor_callback":("cursorChanged", "QLabel::setText"),
+           "tooltip":("QWidget::setToolTip",),"qt_event":("QApplication::notify","QWidget::event","QCoreApplication::notifyInternal"),
+           "cocoa_event":("QCocoaEventDispatcher","QCocoaWindow","QWindowSystemInterface","NSApplication"),
+           "paint_backing":("QPainter","QWidgetRepaintManager","QBackingStore","QRasterPaintEngine"),
+           "coreanimation":("CA::","CALayer","CATransaction")}
+    weights={k:0 for k in rules};total=0;rows=0;phase_rows=0;app_rows=0;unresolved=0
+    for row in root.iter("row"):
+        t=resolve(row.find("thread"));p=resolve(row.find("process"))
+        if t is None or p is None or "Main Thread" not in t.get("fmt",""):continue
+        pp=resolve(p.find("pid"))
+        if pp is None or int(pp.text)!=pid:continue
+        rows+=1
+        bt=resolve(row.find("backtrace"))
+        if bt is None:continue
+        names=[]
+        for f0 in bt.iter("frame"):
+            f=resolve(f0);b=resolve(f.find("binary"));n=f.get("name","")
+            if b is not None and b.get("name")==exe.name:
+                n=frames.get((b.get("load-addr",""),f.get("addr","")),n)
+            names.append(n)
+        if not any("nativeCursorPhase02418" in n for n in names):continue
+        phase_rows+=1
+        weight=resolve(row.find("weight"))
+        if weight is None:raise ValueError("Missing sample weight")
+        ns=int(weight.text);total+=ns
+        for k,needles in rules.items():
+            if any(term in n for term in needles for n in names):weights[k]+=ns
+    data={"application_uuid":uuid,"addresses":len(mapping),"resolved_addresses":sum(not re.fullmatch(r"0x[0-9a-fA-F]+",m["symbol"].strip()) and bool(m["symbol"].strip()) for m in mapping),
+          "main_thread_rows":rows,"cursor_phase_rows":phase_rows,"phase_weight_ns":total,"inclusive_weight_ns":weights}
+    (folder/"cursor-phase-stack.json").write_text(json.dumps(data,indent=2))
+    if phase_rows<=0 or weights["mouse_handler"]<=0 or weights["paint_handler"]<=0:raise ValueError("Missing cursor-phase product function samples")
+    return data
 
 def flatten(p):
     d={k:p.get(k) for k in ("mouse_move_events","paint_events","graph_render_delta")}
@@ -337,7 +424,7 @@ def main():
     if receipt_smoke.get("status")!="PASS" or not receipt_smoke.get("notification_received") or receipt_smoke.get("sample_rows",0)<1 or not receipt_smoke.get("smoke_spin_symbol"):raise RuntimeError("Minimal recorder qualification not PASS")
     shutil.copy2(smoke,OUT/"smoke-gate-receipt.json")
     run(["git","merge-base","--is-ancestor",CANDIDATE,"HEAD"],cwd=ROOT)
-    if set(git("diff","--name-only",CANDIDATE,"HEAD").splitlines())!={"tests/audit022/02418_native_cocoa_profile.py",".github/workflows/qualification-02418-cocoa-profile.yml"}:raise ValueError("diagnostic branch scope mismatch")
+    if set(git("diff","--name-only",CANDIDATE,"HEAD").splitlines())!={"tests/audit022/02418_native_cocoa_profile.py",".github/workflows/qualification-02418-cocoa-profile.yml","docs/qualification/024_18_Cocoa_Cursor_Profile_Qualification.md","docs/qualification/024_18_Cocoa_Cursor_Profile_Results.csv"}:raise ValueError("diagnostic branch scope mismatch")
     # checkout uses fetch-depth: 0 and persist-credentials: false; validate the fetched refs locally.
     if git("rev-parse","refs/remotes/origin/main")!=BASELINE:raise ValueError("checked-out main ref changed")
     if git("rev-parse","refs/remotes/origin/fix/022-audit-remediation")!=CANDIDATE:raise ValueError("checked-out candidate ref changed")
@@ -387,7 +474,11 @@ def main():
         uu=run(["dwarfdump","--uuid",exe],cwd=exe.parent).decode()
         du=run(["dwarfdump","--uuid",dsym],cwd=exe.parent).decode()
         if uu.split()[1:3]!=du.split()[1:3]:raise ValueError("dSYM UUID mismatch")
-        (OUT/(name+"-binary-identity.json")).write_text(json.dumps({"exe_sha256":sha(b["exe"]),"profile_exe_sha256":sha(exe),"uuid":uu,"dsym_uuid":du,"font_sha256":sha(exe.parent/"fonts/NanumGothic-Regular.ttf")},indent=2))
+        archive=OUT/"symbol-inputs"/name;archive.mkdir(parents=True)
+        shutil.copy2(exe,archive/exe.name)
+        shutil.copytree(dsym,archive/dsym.name,symlinks=True)
+        dwarf=dsym/"Contents/Resources/DWARF"/exe.name
+        (OUT/(name+"-binary-identity.json")).write_text(json.dumps({"exe_sha256":sha(b["exe"]),"profile_exe_sha256":sha(exe),"dwarf_sha256":sha(dwarf),"uuid":uu,"dsym_uuid":du,"font_sha256":sha(exe.parent/"fonts/NanumGothic-Regular.ttf")},indent=2))
     if sha(builds["baseline"]["exe"].parent/"fonts/NanumGothic-Regular.ttf")!=sha(builds["candidate"]["exe"].parent/"fonts/NanumGothic-Regular.ttf"):raise ValueError("Font identity mismatch")
     sys.path.insert(0,str(cand/"scripts"));sys.path.insert(0,str(cand/"tests/audit022"))
     from benchmark_native_navigation import validate
@@ -419,16 +510,30 @@ def main():
         for variant,exe in order:
             if errors:break
             folder=OUT/"native-profile"/(variant+"-"+str(trial))
-            try:profiles.append(profile_run(exe,folder,env_b,injector,variant,trial))
+            try:
+                r=profile_run(exe,folder,env_b,injector,variant,trial)
+                profiles.append(r)
+                if not r["xctrace"].get("phase"):raise RuntimeError("Phase symbol evidence absent; inspect address map")
             except Exception as e:
                 errors.append({"variant":variant,"trial":trial,"error":str(e)});folder.mkdir(parents=True,exist_ok=True)
                 (folder/"failure.txt").write_text(traceback.format_exc())
-    native_ok=len(profiles)==6 and not errors and all(
+    geometry=[];calibration=[]
+    for r in profiles:
+        folder=Path(r["folder"]);g=json.loads((folder/"native-geometry.json").read_text())
+        geometry.append({k:g[k] for k in ("plot_width","plot_height","graph_width","graph_height","dpr")})
+        c=json.loads((folder/"hook-overhead.json").read_text())
+        if len(c)!=10:raise ValueError("Incomplete calibration")
+        for i in range(1,6):
+            pair=[x for x in c if x["pair"]==i]
+            if len(pair)!=2 or {x["enabled"] for x in pair}!={False,True} or any(x["moves"]!=100 or x["elapsed_ns"]<=0 for x in pair):raise ValueError("Calibration pair invalid")
+            off=next(x["elapsed_ns"] for x in pair if not x["enabled"]);on=next(x["elapsed_ns"] for x in pair if x["enabled"])
+            calibration.append({"variant":r["variant"],"trial":r["trial"],"pair":i,"off_ns":off,"on_ns":on,"increment_per_move_ns":(on-off)/100})
+    (OUT/"geometry-overhead-review.json").write_text(json.dumps({"geometry":geometry,"calibration":calibration},indent=2))
+    native_ok=len(profiles)==6 and len(calibration)==30 and bool(geometry) and all(g==geometry[0] for g in geometry) and not errors and all(
       r["profile"].get("mouse_move_events",0)>=100 and r["profile"].get("paint_events",0)>=50 and
       r["profile"].get("mouse_to_paint",{}).get("count",0)>=50 and r["profile"].get("graph_render_delta")==0 and
-      r["xctrace"].get("time_profile") and r["xctrace"].get("rows",0)>0 for r in profiles)
-    symbols=any(r["xctrace"].get("hits",{}).get("PlotWidget::mouseMoveEvent",0)>0 or
-      r["xctrace"].get("hits",{}).get("PlotWidget::paintEvent",0)>0 for r in profiles)
+      r["xctrace"].get("time_profile") and r["xctrace"].get("rows",0)>0 and r["xctrace"].get("phase",{}).get("cursor_phase_rows",0)>0 for r in profiles)
+    symbols=bool(profiles) and all(r["xctrace"].get("hits",{}).get("PlotWidget::mouseMoveEvent",0)>0 and r["xctrace"].get("hits",{}).get("PlotWidget::paintEvent",0)>0 for r in profiles)
     persistent=False
     for m in ("mouse_handler_median_ms","paint_handler_median_ms","mouse_to_paint_median_ms"):
       flags=[]
