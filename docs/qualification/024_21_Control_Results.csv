@@ -1,14 +1,14 @@
 id,scope,verdict,evidence
-02421-01,Native macOS ARM64,NOT_RUN,Await native runner receipt
-02421-02,Tool and SDK API preflight,NOT_RUN,Await toolchain receipt
-02421-03,Live malloc-zone enumeration,NOT_RUN,Await address-specific live-range snapshots
-02421-04,Released allocation detection,NOT_RUN,Await pre/post-free enumeration
-02421-05,Address-specific malloc_history,NOT_RUN,Await raw address history
-02421-06,Same-address allocation generation reuse,NOT_RUN,Maximum 256 controlled attempts
-02421-07,ALLOC/FREE event ordering,NOT_RUN,Await marker-specific event reconciliation
-02421-08,Independent raw parser,NOT_RUN,Await independent validation
-02421-09,Evidence manifest and archive integrity,NOT_RUN,Await SHA-256 and ZIP CRC receipt
-02421-10,Scope and release preservation,NOT_RUN,Await exact checkout and post-run repository checks
-MEM-05,Native memory retention,NOT_QUALIFIED,Control-method test cannot close application retention gate
+02421-01,Native macOS ARM64,PASS,macOS 15.8.2 arm64 runner
+02421-02,Tool and SDK API preflight,PASS,Required tools; SDK malloc header SHA256 recorded
+02421-03,Live malloc-zone enumeration,PASS,Two zones; retained and generation-2 each match one live range
+02421-04,Released allocation detection,PASS,Released marker absent; all three addresses absent after final free
+02421-05,Address-specific malloc_history,PASS,Six raw address-history captures; marker call stacks resolved
+02421-06,Same-address allocation generation reuse,PASS,Generation 1 freed and same address reused on first attempt
+02421-07,ALLOC/FREE event ordering,PASS,Generation 1 ALLOC/FREE then generation 2 ALLOC/FREE
+02421-08,Independent raw parser,PASS,Zone totals and marker events independently reconciled
+02421-09,Evidence manifest and archive integrity,PASS,Outer SHA256 37742abb03a83c860b5b7b1e2003f64fd6c1d49c2bb4c4d4d24825c9bd3d5ed7; inner SHA256 9ac2c7eb51e83a86eb8e0526670d26d58ffe474133056c1d52ff5adeec9310b; 28 manifest entries match
+02421-10,Scope and release preservation,PASS,Commit 5cc56b4; parent 9c8bd52; five diagnostic files only; main unchanged
+MEM-05,Native memory retention,NOT_QUALIFIED,Standalone method control does not establish SParamView allocation ownership or bounded retention
 NQ-06,Native repeated lifecycle,FAIL_GATE_RETAINED,Prior failure disposition unchanged
 RELEASE,v1.4.5,BLOCKED,No release authorization

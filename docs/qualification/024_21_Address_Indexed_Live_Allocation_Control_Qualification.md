@@ -1,84 +1,108 @@
 # 024_21 — Native macOS address-indexed live allocation generation control
 
-**Initial state: PREPARED / NOT RUN.** This document is a bounded execution record, not a MEM-05 or NQ-06 qualification receipt.
+<badge>EXECUTION CLOSED / CONTROL QUALIFIED</badge>
 
-## Purpose
+**Final method-control verdict: PASS.** The native standalone allocation-generation control executed and its raw evidence was independently reconciled. This is not an SParamView memory-retention verdict and does not close MEM-05 or NQ-06.
 
-Validate, on a native macOS ARM64 process independent of Qt and SParamView, that:
-
-1. Apple malloc-zone introspection can enumerate actual in-use ranges.
-2. A retained control allocation appears in the live-range enumeration.
-3. A released control allocation disappears from the live-range enumeration.
-4. Address-specific \`malloc_history\` output preserves allocation and free events.
-5. A deliberately freed and same-address reallocated block can be separated into distinct allocation generations by its recorded call stacks.
-6. An independent parser reconciles raw events, address identities, zone results and artifact hashes.
-
-This test is a method control only. Allocation call stacks identify where memory was allocated or freed; they do not identify the current object that retains a pointer.
-
-## Provenance and scope
+## 1. Provenance and execution
 
 - Repository: \`july-rust/SParamView-Public\`
-- Base commit: \`9c8bd52e5120593bdc64d14ed97664c8f2c2ff5b\`
-- Parent candidate: \`9307906cba0ba2bcd04051711c8738b6f3a6abc3\`
-- Branch: \`qualification/02421-address-indexed-allocation\`
-- Native target: macOS ARM64
-- Workflow cap: 15 minutes; one native job
-- Diagnostic source: standalone C control; no Qt or SParamView build
-- Malloc environment: \`MallocStackLoggingNoCompact=1\` only
+- Isolated branch: \`qualification/02421-address-indexed-allocation\`
+- Tested commit: \`5cc56b42983e6ded4c260e54b287e11c268cfa5c\`
+- Parent/base: \`9c8bd52e5120593bdc64d14ed97664c8f2c2ff5b\`
+- Exact changed-file scope: five 024_21 files only
+- Native workflow: [run 47641788986](https://github.com/july-rust/SParamView-Public/actions/runs/47641788986)
+- Workflow result: SUCCESS, one native ARM64 job
+- Artifact: [024_21 evidence artifact 15984367261](https://github.com/july-rust/SParamView-Public/actions/runs/47641788986/artifacts/15984367261)
 
-The workflow has read-only repository permissions. It cannot modify main, PR #142, tags, releases or product source.
+The first bootstrap attempt, [run 47641540541](https://github.com/july-rust/SParamView-Public/actions/runs/47641540541), stopped before compilation because the default shallow checkout did not contain \`HEAD^\`. No C control or allocation test ran in that attempt. The workflow was corrected to fetch two commits, and the successful run above verified the exact parent and five-file diff before executing the test. The initial bootstrap failure is not counted as a control-test failure.
 
-## Technical corrections
+## 2. Native toolchain
 
-- \`mach_vm_read_overwrite\` is not required for self-process enumeration; the local memory reader returns the current process address directly.
-- \`MallocStackLogging\` is removed from the child environment and is not combined with \`MallocStackLoggingNoCompact\`.
-- The zone enumerator callback uses fixed-size static state and performs no dynamic allocation.
-- The zone inventory is obtained before the marker allocations and reused for both snapshots.
-- Address reuse is attempted at most 256 times. If not observed, the method is NOT QUALIFIED; no reuse is assumed.
-- Unknown malloc-history output, missing symbols, unsupported zones, parser ambiguity or evidence mismatch fail closed.
+| Item | Verified value |
+|---|---|
+| OS | macOS 15.8.2, build 24H232 |
+| Runner architecture | Native ARM64 |
+| Xcode | 16.4, build 16F6 |
+| Apple Clang | 17.0.0 |
+| macOS SDK | 15.5 |
+| Python | 3.12.10 ARM64 |
+| Apple malloc header SHA-256 | \`9d7bc5853ad6c00a335592e17bd432b1517cb96acebe7c28d637b1b6ac271a2a\` |
+| Malloc logging | \`MallocStackLoggingNoCompact=1\` only |
 
-## Controls
+The standalone C control compiled with \`-arch arm64 -g -O0 -fno-omit-frame-pointer -Wall -Wextra -Werror\`. The executable and dSYM UUIDs both equal \`F20D50F4-44D2-4E38-84ED-327CEC30A73E\`. The executable SHA-256 is \`50e23dee78bf5ca629ee16eb13e222ae36364e181444633637346a1e33cd5d13\`.
 
-| Control | Expected first snapshot | Expected final snapshot |
+## 3. Address-indexed live-range results
+
+The control process obtained one malloc-zone inventory and reused it for both snapshots. Both zones returned successful introspection status.
+
+| Snapshot | Zones | In-use ranges | Enumerated bytes |
+|---|---:|---:|---:|
+| First, while retained and generation-2 blocks are live | 2 | 185 | 206,064 B |
+| Final, after explicit free of both live markers | 2 | 183 | 9,456 B |
+
+First snapshot address matches:
+
+| Marker | Requested / usable size | In-use matches | Result |
+|---|---:|---:|---|
+| Retained marker | 131,072 / 131,072 B | 1 | PASS |
+| Released marker | 262,144 / already freed | 0 | PASS |
+| Reused generation address | 65,536 / 65,536 B | 1 | PASS |
+
+The generation-1 address was returned again by generation 2 on the **first** reuse attempt. The same pointer therefore had a directly observed allocation-generation sequence rather than an assumed reuse.
+
+After explicit free of the retained and generation-2 markers, all three recorded addresses had zero in-use matches. Zone 1 fell from nine ranges / 199,584 B to seven ranges / 2,976 B: exactly two ranges and 196,608 B less, matching the two live markers (131,072 B + 65,536 B). Zone 0 remained at 176 ranges / 6,480 B. This is an exact control reconciliation, not a process-wide memory-footprint comparison.
+
+## 4. Address-specific malloc_history results
+
+Raw address histories were captured while the process was paused at both checkpoints. The parser matched the requested address in each ALLOC/FREE event header and verified the named noinline control function in the corresponding stack.
+
+| Address | First checkpoint | Final checkpoint |
 |---|---|---|
-| Retained marker | In use; one matching range | Absent after explicit free |
-| Released marker | Absent after explicit free | Absent |
-| Generation address | In use as generation 2 | Absent after explicit free |
+| Retained | \`ALLOC retained_marker\` | \`ALLOC retained_marker → FREE retained_release\` |
+| Released | \`ALLOC released_marker → FREE released_release\` | Same two events retained |
+| Reused address | \`ALLOC generation1_marker → FREE generation1_release → ALLOC generation2_marker\` | Previous three events plus \`FREE generation2_release\` |
 
-Expected marker-specific history:
+The raw output also contains a \`VM_ALLOC\` record for the allocator's backing region. It was preserved but not mistaken for an individual malloc-block ALLOC event. The marker-specific event sequence was parsed separately.
 
-- Retained: ALLOC → FREE
-- Released: ALLOC → FREE
-- Reused address: generation 1 ALLOC → generation 1 FREE → generation 2 ALLOC → generation 2 FREE
+## 5. Independent artifact verification
 
-Unrelated historical events at the same address are retained in raw output. Marker events are independently filtered by unique noinline C function names.
+The downloaded GitHub Actions artifact was checked outside the runner:
 
-## Qualification matrix
+- Outer GitHub artifact: 30,838 bytes; SHA-256 \`37742abb03a83c860b5b7b1e2003f64fd6c1d49c2bb4c4d4d24825c9bd3d5ed7\`; ZIP CRC PASS; 31 files.
+- Inner evidence ZIP: 16,552 bytes; SHA-256 \`9ac2c7eb51e83a86eb8e0526670d26d58ffe474133056c1d52ff5adeec9310b3\`; ZIP CRC PASS; 29 members.
+- Inner SHA-256 manifest: 28 entries; zero missing files; zero hash mismatches.
+- All six address-history stdout files, corresponding stderr files, both zone snapshots, toolchain receipt, executable/dSYM and validation receipts are retained.
 
-The initial matrix is \`NOT_RUN\`. The final execution report must replace each verdict with the actual evidence-based result.
+The artifact receipt and manifest are included in the uploaded evidence. No customer Touchstone or private project data was used.
 
-| ID | Requirement | Acceptance |
-|---|---|---|
-| 02421-01 | Native ARM64 | macOS and arm64 verified |
-| 02421-02 | Tool/API preflight | Required tools and SDK header available |
-| 02421-03 | Live enumeration | Retained and generation-2 addresses each appear exactly once |
-| 02421-04 | Released detection | Released address is absent; all markers absent after final free |
-| 02421-05 | Address-specific history | Raw malloc_history output contains the marker stacks |
-| 02421-06 | Generation reuse | Same address reused within 256 attempts |
-| 02421-07 | Event order | Marker ALLOC/FREE generation order matches expected sequence |
-| 02421-08 | Independent parser | Raw output, event blocks, zone totals and marker receipts reconcile |
-| 02421-09 | Evidence integrity | Manifest SHA-256 and ZIP CRC/SHA-256 pass |
-| 02421-10 | Scope preservation | Exact branch, parent, five-file diff and read-only workflow verified |
+## 6. Qualification matrix
 
-## Non-goals and preserved release gates
+| ID | Requirement | Verdict | Evidence |
+|---|---|---|---|
+| 02421-01 | Native ARM64 | PASS | macOS 15.8.2 arm64 runner |
+| 02421-02 | Tool/API preflight | PASS | Required tools and SDK malloc header |
+| 02421-03 | Live enumeration | PASS | Retained and generation-2 each matched once |
+| 02421-04 | Released detection | PASS | Released marker absent; all markers absent after final free |
+| 02421-05 | Address-specific history | PASS | Six raw address-history captures |
+| 02421-06 | Generation reuse | PASS | Same address reused on attempt 1 |
+| 02421-07 | Event ordering | PASS | ALLOC/FREE sequence independently checked |
+| 02421-08 | Independent parser | PASS | Raw event, zone totals and marker receipts reconciled |
+| 02421-09 | Evidence integrity | PASS | Outer/inner SHA-256, ZIP CRC and 28-member manifest |
+| 02421-10 | Scope preservation | PASS | Exact parent, five-file diff, read-only workflow |
 
-This test does not:
+## 7. Final disposition and limits
 
-- inspect the SParamView process;
-- prove Qt/macOS allocator boundedness;
-- prove the identity of a retaining C++ object;
-- qualify the Windows ARM64 residual;
-- close MEM-05 or NQ-06;
-- authorize a product patch, PR merge, tag, version bump or release.
+**024_21 execution is CLOSED / CONTROL QUALIFIED.** The tested method can distinguish a known retained allocation, a freed allocation, and two successive allocation generations at one reused address on native macOS ARM64.
 
-Issue #145 remains OPEN unless a later, separately authorized investigation supplies the missing application-level evidence. Issue #143 remains the parent release gate. The existing NQ-06 FAIL disposition and v1.4.5 release BLOCKED status are preserved.
+This result does not prove who retains an SParamView allocation. It does not attribute application-level object ownership, prove allocator cache boundedness, establish a leak, or qualify Windows ARM64 memory behavior. The next use of this method must target the actual SParamView process and preserve the distinction between allocation stack, live allocation generation, and the object/reference that retains it.
+
+Unchanged gates:
+
+- Issue #145 remains OPEN.
+- MEM-05 remains NOT QUALIFIED.
+- NQ-06 remains FAIL / non-PASS under the original release gate.
+- Issue #143 remains OPEN.
+- PR #142 remains Draft / Open / Unmerged.
+- main remains \`7c67adf4dd8e124ae27b109a91ba4338c111be7f\`.
+- No product source was changed; no main merge, version bump, tag or release was performed.
