@@ -1,6 +1,6 @@
 # 024_21 — Native macOS address-indexed live allocation generation control
 
-<badge>EXECUTION CLOSED / CONTROL QUALIFIED</badge>
+**EXECUTION CLOSED / CONTROL QUALIFIED**
 
 **Final method-control verdict: PASS.** The native standalone allocation-generation control executed and its raw evidence was independently reconciled. This is not an SParamView memory-retention verdict and does not close MEM-05 or NQ-06.
 
