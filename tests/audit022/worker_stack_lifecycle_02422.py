@@ -8,13 +8,11 @@ import allocation_generation_02421 as generation
 FIX="9307906cba0ba2bcd04051711c8738b6f3a6abc3"
 TREE="76f320f2a7873fda37659ac9839288af401eb479"
 EXPECTED_BRANCH="qualification/02422-native-worker-stack-attribution"
-EXPECTED_PARENT="9792a72d7dd5a11de61b8f24620af6e5f52e1d77"
+EXPECTED_PARENT="0f00d356f2bd918645d83c80ca64c513c2d1dc92"
 EXPECTED_FILES={
  ".github/workflows/qualification-02422-native-worker-stack-attribution.yml",
  "tests/audit022/worker_stack_lifecycle_02422.py",
- "docs/qualification/024_22_Execution_Plan.md",
- "docs/qualification/024_22_Qualification_Matrix.csv",
- "docs/qualification/024_22_Application_Memory_Retention_Attribution.md",
+ "docs/qualification/024_21_Address_Indexed_Live_Allocation_Control_Qualification.md",
 }
 CHECKPOINTS=[("reset2",8),("reset2",18),("reset2",28),("idle15",28),("idle35",28),("idle65",28),("shutdown",29)]
 WORKER_TRACE_SOURCE="#ifdef SPARAMVIEW_02422_DIAGNOSTICS\nstd::mutex g_02422TraceMutex;\nvoid trace02422(const char *event, quint64 job, Feature feature,\n                const QThreadPool *pool) noexcept {\n  try {\n    const char *path = std::getenv(\"SPARAMVIEW_02422_TRACE_PATH\");\n    if (!path || !*path) return;\n    const pthread_t self = pthread_self();\n    uint64_t tid = 0;\n    (void)pthread_threadid_np(nullptr, &tid);\n    void *top = pthread_get_stackaddr_np(self);\n    const size_t size = pthread_get_stacksize_np(self);\n    char name[64]{};\n    (void)pthread_getname_np(self, name, sizeof(name));\n    const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(\n        std::chrono::steady_clock::now().time_since_epoch()).count();\n    QJsonObject record;\n    record.insert(QStringLiteral(\"event\"), QString::fromLatin1(event));\n    record.insert(QStringLiteral(\"monotonic_ns\"), QString::number(ns));\n    record.insert(QStringLiteral(\"thread_id\"), QString::number(tid));\n    record.insert(QStringLiteral(\"stack_low\"),\n        QStringLiteral(\"0x%1\").arg(qulonglong(reinterpret_cast<uintptr_t>(top) - size), 0, 16));\n    record.insert(QStringLiteral(\"stack_high\"),\n        QStringLiteral(\"0x%1\").arg(qulonglong(reinterpret_cast<uintptr_t>(top)), 0, 16));\n    record.insert(QStringLiteral(\"stack_size\"), double(size));\n    record.insert(QStringLiteral(\"pthread_name\"), QString::fromLocal8Bit(name));\n    record.insert(QStringLiteral(\"job_id\"), double(job));\n    record.insert(QStringLiteral(\"feature\"), int(feature));\n    record.insert(QStringLiteral(\"pool_active\"), pool ? pool->activeThreadCount() : -1);\n    record.insert(QStringLiteral(\"pool_max\"), pool ? pool->maxThreadCount() : -1);\n    record.insert(QStringLiteral(\"pool_expiry_ms\"), pool ? pool->expiryTimeout() : -1);\n    std::lock_guard<std::mutex> lock(g_02422TraceMutex);\n    QFile file(QString::fromLocal8Bit(path));\n    if (file.open(QIODevice::WriteOnly | QIODevice::Append)) {\n      file.write(QJsonDocument(record).toJson(QJsonDocument::Compact));\n      file.write(\"\\n\");\n      file.flush();\n    }\n  } catch (...) {\n  }\n}\nstruct WorkerTrace02422 {\n  quint64 job;\n  Feature feature;\n  const QThreadPool *pool;\n  WorkerTrace02422(quint64 id, Feature f, const QThreadPool *p)\n      : job(id), feature(f), pool(p) {\n    trace02422(\"worker_begin\", job, feature, pool);\n  }\n  ~WorkerTrace02422() {\n    trace02422(\"worker_end\", job, feature, pool);\n  }\n};\n#endif"
@@ -75,7 +73,7 @@ def instrument_source(path):
   nonlocal s
   if s.count(a)!=1:raise RuntimeError("Source anchor mismatch: "+a[:90])
   s=s.replace(a,b)
- rep("#include <utility>","#include <utility>\n#ifdef SPARAMVIEW_02422_DIAGNOSTICS\n#include <pthread.h>\n#include <mutex>\n#include <chrono>\n#include <cstdlib>\n#endif")
+ rep("#include <utility>","#include <utility>\n#ifdef SPARAMVIEW_02422_DIAGNOSTICS\n#include <pthread.h>\n#include <mutex>\n#include <chrono>\n#include <cstdlib>\n#include <cstdint>\n#include <QFile>\n#include <QJsonDocument>\n#include <QJsonObject>\n#endif")
  rep("namespace si::gui {\nnamespace {\n","namespace si::gui {\nnamespace {\n"+WORKER_TRACE_SOURCE+"\n")
  rep("AsyncScheduler::~AsyncScheduler() {\n  invalidate();",
      "AsyncScheduler::~AsyncScheduler() {\n#ifdef SPARAMVIEW_02422_DIAGNOSTICS\n  trace02422(\"scheduler_dtor_begin\",0,Feature::Ild,&pool_);\n#endif\n  invalidate();")
@@ -94,7 +92,7 @@ def instrument_harness(out):
   nonlocal s
   if s.count(a)!=1:raise RuntimeError("Harness anchor mismatch: "+a[:100])
   s=s.replace(a,b)
- rep("#include <mach/mach.h>","#include <mach/mach.h>\n#include <mach/mach_vm.h>\n#include <mach/thread_info.h>")
+ rep("#include <mach/mach.h>","#include <mach/mach.h>\n#include <mach/mach_vm.h>\n#include <mach/thread_info.h>\n#include <QHash>\n#include <QStringList>")
  rep("#endif\nstatic QJsonArray modules(){","#endif\n"+ADDRESS_HELPERS+"\nstatic QJsonArray modules(){")
  rep('  j["workers"]=w?w->analysisWindows->scheduler().inFlight():0;\n#ifndef _WIN32\n',
      '  j["workers"]=w?w->analysisWindows->scheduler().inFlight():0;\n#ifndef _WIN32\n'
