@@ -1,0 +1,14 @@
+id,scope,verdict,evidence
+02421-01,Native macOS ARM64,NOT_RUN,Await native runner receipt
+02421-02,Tool and SDK API preflight,NOT_RUN,Await toolchain receipt
+02421-03,Live malloc-zone enumeration,NOT_RUN,Await address-specific live-range snapshots
+02421-04,Released allocation detection,NOT_RUN,Await pre/post-free enumeration
+02421-05,Address-specific malloc_history,NOT_RUN,Await raw address history
+02421-06,Same-address allocation generation reuse,NOT_RUN,Maximum 256 controlled attempts
+02421-07,ALLOC/FREE event ordering,NOT_RUN,Await marker-specific event reconciliation
+02421-08,Independent raw parser,NOT_RUN,Await independent validation
+02421-09,Evidence manifest and archive integrity,NOT_RUN,Await SHA-256 and ZIP CRC receipt
+02421-10,Scope and release preservation,NOT_RUN,Await exact checkout and post-run repository checks
+MEM-05,Native memory retention,NOT_QUALIFIED,Control-method test cannot close application retention gate
+NQ-06,Native repeated lifecycle,FAIL_GATE_RETAINED,Prior failure disposition unchanged
+RELEASE,v1.4.5,BLOCKED,No release authorization

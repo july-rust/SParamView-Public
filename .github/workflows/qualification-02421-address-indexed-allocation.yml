@@ -1,0 +1,54 @@
+name: 024_21 Native macOS address-indexed allocation generation control
+
+on:
+  push:
+    branches:
+      - qualification/02421-address-indexed-allocation
+    paths:
+      - .github/workflows/qualification-02421-address-indexed-allocation.yml
+      - tests/audit022/allocation_generation_control_02421.c
+      - tests/audit022/allocation_generation_02421.py
+
+permissions:
+  contents: read
+
+jobs:
+  native-arm64-control:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          architecture: arm64
+
+      - name: Native macOS ARM64 toolchain and API preflight
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          python3 tests/audit022/allocation_generation_02421.py preflight "$PWD/evidence"
+
+      - name: Compile and run address-indexed allocation-generation controls
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          python3 tests/audit022/allocation_generation_02421.py control "$PWD/evidence"
+
+      - name: Finalize independent evidence manifest and ZIP
+        if: always()
+        run: |
+          python3 tests/audit022/allocation_generation_02421.py finalize "$PWD/evidence"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 024_21-native-allocation-generation-evidence
+          path: evidence/
+          include-hidden-files: true
+          if-no-files-found: error
