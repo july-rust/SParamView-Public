@@ -1,0 +1,13 @@
+id,scope,verdict,evidence
+02422-01,Native macOS ARM64 and exact repository provenance,NOT_RUN,Await runner receipt and exact branch/parent verification
+02422-02,Exact candidate diagnostic build and dSYM,NOT_RUN,Await candidate tree, temporary two-file diff, ARM64 binary and UUID receipts
+02422-03,Actual SParamView worker begin/end lifecycle,NOT_RUN,Await worker trace and job identity reconciliation
+02422-04,QThreadPool 30-second idle expiry,NOT_RUN,Await 0/15/35/65-second worker ID samples
+02422-05,Worker stack bounds and VM region lifecycle,NOT_RUN,Await stack address and Mach VM region snapshots
+02422-06,Address-indexed malloc live-range snapshots,NOT_RUN,Await cycles 8/18/28 and idle/shutdown snapshots
+02422-07,Address-specific malloc_history,NOT_RUN,Await up to 12 raw address histories and final ALLOC/FREE reconciliation
+02422-08,Raw evidence integrity,NOT_RUN,Await SHA-256 manifest and ZIP CRC verification
+02422-09,No product/main/PR/release modification,NOT_RUN,Await final repository state readback
+MEM-05,Native application memory retention,NOT_QUALIFIED,Bounded attribution diagnostic alone cannot satisfy all-platform ownership and bounded-retention criteria
+NQ-06,Native repeated lifecycle,FAIL_GATE_RETAINED,Original 120-cycle acceptance gate remains unchanged
+RELEASE,v1.4.5,BLOCKED,No merge/tag/version/release authorization

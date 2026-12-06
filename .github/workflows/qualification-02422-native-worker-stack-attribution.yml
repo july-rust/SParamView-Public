@@ -1,0 +1,65 @@
+name: 024_22 Native SParamView worker-stack lifecycle attribution
+
+on:
+  push:
+    branches:
+      - qualification/02422-native-worker-stack-attribution
+    paths:
+      - .github/workflows/qualification-02422-native-worker-stack-attribution.yml
+      - tests/audit022/worker_stack_lifecycle_02422.py
+      - docs/qualification/024_22_Execution_Plan.md
+      - docs/qualification/024_22_Qualification_Matrix.csv
+      - docs/qualification/024_22_Application_Memory_Retention_Attribution.md
+
+permissions:
+  contents: read
+
+jobs:
+  native-macos-arm64:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          architecture: arm64
+
+      - name: Native toolchain and exact repository preflight
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          python3 tests/audit022/worker_stack_lifecycle_02422.py preflight "$PWD/evidence"
+
+      - name: Build pinned Qt 6.8.5 macOS ARM64 SDK
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 9307906cba0ba2bcd04051711c8738b6f3a6abc3
+          test "$(git rev-parse 9307906cba0ba2bcd04051711c8738b6f3a6abc3^{tree})" = 76f320f2a7873fda37659ac9839288af401eb479
+          python3 tests/audit022/qt_685_patch_feasibility.py "$PWD/evidence/qt-security" --source-root "$RUNNER_TEMP/qt22-src"
+          python3 tests/audit022/qt_685_native_build.py macos-arm64 "$RUNNER_TEMP/qt22-src" "$PWD/evidence/qt-security" "$RUNNER_TEMP/qt22" "$GITHUB_WORKSPACE" --sdk-only
+
+      - name: Native SParamView worker lifecycle and address-indexed retention diagnostic
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          python3 tests/audit022/worker_stack_lifecycle_02422.py run "$RUNNER_TEMP/qt22/sdk" "$PWD/evidence"
+
+      - name: Finalize evidence manifest and archive
+        if: always()
+        run: |
+          python3 tests/audit022/worker_stack_lifecycle_02422.py finalize "$PWD/evidence"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 024_22-native-application-memory-attribution-evidence
+          path: evidence/
+          include-hidden-files: true
+          if-no-files-found: error
