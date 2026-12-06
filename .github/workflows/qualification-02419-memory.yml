@@ -1,0 +1,99 @@
+name: 024_19 isolated native memory lifecycle
+on:
+  push:
+    branches: [qualification/02419-memory-lifecycle]
+    paths:
+      - '.github/workflows/qualification-02419-memory.yml'
+      - 'tests/audit022/memory_lifecycle_02419.cpp'
+      - 'tests/audit022/memory_lifecycle_02419.py'
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: windows-x64, runner: windows-2022, arch: x64}
+          - {target: windows-arm64, runner: windows-11-vs2026-arm, arch: arm64}
+          - {target: macos-arm64, runner: macos-15, arch: arm64}
+    runs-on: '${{ matrix.runner }}'
+    timeout-minutes: 240
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: '${{ matrix.arch }}'
+      - name: Fetch exact source pair and integration commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          for sha in 7c67adf4dd8e124ae27b109a91ba4338c111be7f 1364d7e8e7db573b3b737dd6ab4b070078b72ff5 4222de378452bd1f968c2a183eabe53511147882; do
+            git fetch --no-tags --depth=1 origin "$sha"
+          done
+      - name: Native Windows compiler, pinned SDK and lifecycle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: '${{ matrix.target }}'
+          VS_ARCH: '${{ matrix.arch }}'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path (Get-Item Env:'ProgramFiles(x86)').Value 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $component = if ($env:VS_ARCH -eq 'arm64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+          $vs = & $vswhere -latest -products '*' -requires $component -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Native MSVC installation missing' }
+          Import-Module (Join-Path $vs 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=$env:VS_ARCH -host_arch=$env:VS_ARCH"
+          $source = "$env:RUNNER_TEMP/qt19-src"
+          $work = "$env:RUNNER_TEMP/qt19"
+          $out = "$PWD/evidence"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          python -m pip install --disable-pip-version-check pefile==2024.8.26
+          if ($LASTEXITCODE -ne 0) { throw 'PE tool installation failed' }
+          python tests/audit022/qt_685_patch_feasibility.py "$out/qt-security" --source-root $source
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Qt source preparation failed' }
+          python tests/audit022/qt_685_native_build.py $env:TARGET $source "$out/qt-security" $work "$env:GITHUB_WORKSPACE" --sdk-only
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned SDK build failed' }
+          python tests/audit022/memory_lifecycle_02419.py run $env:TARGET "$work/sdk" $out
+          if ($LASTEXITCODE -ne 0) { throw 'Memory diagnostic failed' }
+      - name: Native Cocoa pinned SDK and lifecycle
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          mkdir -p evidence
+          python3 tests/audit022/qt_685_patch_feasibility.py "$PWD/evidence/qt-security" --source-root "$RUNNER_TEMP/qt19-src"
+          python3 tests/audit022/qt_685_native_build.py macos-arm64 "$RUNNER_TEMP/qt19-src" "$PWD/evidence/qt-security" "$RUNNER_TEMP/qt19" "$GITHUB_WORKSPACE" --sdk-only
+          python3 tests/audit022/memory_lifecycle_02419.py run macos-arm64 "$RUNNER_TEMP/qt19/sdk" "$PWD/evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: '${{ matrix.target }}'
+          path: evidence/
+          include-hidden-files: true
+          if-no-files-found: error
+  reconcile:
+    needs: native
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: evidence
+      - run: python3 tests/audit022/memory_lifecycle_02419.py reconcile evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 024_19-reconciliation
+          path: |
+            evidence/024_19_Memory_Lifecycle_Raw_Results.csv
+            evidence/reconciliation.json
+          if-no-files-found: error
