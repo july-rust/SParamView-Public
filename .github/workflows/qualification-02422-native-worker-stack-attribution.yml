@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p evidence
-          python3 -m py_compile tests/audit022/worker_stack_lifecycle_02422.py tests/audit022/allocation_attribution_02420.py tests/audit022/allocation_generation_02421.py\n          python3 -m py_compile tests/audit022/worker_stack_lifecycle_02422.py tests/audit022/allocation_attribution_02420.py tests/audit022/allocation_generation_02421.py
+          python3 -m py_compile tests/audit022/worker_stack_lifecycle_02422.py tests/audit022/allocation_attribution_02420.py tests/audit022/allocation_generation_02421.py
           python3 tests/audit022/worker_stack_lifecycle_02422.py preflight "$PWD/evidence"
 
       - name: Build pinned Qt 6.8.5 macOS ARM64 SDK
