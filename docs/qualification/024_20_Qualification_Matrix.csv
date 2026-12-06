@@ -1,0 +1,11 @@
+id,scope,verdict,evidence
+02420-01,Native workflow and limit,PASS,47625600423 attempt 1 53m48s
+02420-02,Positive and negative tool control,PASS,131072-byte retained marker and absence after free
+02420-03,Exact candidate and native diagnostic provenance,PASS_SCOPED,ARM64 executable and candidate tree receipt; actual runtime module bytes absent
+02420-04,Raw and artifact integrity,PASS,254 manifest members; 676 phase rows; 12 snapshots; 377783 stack CSV rows
+02420-05,Allocation-path attribution,PARTIALLY_ATTRIBUTED,QThreadPool pthread 7454720 B and SkyLight 186184 B net
+02420-06,Actual retained ownership and bounded reuse,NOT_QUALIFIED,No generation or retaining reference evidence
+02420-07,Workspace and input cleanup,PASS_SCOPED,Full and idle cleanup receipts and stable recurring widgets
+MEM-05,Native memory retention,NOT_QUALIFIED,Heap residual and Windows ARM64 trend unresolved
+NQ-06,Native repeated lifecycle,FAIL_GATE_RETAINED,Original release criteria unchanged
+RELEASE,v1.4.5,BLOCKED,No publication
