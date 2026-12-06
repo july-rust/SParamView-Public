@@ -1592,6 +1592,22 @@ int main(int argc, char **argv) {
         const auto feature=static_cast<Feature>(i);
         auto *window=manager.openWindow(feature);
         check(window && window->isVisible(),"Repeated feature window open failed");
+        // 024_19-R1: controls omitted from a layout still require ownership.
+        QPointer<QComboBox> hiddenAggressor(window->findChild<QComboBox *>("analysisAggressor"));
+        check(hiddenAggressor && hiddenAggressor->isHidden() &&
+              window->isAncestorOf(hiddenAggressor.data()),"Hidden aggressor has no window ownership");
+        QPointer<QDoubleSpinBox> hiddenStart;
+        if(feature==Feature::Eye) {
+          for(auto *spin:hiddenAggressor->parentWidget()->findChildren<QDoubleSpinBox *>(QString(),Qt::FindDirectChildrenOnly)) {
+            if(spin->isHidden() && spin->objectName().isEmpty()) {
+              check(hiddenStart.isNull(),"Ambiguous hidden Eye start control");
+              hiddenStart=spin;
+            }
+          }
+          check(hiddenStart && hiddenStart->value()==0,"Hidden Eye start control has no window ownership");
+        }
+        QList<QPointer<QWidget>> ownedWidgets;
+        for(auto *widget:window->findChildren<QWidget *>())ownedWidgets.append(QPointer<QWidget>(widget));
         check(window->startWork(slowWork(3)),"Repeated feature worker failed to start");
         if(cycle==1) {
           drain(manager.scheduler());
@@ -1603,6 +1619,9 @@ int main(int argc, char **argv) {
           QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
           return dying.isNull();
         }),"Repeated feature window retained deleted object");
+        check(hiddenAggressor.isNull() && hiddenStart.isNull(),"Hidden analysis controls survived destruction");
+        for(const auto &widget:ownedWidgets)
+          check(widget.isNull(),"Analysis child widget survived destruction");
         drain(manager.scheduler());
         check(manager.existingWindow(feature)==nullptr,"Repeated feature registry retained window");
       }
