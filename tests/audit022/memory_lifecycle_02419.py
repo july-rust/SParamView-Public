@@ -65,10 +65,19 @@ def summary(out,target):
                 a=[statistics.median(x[k] for x in rows if x["cycle"]==i and x["phase"].startswith("reset")) for i in range(3,13)]
                 result["variants"][v][k]=dict(medians=a,delta=a[-1]-a[0],slope=sum((i-4.5)*y for i,y in enumerate(a))/82.5)
     dump(out/"summary.json",result)
+def preflight():
+    # A depth-1 fetch marks MERGE shallow. Pretty-format %P then omits
+    # parents although the raw Git commit still contains both immutable IDs.
+    headers=git("cat-file","-p",MERGE).split("\n\n",1)[0].splitlines()
+    parents=[line[7:] for line in headers if line.startswith("parent ")]
+    actual=dict(checkout=git("rev-parse","HEAD"),candidate_tree=git("rev-parse",HEAD+"^{tree}"),merge_tree=git("rev-parse",MERGE+"^{tree}"),merge_parents=parents,baseline=git("rev-parse",BASE+"^{commit}"))
+    expected=dict(checkout=os.environ["GITHUB_SHA"],candidate_tree=TREE,merge_tree=TREE,merge_parents=[BASE,HEAD],baseline=BASE)
+    print("024_19 Git provenance:",json.dumps(actual,sort_keys=True),flush=True)
+    if actual!=expected:raise ValueError("Git identity mismatch: "+json.dumps(dict(expected=expected,actual=actual),sort_keys=True))
 def native(target,sdk,out):
     sdk=sdk.resolve();out=out.resolve();out.mkdir(parents=True,exist_ok=True);win=target.startswith("windows")
     if target not in TARGETS or sys.platform!=("win32" if win else "darwin") or platform.machine().lower() not in (("amd64","x86_64") if target.endswith("x64") else ("arm64","aarch64")):raise ValueError("Non-native platform")
-    if git("rev-parse","HEAD")!=os.environ["GITHUB_SHA"] or git("rev-parse",HEAD+"^{tree}")!=TREE or git("rev-parse",MERGE+"^{tree}")!=TREE or git("show","-s","--format=%P",MERGE).split()!=[BASE,HEAD]:raise ValueError("Git identity")
+    preflight()
     receipt=json.loads((out/"qt-security/release-sdk-receipt.json").read_text())
     if receipt["status"]!="PINNED_RELEASE_SDK_UPSTREAM_TESTS_PASS" or receipt["target"]!=target or receipt["qt_version"]!="6.8.5" or receipt["patches"]!=35:raise ValueError("SDK identity")
     fixture(out/"fixture.s4p");env=dict(os.environ)
@@ -116,6 +125,7 @@ def reconcile(root):
     if count!=516:raise ValueError("Incorrect aggregate count")
     dump(root/"reconciliation.json",dict(status="RAW_RECONCILED_NOT_NQ06_PASS",rows=count,measured_cycles=60,warmup_cycles=12,csv_sha256=sha(p)))
 if __name__=="__main__":
-    if len(sys.argv)==3 and sys.argv[1]=="reconcile":reconcile(pathlib.Path(sys.argv[2]))
+    if len(sys.argv)==2 and sys.argv[1]=="preflight":preflight()
+    elif len(sys.argv)==3 and sys.argv[1]=="reconcile":reconcile(pathlib.Path(sys.argv[2]))
     elif len(sys.argv)==5 and sys.argv[1]=="run":native(sys.argv[2],pathlib.Path(sys.argv[3]),pathlib.Path(sys.argv[4]))
-    else:raise SystemExit("run TARGET SDK OUTPUT | reconcile ROOT")
+    else:raise SystemExit("preflight | run TARGET SDK OUTPUT | reconcile ROOT")
