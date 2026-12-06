@@ -1,11 +1,11 @@
-name: 024_19-R2 macOS phase isolation
+name: 024_19-R3 macOS event-loop control
 on:
   push:
     branches: [qualification/02419-memory-lifecycle]
     paths:
       - '.github/workflows/qualification-02419-memory.yml'
-      - 'tests/audit022/memory_lifecycle_02419_r2.cpp'
-      - 'tests/audit022/memory_lifecycle_02419_r2.py'
+      - 'tests/audit022/memory_lifecycle_02419_r3.cpp'
+      - 'tests/audit022/memory_lifecycle_02419_r3.py'
 permissions:
   contents: read
 jobs:
@@ -27,18 +27,18 @@ jobs:
           test "$(uname -m)" = arm64
           git fetch --no-tags --depth=1 origin 9307906cba0ba2bcd04051711c8738b6f3a6abc3
           test "$(git rev-parse 9307906cba0ba2bcd04051711c8738b6f3a6abc3^{tree})" = 76f320f2a7873fda37659ac9839288af401eb479
-      - name: Pinned SDK and four bounded workload modes
+      - name: Pinned SDK and two matched lifecycle modes
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p evidence
           python3 tests/audit022/qt_685_patch_feasibility.py "$PWD/evidence/qt-security" --source-root "$RUNNER_TEMP/qt19-src"
           python3 tests/audit022/qt_685_native_build.py macos-arm64 "$RUNNER_TEMP/qt19-src" "$PWD/evidence/qt-security" "$RUNNER_TEMP/qt19" "$GITHUB_WORKSPACE" --sdk-only
-          python3 tests/audit022/memory_lifecycle_02419_r2.py "$RUNNER_TEMP/qt19/sdk" "$PWD/evidence"
+          python3 tests/audit022/memory_lifecycle_02419_r3.py "$RUNNER_TEMP/qt19/sdk" "$PWD/evidence"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: 024_19-R2-macos-isolation
+          name: 024_19-R3-macos-event-loop
           path: evidence/
           include-hidden-files: true
           if-no-files-found: error
