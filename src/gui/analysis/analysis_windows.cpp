@@ -936,12 +936,14 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
       combo->setToolTip(text);
     });
   }
-  aggressor_ = new QComboBox;
+  // Non-COM features retain this hidden control for shared logic; own it even without a layout row.
+  aggressor_ = new QComboBox(panel);
   aggressor_->setObjectName(QStringLiteral("analysisAggressor"));
   direction_ = new QComboBox;
   direction_->addItems({QStringLiteral("Forward"), QStringLiteral("Reverse")});
   direction_->setObjectName(QStringLiteral("analysisDirection"));
-  fromGhz_ = new QDoubleSpinBox;
+  // Eye omits the start-frequency row but still uses the internal control.
+  fromGhz_ = new QDoubleSpinBox(panel);
   toGhz_ = new QDoubleSpinBox;
   for (auto *spin : {fromGhz_, toGhz_}) {
     spin->setRange(0, 100000);
@@ -997,6 +999,7 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
     form->addRow(QStringLiteral("Start frequency"), fromGhz_);
     form->addRow(QStringLiteral("Stop frequency"), toGhz_);
   } else {
+    fromGhz_->hide();
     fromGhz_->setValue(0);
     toGhz_->setObjectName(QStringLiteral("eyeAnalysisCapGhz"));
     toGhz_->setValue(10);
