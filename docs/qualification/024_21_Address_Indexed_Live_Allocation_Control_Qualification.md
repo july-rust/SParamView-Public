@@ -6,16 +6,16 @@
 
 ## 1. Provenance and execution
 
-- Repository: \`july-rust/SParamView-Public\`
-- Isolated branch: \`qualification/02421-address-indexed-allocation\`
-- Tested commit: \`5cc56b42983e6ded4c260e54b287e11c268cfa5c\`
-- Parent/base: \`9c8bd52e5120593bdc64d14ed97664c8f2c2ff5b\`
+- Repository: `july-rust/SParamView-Public`
+- Isolated branch: `qualification/02421-address-indexed-allocation`
+- Tested commit: `5cc56b42983e6ded4c260e54b287e11c268cfa5c`
+- Parent/base: `9c8bd52e5120593bdc64d14ed97664c8f2c2ff5b`
 - Exact changed-file scope: five 024_21 files only
 - Native workflow: [run 47641788986](https://github.com/july-rust/SParamView-Public/actions/runs/47641788986)
 - Workflow result: SUCCESS, one native ARM64 job
 - Artifact: [024_21 evidence artifact 15984367261](https://github.com/july-rust/SParamView-Public/actions/runs/47641788986/artifacts/15984367261)
 
-The first bootstrap attempt, [run 47641540541](https://github.com/july-rust/SParamView-Public/actions/runs/47641540541), stopped before compilation because the default shallow checkout did not contain \`HEAD^\`. No C control or allocation test ran in that attempt. The workflow was corrected to fetch two commits, and the successful run above verified the exact parent and five-file diff before executing the test. The initial bootstrap failure is not counted as a control-test failure.
+The first bootstrap attempt, [run 47641540541](https://github.com/july-rust/SParamView-Public/actions/runs/47641540541), stopped before compilation because the default shallow checkout did not contain `HEAD^`. No C control or allocation test ran in that attempt. The workflow was corrected to fetch two commits, and the successful run above verified the exact parent and five-file diff before executing the test. The initial bootstrap failure is not counted as a control-test failure.
 
 ## 2. Native toolchain
 
@@ -27,10 +27,10 @@ The first bootstrap attempt, [run 47641540541](https://github.com/july-rust/SPar
 | Apple Clang | 17.0.0 |
 | macOS SDK | 15.5 |
 | Python | 3.12.10 ARM64 |
-| Apple malloc header SHA-256 | \`9d7bc5853ad6c00a335592e17bd432b1517cb96acebe7c28d637b1b6ac271a2a\` |
-| Malloc logging | \`MallocStackLoggingNoCompact=1\` only |
+| Apple malloc header SHA-256 | `9d7bc5853ad6c00a335592e17bd432b1517cb96acebe7c28d637b1b6ac271a2a` |
+| Malloc logging | `MallocStackLoggingNoCompact=1` only |
 
-The standalone C control compiled with \`-arch arm64 -g -O0 -fno-omit-frame-pointer -Wall -Wextra -Werror\`. The executable and dSYM UUIDs both equal \`F20D50F4-44D2-4E38-84ED-327CEC30A73E\`. The executable SHA-256 is \`50e23dee78bf5ca629ee16eb13e222ae36364e181444633637346a1e33cd5d13\`.
+The standalone C control compiled with `-arch arm64 -g -O0 -fno-omit-frame-pointer -Wall -Wextra -Werror`. The executable and dSYM UUIDs both equal `F20D50F4-44D2-4E38-84ED-327CEC30A73E`. The executable SHA-256 is `50e23dee78bf5ca629ee16eb13e222ae36364e181444633637346a1e33cd5d13`.
 
 ## 3. Address-indexed live-range results
 
@@ -59,18 +59,18 @@ Raw address histories were captured while the process was paused at both checkpo
 
 | Address | First checkpoint | Final checkpoint |
 |---|---|---|
-| Retained | \`ALLOC retained_marker\` | \`ALLOC retained_marker → FREE retained_release\` |
-| Released | \`ALLOC released_marker → FREE released_release\` | Same two events retained |
-| Reused address | \`ALLOC generation1_marker → FREE generation1_release → ALLOC generation2_marker\` | Previous three events plus \`FREE generation2_release\` |
+| Retained | `ALLOC retained_marker` | `ALLOC retained_marker → FREE retained_release` |
+| Released | `ALLOC released_marker → FREE released_release` | Same two events retained |
+| Reused address | `ALLOC generation1_marker → FREE generation1_release → ALLOC generation2_marker` | Previous three events plus `FREE generation2_release` |
 
-The raw output also contains a \`VM_ALLOC\` record for the allocator's backing region. It was preserved but not mistaken for an individual malloc-block ALLOC event. The marker-specific event sequence was parsed separately.
+The raw output also contains a `VM_ALLOC` record for the allocator's backing region. It was preserved but not mistaken for an individual malloc-block ALLOC event. The marker-specific event sequence was parsed separately.
 
 ## 5. Independent artifact verification
 
 The downloaded GitHub Actions artifact was checked outside the runner:
 
-- Outer GitHub artifact: 30,838 bytes; SHA-256 \`37742abb03a83c860b5b7b1e2003f64fd6c1d49c2bb4c4d4d24825c9bd3d5ed7\`; ZIP CRC PASS; 31 files.
-- Inner evidence ZIP: 16,552 bytes; SHA-256 \`9ac2c7eb51e83a86eb8e0526670d26d58ffe474133056c1d52ff5adeec9310b3\`; ZIP CRC PASS; 29 members.
+- Outer GitHub artifact: 30,838 bytes; SHA-256 `37742abb03a83c860b5b7b1e2003f64fd6c1d49c2bb4c4d4d24825c9bd3d5ed7`; ZIP CRC PASS; 31 files.
+- Inner evidence ZIP: 16,552 bytes; SHA-256 `9ac2c7eb51e83a86eb8e0526670d26d58ffe474133056c1d52ff5adeec9310b3`; ZIP CRC PASS; 29 members.
 - Inner SHA-256 manifest: 28 entries; zero missing files; zero hash mismatches.
 - All six address-history stdout files, corresponding stderr files, both zone snapshots, toolchain receipt, executable/dSYM and validation receipts are retained.
 
@@ -104,5 +104,5 @@ Unchanged gates:
 - NQ-06 remains FAIL / non-PASS under the original release gate.
 - Issue #143 remains OPEN.
 - PR #142 remains Draft / Open / Unmerged.
-- main remains \`7c67adf4dd8e124ae27b109a91ba4338c111be7f\`.
+- main remains `7c67adf4dd8e124ae27b109a91ba4338c111be7f`.
 - No product source was changed; no main merge, version bump, tag or release was performed.
