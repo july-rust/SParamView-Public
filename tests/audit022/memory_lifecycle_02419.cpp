@@ -13,6 +13,7 @@
 #endif
 #include "app.hpp"
 #include <QPointer>
+#include <QSet>
 #include <QCryptographicHash>
 #include <algorithm>
 #include <iostream>
@@ -72,6 +73,44 @@ struct WorkspaceProbe{
   j["workers"]=w?w->analysisWindows->scheduler().inFlight():0;
   auto b=QJsonDocument(j).toJson(QJsonDocument::Compact)+"\n";check(f.write(b)==b.size()&&f.flush(),"Sample write");
  }
+ static void ownership(const QString &out,bool fixed){
+  using si::gui::Feature;
+  MainWindow w;w.show();settle(w);
+  QJsonArray rows;auto &mgr=*w.analysisWindows;
+  for(auto feat:{Feature::Ild,Feature::Icn,Feature::Eye}){
+   QString name=feat==Feature::Ild?"ILD":feat==Feature::Icn?"ICN":"Eye";
+   for(int i=0;i<4;++i){
+    wait(w,250);
+    QSet<QWidget*> before;for(auto *p:QApplication::allWidgets())before.insert(p);
+    QPointer<si::gui::AnalysisWindow> window(mgr.openWindow(feat));
+    check(window&&window->isVisible(),"Ownership window open");settle(w);
+    QList<QPointer<QWidget>> fresh;
+    int hiddenAggressors=0,ownedAggressors=0;
+    for(auto *p:QApplication::allWidgets()){
+     if(before.contains(p))continue;
+     fresh.append(QPointer<QWidget>(p));
+     if(p->objectName()=="analysisAggressor"){
+      ++hiddenAggressors;
+      if(window->isAncestorOf(p))++ownedAggressors;
+      check(!p->isVisible(),"Hidden aggressor unexpectedly visible");
+     }
+    }
+    check(hiddenAggressors==1,"Missing uniquely tracked aggressor");
+    if(fixed)check(ownedAggressors==1,"Fixed aggressor unowned");
+    window->close();settle(w);wait(w,250);check(!window,"Analysis window survived close");
+    QJsonArray survivors;
+    for(auto &p:fresh)if(p){
+      survivors.append(QJsonObject{{"class",QString::fromLatin1(p->metaObject()->className())},{"name",p->objectName()},
+       {"parent_class",p->parent()?QString::fromLatin1(p->parent()->metaObject()->className()):QString()},
+       {"parent_name",p->parent()?p->parent()->objectName():QString()},{"window",p->isWindow()},{"visible",p->isVisible()}});
+      if(fixed)check(p->objectName()!="analysisAggressor","Fixed aggressor survived");
+    }
+    rows.append(QJsonObject{{"feature",name},{"cycle",i},{"before",int(before.size())},{"after",int(QApplication::allWidgets().size())},{"owned_aggressors",ownedAggressors},{"survivors",survivors}});
+   }
+  }
+  w.dirty=false;check(w.close(),"Ownership close");
+  write(out+"/ownership.json",{{"fixed",fixed},{"rows",rows}});
+ }
  static void run(const QString &src,const QString &out){
   using si::gui::Feature;using si::channel::Status;
   const QString proj=out+"/fixture.siproject";si::Settings cfg;cfg.startHz=1e9;cfg.stopHz=10e9;cfg.tdrStopSeconds=3e-9;
@@ -115,13 +154,13 @@ struct WorkspaceProbe{
 };
 int main(int argc,char **argv){
  try{QApplication app(argc,argv);app.setApplicationName("SParamView-02419-memory");app.setQuitOnLastWindowClosed(false);
- check(argc==3,"source and output required");QString s=QString::fromLocal8Bit(argv[1]),o=QString::fromLocal8Bit(argv[2]);
+ check(argc==3||argc==4,"source and output required");QString s=QString::fromLocal8Bit(argv[1]),o=QString::fromLocal8Bit(argv[2]);
  QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,o+"/preferences");applyLightTheme(app);
 #ifdef _WIN32
  check(QGuiApplication::platformName()=="windows","Native Windows QPA");
 #else
  check(QGuiApplication::platformName()=="cocoa","Native Cocoa QPA");
 #endif
- check(QString::fromLatin1(qVersion())=="6.8.5","Qt version");WorkspaceProbe::run(s,o);return 0;
+ check(QString::fromLatin1(qVersion())=="6.8.5","Qt version");if(argc==4)WorkspaceProbe::ownership(o,QString::fromLocal8Bit(argv[3])=="fixed");else WorkspaceProbe::run(s,o);return 0;
  }catch(const std::exception &e){std::cerr<<e.what()<<std::endl;return 1;}
 }

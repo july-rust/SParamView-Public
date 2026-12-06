@@ -1,4 +1,4 @@
-name: 024_19 isolated native memory lifecycle
+name: 024_19-R1 isolated ownership remediation
 on:
   push:
     branches: [qualification/02419-memory-lifecycle]
@@ -32,7 +32,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for sha in 7c67adf4dd8e124ae27b109a91ba4338c111be7f 1364d7e8e7db573b3b737dd6ab4b070078b72ff5 4222de378452bd1f968c2a183eabe53511147882; do
+          for sha in 7c67adf4dd8e124ae27b109a91ba4338c111be7f 1364d7e8e7db573b3b737dd6ab4b070078b72ff5 4222de378452bd1f968c2a183eabe53511147882 230da237f8d3ff6e20f4d6abea4a5c4ba14be53b; do
             git fetch --no-tags --depth=1 origin "$sha"
           done
       - name: Validate exact Git object provenance before SDK build
@@ -94,8 +94,8 @@ jobs:
       - run: python3 tests/audit022/memory_lifecycle_02419.py reconcile evidence
       - uses: actions/upload-artifact@v4
         with:
-          name: 024_19-reconciliation
+          name: 024_19-R1-reconciliation
           path: |
-            evidence/024_19_Memory_Lifecycle_Raw_Results.csv
+            evidence/024_19_R1_Memory_Lifecycle_Raw_Results.csv
             evidence/reconciliation.json
           if-no-files-found: error
