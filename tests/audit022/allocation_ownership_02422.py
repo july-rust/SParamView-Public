@@ -177,9 +177,14 @@ def native(sdk,out):
                 p=subprocess.Popen(list(map(str,[exe,out/"fixture.s4p",d,mode])),env=env_logged(env),stdout=f,stderr=subprocess.STDOUT)
                 try:
                     for cycle in POINTS:
-                        ready=d/f"checkpoint-{cycle}.ready";deadline=time.monotonic()+240
+                        ready=d/f"checkpoint-{cycle}.ready"
+                        # 20 measured cycles each contain a 15-second settle plus phase overhead.
+                        # Keep the original workflow/job caps and distinguish timeout from process exit.
+                        budget={8:300,28:720,29:120}[cycle]
+                        deadline=time.monotonic()+budget
                         while not ready.exists():
-                            if p.poll() is not None or time.monotonic()>deadline:raise ValueError("Missing checkpoint "+str(cycle))
+                            if p.poll() is not None:raise ValueError(f"Process exited {p.returncode} before checkpoint {cycle}")
+                            if time.monotonic()>deadline:raise TimeoutError(f"Checkpoint {cycle} exceeded {budget}s in {mode}")
                             time.sleep(.1)
                         capture_checkpoint(p.pid,d,cycle)
                         (d/f"checkpoint-{cycle}.ack").touch(exist_ok=False)
