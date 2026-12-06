@@ -1,0 +1,3 @@
+# 024_22 — execution checkpoint
+
+PENDING NATIVE EVIDENCE. Candidate `9307906cba0ba2bcd04051711c8738b6f3a6abc3` unchanged. Reuse 024_20 actual basic + ILD workload; ICN/Eye repeated lifecycle not covered by the old harness and not claimed. 8 warm-up +20 measured per mode, two processes, 3 checkpoints, at most 6 distinct sampled addresses per mode. P0 preselection cannot provide all retrospective generations. QObject parent-chain evidence only where exact address matches; all other ownership remains unattributed. Non-atomic snapshots, instrumentation effects and original gates preserved. No product changes, no main merge, no publication. No PASS until independent artifact reconciliation.
