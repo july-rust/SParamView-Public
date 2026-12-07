@@ -1,0 +1,9 @@
+id,verdict,evidence
+Q24-01,PASS,Exact product candidate/tree and main retained; only three diagnostic additions
+Q24-02,PASS,Native callback controls and malloc generation control passed; raw control pairs and six histories checked
+Q24-03,PASS,406 product trace rows and 75 complete public API call pairs; 256 markers; no recorded loss; private coverage excluded
+Q24-04,PASS,Two distinct processes each 18 cycles; 256 raw phase rows and cleanup/input hashes reconciled
+Q24-05,NOT VERIFIED,No product REMOVE or REMOVE_ALL observed; actual observer deregistration and lifetime not established
+Q24-06,NOT VERIFIED,13312 B CF notification path survives P1/P2; direct observer link and retaining owner unverified
+Q24-07,PASS,Actual ZIP SHA256 and CRC and 320 manifest hashes matched; six snapshots 400977 rows and 16 raw histories reconciled; runtime module bytes unavailable
+Q24-08,PASS,Final report register matrix recorded; release gate preserved and one native submission
