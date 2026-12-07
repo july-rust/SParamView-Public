@@ -1,7 +1,7 @@
 """024_25: bounded Objective-C observer trace, not ownership or leak proof."""
 from cf_observer_02424 import *
 import cf_observer_02424 as prev
-BASE="1821dcc84490f412d737a9f39704c7736bf87a08"
+BASE="cbb0d7ae0f7fe9c01f0fe55d921163cfa59e7774"
 BRANCH="qualification/02425-native-objc-observer-lifetime"
 FILES={"tests/audit022/objc_observer_02425.py","tests/audit022/objc_observer_02425.m",".github/workflows/qualification-02425-objc-observer.yml"}
 
@@ -37,7 +37,7 @@ def trace_read(p):
         o=e["token"] if e["api"]=="ADD_BLOCK" else e["observer"]
         e["effective_observer"]=o
         key=(e["center"],o);k=key+(e["name"],e["object"],e["callback"],e["api"])
-        if e["call"] in overlaps or e["name"]=="!" or o=="0":ambiguous.add(key)
+        if e["call"] in overlaps or e["name"]=="!" or e["callback"]=="!" or o=="0":ambiguous.add(key)
         if e["api"] in ("ADD","ADD_BLOCK"):
             if k in active:ambiguous.add(key)
             active[k]=e;e["verdict"]="OBSERVED_ADD"
@@ -67,6 +67,7 @@ def control25(out):
     # controlled explicit operation sequence is not unambiguously recovered.
     def ops(o):return [(e["api"],e["name"],e.get("matched")) for e in sorted(ev,key=lambda x:x["seq"]) if e["effective_observer"]==o]
     a="SPV25-A".encode().hex();b="SPV25-B".encode().hex()
+    if any(e["callback"]!="notice:".encode().hex() for e in ev if e["api"]=="ADD" and e["effective_observer"] in (m[1],m[2])):raise ValueError("Selector encoding control")
     if ops(m[1])!=[("ADD",a,None),("ADD",b,None),("REMOVE",a,1),("REMOVE_ALL","-",1)] or ops(m[2])!=[("ADD",a,None),("REMOVE_ALL","-",1)] or ops(m[3])!=[("ADD_BLOCK",a,None),("REMOVE_ALL","-",1)] or any(e['verdict']=='NOT_VERIFIED' for e in ev if e['effective_observer'] in (m[1],m[2],m[3])) or any(r['registration'][1] in (m[1],m[2],m[3]) for r in remaining):raise ValueError("Control event correspondence")
     if [(r["cycle"],r["phase"]) for r in rows if r["kind"]=="M"]!=[(0,"control-start"),(1,"control-retained"),(2,"control-end")]:raise ValueError("Control markers")
     retained=next(r["seq"] for r in rows if r["kind"]=="M" and r["cycle"]==1)

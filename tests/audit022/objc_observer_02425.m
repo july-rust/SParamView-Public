@@ -72,18 +72,18 @@ static void hexstr(const char *s,char *out,size_t cap) {
  while(*s&&i+2<cap){unsigned v=(unsigned char)*s++;out[i++]=h[v>>4];out[i++]=h[v&15];}
  if(*s){strcpy(out,"!");return;}out[i]=0;
 }
-static uint64_t record(char kind,uint64_t call,const char *api,uintptr_t center,uintptr_t observer,NSString *name,uintptr_t object,uintptr_t selector,const void *caller,int cycle,const char *phase,uintptr_t token,const char *cls) {
+static uint64_t record(char kind,uint64_t call,const char *api,uintptr_t center,uintptr_t observer,NSString *name,uintptr_t object,SEL selector,const void *caller,int cycle,const char *phase,uintptr_t token,const char *cls) {
  if(recording){atomic_fetch_add(&dropped,1);return 0;}
  recording=1;
- char text[256],nhex[513],image[1025],symbol[513],clhex[513],line[4608];
+ char text[256],nhex[513],image[1025],symbol[513],clhex[513],selhex[513],line[4608];
  if(name){if([name getCString:text maxLength:sizeof(text) encoding:NSUTF8StringEncoding])hexstr(text,nhex,sizeof(nhex));else strcpy(nhex,"!");}else strcpy(nhex,"-");
  Dl_info info={0}; if(caller)dladdr(caller,&info);
- hexstr(info.dli_fname,image,sizeof(image));hexstr(info.dli_sname,symbol,sizeof(symbol));hexstr(cls,clhex,sizeof(clhex));
+ hexstr(info.dli_fname,image,sizeof(image));hexstr(info.dli_sname,symbol,sizeof(symbol));hexstr(cls,clhex,sizeof(clhex));hexstr(selector?sel_getName(selector):NULL,selhex,sizeof(selhex));
  uint64_t tid=0;if(pthread_threadid_np(NULL,&tid)!=0)_exit(90);
  if(pthread_mutex_lock(&mu)!=0)_exit(90);
  if(fd<0){const char *p=getenv("SPV24_TRACE");if(!p)_exit(91);fd=open(p,O_WRONLY|O_CREAT|O_APPEND,0600);if(fd<0)_exit(91);}
  uint64_t s=++seq;if(s>100000)_exit(92);if(kind=='B')call=s;
- int len=snprintf(line,sizeof(line),"%" PRIu64 ",%" PRIu64 ",%d,%" PRIu64 ",%c,%" PRIu64 ",%s,%" PRIxPTR ",%" PRIxPTR ",%s,%" PRIxPTR ",%" PRIxPTR ",%" PRIxPTR ",%s,%s,%d,%s,%u,%" PRIxPTR ",%s\n",s,mach_continuous_time(),getpid(),tid,kind,call,api,center,observer,nhex,object,selector,(uintptr_t)caller,image,symbol,cycle,phase,atomic_load(&dropped),token,clhex);
+ int len=snprintf(line,sizeof(line),"%" PRIu64 ",%" PRIu64 ",%d,%" PRIu64 ",%c,%" PRIu64 ",%s,%" PRIxPTR ",%" PRIxPTR ",%s,%" PRIxPTR ",%s,%" PRIxPTR ",%s,%s,%d,%s,%u,%" PRIxPTR ",%s\n",s,mach_continuous_time(),getpid(),tid,kind,call,api,center,observer,nhex,object,selhex,(uintptr_t)caller,image,symbol,cycle,phase,atomic_load(&dropped),token,clhex);
  if(len<=0||(size_t)len>=sizeof(line)||write(fd,line,(size_t)len)!=len)_exit(93);
  if(pthread_mutex_unlock(&mu)!=0)_exit(90);recording=0;return s;
 }
@@ -92,13 +92,13 @@ __attribute__((visibility("default"))) void spv24_mark(int cycle,const char *pha
  record('M',0,"MARK",0,0,nil,0,0,NULL,cycle,phase,0,NULL);
 }
 #define PTR(x) ((uintptr_t)(x))
-#define BEGIN(api,o,n,obj,sel) record('B',0,api,PTR(self),PTR(o),n,PTR(obj),PTR(sel),__builtin_return_address(0),-1,"-",0,(o)?object_getClassName(o):NULL)
+#define BEGIN(api,o,n,obj,sel) record('B',0,api,PTR(self),PTR(o),n,PTR(obj),sel,__builtin_return_address(0),-1,"-",0,(o)?object_getClassName(o):NULL)
 #define END(api,o,obj,sel,t,cls) do{if(call)record('E',call,api,PTR(self),o,nil,obj,sel,NULL,-1,"-",t,cls);}while(0)
 static void add(id self,SEL cmd,id o,SEL sel,NSString *n,id obj){
- uintptr_t op=PTR(o),xp=PTR(obj),sp=PTR(sel);
+ uintptr_t op=PTR(o),xp=PTR(obj);
  uint64_t call=BEGIN("ADD",o,n,obj,sel);
  orig_add(self,cmd,o,sel,n,obj);
- END("ADD",op,xp,sp,0,NULL);
+ END("ADD",op,xp,sel,0,NULL);
 }
 static id add_block(id self,SEL cmd,NSString *n,id obj,NSOperationQueue *q,NoticeBlock b){
  uintptr_t xp=PTR(obj);
