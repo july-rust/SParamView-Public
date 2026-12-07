@@ -1,0 +1,11 @@
+id,verdict,evidence
+Q23-01,PASS,Exact candidate/tree and official main retained; diagnostic-only additions
+Q23-02,PASS,Native controls success; six raw generation-control histories and snapshots independently matched
+Q23-03,PASS,Two distinct processes each 28 cycles; 396 raw phase rows
+Q23-04,PASS,Eight snapshots four zones each and 547056 range rows independently reconciled
+Q23-05,PASS,12 bounded candidate addresses and 42 raw captures; path symbols verified; retrospective missing histories explicitly recorded
+Q23-06,NOT VERIFIED,Seven baseline font generations survive all four points; one new observed CoreText sample freed; active reuse and six retrospective transitions not verified
+Q23-07,PASS,Block deltas recomputed from every raw range
+Q23-08,PASS,Actual ZIP SHA256 CRC and 373 manifest hashes matched; runtime module byte rehash not available
+Q23-09,PASS,Final report register and matrix created and read back
+Q23-10,PASS,Issue 145 final record and release gates preserved; single submission
