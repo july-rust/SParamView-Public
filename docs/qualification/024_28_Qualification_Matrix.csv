@@ -1,0 +1,9 @@
+id,criterion,status,evidence,limitation
+Q28-01,Candidate and product preservation,PASS,Exact main and PR head; five added diagnostic files only,Predecessor asset bytes not independently rehashed
+Q28-02,Native execution and environment identity,PASS,Run 47802614872; ARM64 Mach-O; Cocoa Qt 6.8.5; matching runtime hash receipts,Qt module binaries not in artifact; no package claim
+Q28-03,Full and Idle cycle/checkpoint completeness,PASS,96 cycles; 678 phase rows; 12 snapshots; cleanup and zero reset state,Single fixed-order pair; basic and ILD only
+Q28-04,Size-class histogram and totals,PASS,742305 ranges; 120 histogram rows; exact-size and zone totals independently matched,Non-atomic snapshots; analytical bins
+Q28-05,Address reuse and generation verification,NOT VERIFIED,Standalone reuse control and 25 same-generation transitions; 25 unknown,No product generation census; retrospective gaps and one unavailable Idle history
+Q28-06,Allocation free and retention classification,NOT VERIFIED,5 confirmed FREE and 1 NEW transition; 3 P2 positive samples retained through P4,Only 3 of 3709 Full gross positive address-size changes sampled; no full ledger
+Q28-07,Allocation stack attribution,NOT VERIFIED,Raw CFBasicHash AppKit and HarfBuzz paths; mixed path hints independently matched,All exclusive categories UNATTRIBUTED; no retaining owner proof
+Q28-08,Independent raw evidence validation,PASS,378 hashes; CRC; 9279 ALLOC/FREE blocks; 60 transitions; 72 path rows; zero discrepancies,Reconciliation is not completeness or memory acceptance

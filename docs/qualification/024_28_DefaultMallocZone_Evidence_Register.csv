@@ -1,0 +1,18 @@
+id,mode,checkpoint,cycle,phase,default_count,default_bytes,artifact_id,raw_path,status
+E01,event,P-1,0,initial,63618,4606608,16055088614,event/checkpoint-0-initial.ranges,VERIFIED
+E02,event,P0,8,reset2,65607,4751984,16055088614,event/checkpoint-8-reset2.ranges,VERIFIED
+E03,event,P1,28,reset2,66054,4771936,16055088614,event/checkpoint-28-reset2.ranges,VERIFIED
+E04,event,P2,48,reset2,66518,4801072,16055088614,event/checkpoint-48-reset2.ranges,VERIFIED
+E05,event,P3,49,postclose,66567,4807072,16055088614,event/checkpoint-49-postclose.ranges,VERIFIED
+E06,event,P4,49,shutdown,49834,3520880,16055088614,event/checkpoint-49-shutdown.ranges,VERIFIED
+I01,idle,P-1,0,initial,63896,4628048,16055088614,idle/checkpoint-0-initial.ranges,VERIFIED
+I02,idle,P0,8,reset2,63246,4569600,16055088614,idle/checkpoint-8-reset2.ranges,VERIFIED
+I03,idle,P1,28,reset2,63241,4569232,16055088614,idle/checkpoint-28-reset2.ranges,VERIFIED
+I04,idle,P2,48,reset2,63241,4569232,16055088614,idle/checkpoint-48-reset2.ranges,VERIFIED
+I05,idle,P3,49,postclose,63174,4566368,16055088614,idle/checkpoint-49-postclose.ranges,VERIFIED
+I06,idle,P4,49,shutdown,47309,3323984,16055088614,idle/checkpoint-49-shutdown.ranges,VERIFIED
+H01,both,all,,, , ,16055088614,size-class.csv,120_ROWS_VERIFIED
+H02,both,all,,, , ,16055088614,generation-register.json,12_SAMPLES_60_TRANSITIONS_25_UNKNOWN
+H03,both,all,,, , ,16055088614,summary.json,HISTOGRAM_AND_DELTAS_VERIFIED
+H04,both,all,,, , ,16055088614,manifest.json,378_HASHES_VERIFIED
+H05,control,first/final,,, , ,16055088614,generation-control/history/,RAW_REUSE_CONTROL_VERIFIED
