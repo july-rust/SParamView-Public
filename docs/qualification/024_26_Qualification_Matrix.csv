@@ -1,0 +1,9 @@
+id,criterion,status,evidence,limitation
+Q26-01,Candidate and diagnostic build integrity,SCOPED_PASS,Exact tree and two-file scope; probe and harness byte hashes; pinned SDK receipt,Runtime bytes and independent rebuild not verified
+Q26-02,Matched workload,SCOPED_PASS,36 cycles; 20 Basic results each; ILD valid and paint gate,Not bitwise output comparison
+Q26-03,Focus separation,SCOPED_PASS,18/18 normal and 18/18 suppressed advanced samples; 18 versus 0 FocusIn,Sampled native state and widget event coverage
+Q26-04,Target stack and generation,SCOPED_PASS,Raw P1/P2 identical exact-address history and live range; all exact-size candidates covered,Not retaining ownership
+Q26-05,Activation-policy contrast,SCOPED_PASS,H1_SUPPORTED_SCOPED_ACTIVATION_POLICY_CONTRAST,Single fixed-order process pair and combined intervention
+Q26-06,Window workspace and cache cleanup,SCOPED_PASS,36 reset states stable; cleanup receipts and fixture hashes,Not total heap retention qualification
+Q26-07,Independent raw artifact integrity,SCOPED_PASS,ZIP digest CRC and 323 hashes; 256 phases; 551347 ranges; eight aggregates; twelve histories,Nonatomic snapshots
+Q26-08,Product candidate and release gates preserved,SCOPED_PASS,Main and candidate unchanged; PR142 draft open; issues143 and145 open,No release approval
