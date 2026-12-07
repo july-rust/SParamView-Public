@@ -1,0 +1,56 @@
+name: 024_25 macOS Objective-C notification observer diagnostic
+on:
+  push:
+    branches: [qualification/02425-native-objc-observer-lifetime]
+    paths:
+      - '.github/workflows/qualification-02425-objc-observer.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: arm64
+      - name: Diagnostic syntax and scope preflight
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          mkdir -p evidence
+          python3 -m py_compile tests/audit022/objc_observer_02425.py
+          python3 tests/audit022/objc_observer_02425.py preflight "$PWD/evidence"
+      - name: Native callback, observer pairing and allocation controls
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          python3 tests/audit022/allocation_attribution_02420.py control "$PWD/evidence"
+          python3 tests/audit022/objc_observer_02425.py control "$PWD/evidence"
+      - name: Exact candidate and pinned SDK
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 9307906cba0ba2bcd04051711c8738b6f3a6abc3
+          test "$(git rev-parse 9307906cba0ba2bcd04051711c8738b6f3a6abc3^{tree})" = 76f320f2a7873fda37659ac9839288af401eb479
+          python3 tests/audit022/qt_685_patch_feasibility.py "$PWD/evidence/qt-security" --source-root "$RUNNER_TEMP/qt25-src"
+          python3 tests/audit022/qt_685_native_build.py macos-arm64 "$RUNNER_TEMP/qt25-src" "$PWD/evidence/qt-security" "$RUNNER_TEMP/qt25" "$GITHUB_WORKSPACE" --sdk-only
+      - name: Bounded two-process observer and allocation evidence
+        timeout-minutes: 40
+        run: python3 tests/audit022/objc_observer_02425.py run "$RUNNER_TEMP/qt25/sdk" "$PWD/evidence"
+      - name: Evidence manifest even on diagnostic failure
+        if: always()
+        run: python3 tests/audit022/objc_observer_02425.py manifest "$PWD/evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 024_25-macos-objc-observer-evidence
+          path: evidence/
+          include-hidden-files: true
+          if-no-files-found: error
