@@ -1,0 +1,61 @@
+name: 024_27 macOS memory convergence diagnostic
+on:
+  push:
+    branches: [qualification/02427-memory-convergence]
+    paths:
+      - '.github/workflows/qualification-02427-memory.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: arm64
+      - name: Exact native provenance and diagnostic preflight
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          test "$(uname -m)" = arm64
+          git fetch --no-tags --depth=1 origin 9307906cba0ba2bcd04051711c8738b6f3a6abc3
+          test "$(git rev-parse 9307906cba0ba2bcd04051711c8738b6f3a6abc3^{tree})" = 76f320f2a7873fda37659ac9839288af401eb479
+          python3 -m py_compile tests/audit022/memory_convergence_02427.py
+          python3 tests/audit022/memory_convergence_02427.py preflight
+          PYTHONPATH=tests/audit022 python3 - <<'PY'
+          from memory_convergence_02427 import calc
+          for a,s in [(list(range(120)),1),([17]*120,0),(list(range(119,-1,-1)),-1)]:
+              r=calc(a)
+              assert all(abs(r[k]-s)<1e-10 for k in ("slope","first40_slope","middle40_slope","last40_slope","last40_theil_sen"))
+          PY
+      - name: Pinned Qt SDK
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          python3 tests/audit022/qt_685_patch_feasibility.py "$PWD/evidence/qt-security" --source-root "$RUNNER_TEMP/qt27-src"
+          python3 tests/audit022/qt_685_native_build.py macos-arm64 "$RUNNER_TEMP/qt27-src" "$PWD/evidence/qt-security" "$RUNNER_TEMP/qt27" "$GITHUB_WORKSPACE" --sdk-only
+      - name: Native normal focus Full and Idle 8 plus 120 cycles each
+        run: python3 tests/audit022/memory_convergence_02427.py run macos-arm64 "$RUNNER_TEMP/qt27/sdk" "$PWD/evidence"
+      - name: Preserve evidence manifest including partial execution
+        if: always()
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import pathlib,hashlib,json
+          root=pathlib.Path("evidence")
+          paths=sorted(p for p in root.rglob("*") if p.is_file() and p.name!="manifest.json")
+          (root/"manifest.json").write_text(json.dumps({p.relative_to(root).as_posix():hashlib.file_digest(p.open("rb"),"sha256").hexdigest() for p in paths},indent=2,sort_keys=True)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 024_27-macos-memory-convergence-evidence
+          path: evidence/
+          include-hidden-files: true
+          if-no-files-found: error
