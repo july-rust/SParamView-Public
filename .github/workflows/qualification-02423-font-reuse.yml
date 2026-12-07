@@ -1,0 +1,58 @@
+name: 024_23 macOS font allocation generation diagnostic
+on:
+  push:
+    branches: [qualification/02423-native-font-reuse]
+    paths:
+      - '.github/workflows/qualification-02423-font-reuse.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      EXPECTED_PREPARED_SHA: '46612a9b662bff00cabaae30fa4528d2e1f08d5c'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: arm64
+      - name: Syntax, diagnostic scope and generated harness preflight
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          mkdir -p evidence
+          python3 -m py_compile tests/audit022/font_reuse_02423.py tests/audit022/allocation_ownership_02422.py tests/audit022/allocation_generation_02421.py
+          python3 tests/audit022/font_reuse_02423.py preflight "$PWD/evidence"
+      - name: Native positive, negative and same-address generation controls
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          python3 tests/audit022/allocation_attribution_02420.py control "$PWD/evidence"
+          python3 tests/audit022/font_reuse_02423.py generation-control "$PWD/evidence"
+      - name: Exact candidate and pinned SDK
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 9307906cba0ba2bcd04051711c8738b6f3a6abc3
+          test "$(git rev-parse 9307906cba0ba2bcd04051711c8738b6f3a6abc3^{tree})" = 76f320f2a7873fda37659ac9839288af401eb479
+          python3 tests/audit022/qt_685_patch_feasibility.py "$PWD/evidence/qt-security" --source-root "$RUNNER_TEMP/qt23-src"
+          python3 tests/audit022/qt_685_native_build.py macos-arm64 "$RUNNER_TEMP/qt23-src" "$PWD/evidence/qt-security" "$RUNNER_TEMP/qt23" "$GITHUB_WORKSPACE" --sdk-only
+      - name: Bounded two-process four-checkpoint font evidence
+        timeout-minutes: 40
+        run: python3 tests/audit022/font_reuse_02423.py run "$RUNNER_TEMP/qt23/sdk" "$PWD/evidence"
+      - name: Evidence manifest even on diagnostic failure
+        if: always()
+        run: python3 tests/audit022/font_reuse_02423.py manifest "$PWD/evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 024_23-macos-font-generation-evidence
+          path: evidence/
+          include-hidden-files: true
+          if-no-files-found: error
