@@ -22,6 +22,7 @@ def harness(out):
 def preflight(out):
     import tempfile
     if git("rev-parse","HEAD")!=os.environ["GITHUB_SHA"] or os.environ["GITHUB_REF_NAME"]!=BRANCH:raise ValueError("Branch identity")
+    if git("rev-parse","HEAD^")!=os.environ["EXPECTED_PREPARED_SHA"]:raise ValueError("Prepared parent identity")
     changed=set(git("diff","--name-only",BASE,"HEAD").splitlines())
     if changed!={SCRIPT,WORKFLOW}:raise ValueError("Diagnostic branch scope")
     with tempfile.TemporaryDirectory() as d:
@@ -120,7 +121,7 @@ def reconcile23(out):
         totals=[sum(r.values()) for r in rows]
         metrics=[next(x for x in raw if x["cycle"]==i and x["phase"]==("shutdown" if i==29 else "reset2")) for i in POINTS]
         summary[mode]=dict(bytes=totals,ranges=[len(r) for r in rows],
-            zone_counts=[len({z for z,a in r}) for r in rows],
+            zone_counts=[int((d/f"checkpoint-{i}.ranges").read_text().splitlines()[0].split(",")[1]) for i in POINTS],
             deltas=[b-a for a,b in zip(totals,totals[1:])],metrics=metrics,
             font_sample_count=font_count,baseline_font_sample_count=baseline_font_count,
             sample_candidates=len(picks),phase_rows=len(raw),
@@ -160,13 +161,13 @@ def native(sdk,out):
         runtime=None;pids=set()
         for mode in ("event","idle"):
             d=out/mode;d.mkdir();before=sha(out/"fixture.s4p")
-            
+
             with (d/"execution.log").open("wb") as f:
                 p=subprocess.Popen(list(map(str,[exe,out/"fixture.s4p",d,mode])),env=env_logged(env),stdout=f,stderr=subprocess.STDOUT)
                 try:
                     for cycle in POINTS:
                         ready=d/f"checkpoint-{cycle}.ready"
-                        # 20 measured cycles each contain a 15-second settle plus phase overhead.
+                        # Each 10-cycle block contains a 15-second settle per cycle plus phase overhead.
                         # Keep the original workflow/job caps and distinguish timeout from process exit.
                         budget={8:300,18:420,28:420,29:120}[cycle]
                         deadline=time.monotonic()+budget
@@ -198,7 +199,7 @@ if __name__=="__main__":
         preflight(out)
     elif cmd=="generation-control":
         gen.EXPECTED_BRANCH=BRANCH
-        gen.EXPECTED_PARENT=git("rev-parse","HEAD^")
+        gen.EXPECTED_PARENT=os.environ["EXPECTED_PREPARED_SHA"]
         gen.EXPECTED_FILES={WORKFLOW}
         gen.control(out/"generation-control")
     elif cmd=="run":
