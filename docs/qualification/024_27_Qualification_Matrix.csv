@@ -1,0 +1,11 @@
+id,qualification,verdict,evidence,limitation
+Q27-01,Exact candidate and native environment,PASS_SCOPED,Exact commit and tree receipts; ARM64 probe header and hashes; SDK receipt,Runtime module bytes absent; independent rebuild not performed
+Q27-02,Matched Full and Idle,PASS_SCOPED,Same executable fixture project and seven runtime hash receipts; two distinct PIDs; 33.03715/33.065 min,Single fixed-order pair; idle is not active analysis
+Q27-03,Full 120 measured cycles,PASS_SCOPED,128 total cycles including eight warm-up; 899 rows; exit 0,Integrated synthetic S4P test only
+Q27-04,Idle 120 measured cycles,PASS_SCOPED,128 total cycles including eight warm-up; 899 rows; exit 0,Corresponding sampling and waits
+Q27-05,Workspace and lifecycle integrity,PASS_SCOPED,All reset rows stable widgets and zero worker/result/revision; session removal; input hashes; probe exit 0,No independent system-wide descendant inventory
+Q27-06,Measurement and checkpoint integrity,PASS_SCOPED,20 snapshots and 80 zone rows status 0; 1798 unique phase rows,Non-atomic snapshots; counts are enumerated ranges not address-generation tracking
+Q27-07,Independent recalculation,PASS_SCOPED,30 metric series all stored scalars verified; centered-sum OLS and pairwise median; sparse checkpoint recomputation,No interpolation or extrapolation
+Q27-08,Comparison to 024_19,PASS_SCOPED,Same candidate; previous and current slopes and per-zone deltas reconciled,Different warm-up and enumeration frequency; descriptive only
+Q27-09,Convergence verdict and limitations,PASS_SCOPED,CONTINUED_GROWTH_OBSERVED; +3409 enumerated ranges and positive reported live byte slope,Enumerated bytes fluctuate; no leak or indefinite growth proof
+Q27-10,Existing gates and repository scope,PASS_SCOPED,Main and PR head unchanged; three diagnostic additions and documentation only; no new release action,Prior release assets not redownloaded/rehashed
