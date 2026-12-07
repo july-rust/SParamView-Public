@@ -1,9 +1,9 @@
 id,scope,verdict,evidence_or_limitation
-Q25-01,Candidate and native runtime provenance,NOT VERIFIED,Scope preflight passed; actual SDK/runtime skipped
-Q25-02,Objective-C Observer Trace Control,FAIL,Library compile errors Wcast-of-sel-type
-Q25-03,Noninterference and allocation generation control,NOT RUN,Standalone earlier allocator control passed only; Objective-C and generation controls not run
-Q25-04,Full Idle native workload,NOT RUN,Zero product cycles
-Q25-05,Observer registration removal and token relationship,NOT RUN,No trace
-Q25-06,ViewBridge related Observer Lifetime,NOT RUN,No trace
-Q25-07,Direct Observer Allocation Generation association,NOT RUN,No product histories
-Q25-08,Artifact independent integrity,PASS,Partial failure archive only SHA256 CRC and 15/15 manifest
+Q25-01,Candidate and runtime provenance,NOT VERIFIED,Exact candidate tree and runtime receipts match; seven runtime module original bytes absent
+Q25-02,Objective-C observer trace control,PASS,Native compile baseline instrumented callback selector token and removal controls; 11 raw pairs 3 delegated 8 logical calls
+Q25-03,Noninterference and generation control,PASS,Scoped observable callback deallocation and raw allocation generation controls; no universal noninterference claim; embedded 02421-09 pending finalize
+Q25-04,Full Idle native workload,PASS,Two separate processes 18 cycles each 256 phase rows source project and cleanup reconciled
+Q25-05,Observer registration removal and token relationship,NOT VERIFIED,Raw public ledger reconciled but Full 72 unresolved overlapping calls 234 ambiguous events and incomplete coverage
+Q25-06,ViewBridge observer lifetime,NOT VERIFIED,Private AppKit additions allocating stack reproduced; no direct lifecycle or retaining owner evidence
+Q25-07,Direct Observer Allocation Generation association,NOT VERIFIED,No exact observer token or center address match in six samples; no direct retaining link
+Q25-08,Artifact independent integrity,PASS,Artifact 16031659834 SHA256 CRC 321 of 321 manifest hashes and raw evidence reconciliation
