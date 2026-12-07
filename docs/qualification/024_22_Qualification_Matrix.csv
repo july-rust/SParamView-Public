@@ -1,0 +1,11 @@
+id,verdict,evidence
+02422-01,PASS,Native ARM64 and candidate tree; executable and dSYM UUID verified; seven runtime hash receipts matched
+02422-02,PASS,Full and idle 28 cycles each; 396 phase rows
+02422-03,PASS,Six snapshots four zones each independently reconciled
+02422-04,PASS,11 addresses within cap; gross positive coverage independently calculated
+02422-05,NOT VERIFIED,24 histories verified; nine retrospective P0-P1 transitions not verified
+02422-06,NOT VERIFIED,Allocation paths symbolized and PlotWidget destruction-linked release proven; current retaining ownership unknown
+02422-07,PASS,P2 snapshots and exact sampled release or survival recorded
+02422-08,NOT VERIFIED,VM headers excluded from heap histories; comprehensive thread VM ownership not verified
+02422-09,PASS,Actual ZIP digest CRC and 290 manifest hashes verified; raw history and range reconciliation
+02422-10,FAIL,Three submissions exceeded one-workflow cap; product and release gates preserved

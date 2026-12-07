@@ -1,0 +1,12 @@
+mode,address,p0_bytes,p1_bytes,p2_bytes,p0_p1,p1_p2,allocation_path,ownership,lifetime_evidence
+event,0x1307f0000,524288,0,0,CONFIRMED_RELEASED,ABSENT_AT_BOTH,PlotWidget paint QPixmap QImageData; later reuse QClipData,UNATTRIBUTED,Original generation freed by P1
+event,0x148348000,0,524288,0,NOT_VERIFIED,CONFIRMED_RELEASED,PlotWidget paint QPixmap QImageData,UNATTRIBUTED,Exact FREE via PlotWidget destructor and QImageData destructor
+event,0x12c0cc000,0,16384,16384,NOT_VERIFIED,SAME_GENERATION,CoreText TFont InitShapingGlyphs,UNATTRIBUTED,Live P2
+event,0x12b4c3000,0,14336,14336,NOT_VERIFIED,SAME_GENERATION,CoreFoundation notification observer registration,UNATTRIBUTED,Live P2
+event,0x1300d0000,360448,360448,360448,NOT_VERIFIED,SAME_GENERATION,HarfBuzz Qt font table,UNATTRIBUTED,Live P2
+idle,0x1503c0000,524288,524288,0,SAME_GENERATION,CONFIRMED_RELEASED,PlotWidget paint QPixmap QImageData,UNATTRIBUTED,Exact generation freed by P2
+idle,0x15bb40000,0,4096,0,NOT_VERIFIED,CONFIRMED_RELEASED,ObjC autorelease pool,UNATTRIBUTED,Exact generation freed by P2
+idle,0x15b9f8c00,0,2048,0,NOT_VERIFIED,CONFIRMED_RELEASED,Diagnostic WorkspaceProbe sample JSON QArrayData,UNATTRIBUTED,Exact generation freed by P2
+idle,0x15bb43400,0,2048,0,NOT_VERIFIED,CONFIRMED_RELEASED,Diagnostic WorkspaceProbe sample JSON serialization,UNATTRIBUTED,Exact generation freed by P2
+idle,0x15c159000,4096,0,0,NOT_VERIFIED,ABSENT_AT_BOTH,ObjC autorelease pool,UNATTRIBUTED,P0 generation not verified
+idle,0x1400e0000,360448,360448,360448,NOT_VERIFIED,SAME_GENERATION,HarfBuzz Qt font table,UNATTRIBUTED,Live P2
