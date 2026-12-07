@@ -1,0 +1,9 @@
+id,scope,verdict,evidence_or_limitation
+Q25-01,Candidate and native runtime provenance,NOT VERIFIED,Scope preflight passed; actual SDK/runtime skipped
+Q25-02,Objective-C Observer Trace Control,FAIL,Library compile errors Wcast-of-sel-type
+Q25-03,Noninterference and allocation generation control,NOT RUN,Standalone earlier allocator control passed only; Objective-C and generation controls not run
+Q25-04,Full Idle native workload,NOT RUN,Zero product cycles
+Q25-05,Observer registration removal and token relationship,NOT RUN,No trace
+Q25-06,ViewBridge related Observer Lifetime,NOT RUN,No trace
+Q25-07,Direct Observer Allocation Generation association,NOT RUN,No product histories
+Q25-08,Artifact independent integrity,PASS,Partial failure archive only SHA256 CRC and 15/15 manifest

@@ -1,0 +1,8 @@
+evidence_id,source,observation,verdict
+E25-01,GitHub commit c1ae43e8552a99f954997bfb88d71f37224567a5,Three added diagnostic files and no product changes,PASS
+E25-02,preflight24.json,Native ARM64 scope and Python preflight; planned 18 cycles per mode,PASS
+E25-03,control/receipt.json and retained.txt and freed.txt,Standalone allocator control 131072 B retained then absent,PASS
+E25-04,observer-control/library-build.log,Two SEL cast compiler errors at lines 98 and 99,FAIL
+E25-05,job 146406872164,SDK and product workload skipped; zero product cycles,NOT RUN
+E25-06,artifact 16030284304,Actual ZIP SHA256 e53bd0205a1c4e26b90930c18bdd1b751e37dd3a6844144307c6657c797b77b7 and CRC and 15/15 manifest hashes,PASS
+E25-07,No product trace,Observer lifecycle and retaining ownership not measured,NOT RUN
