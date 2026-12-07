@@ -1,9 +1,9 @@
 """024_25: bounded Objective-C observer trace, not ownership or leak proof."""
 from cf_observer_02424 import *
 import cf_observer_02424 as prev
-BASE="cbb0d7ae0f7fe9c01f0fe55d921163cfa59e7774"
+BASE="268168f4a10ef4fc38521ecf13de10209cf32d27"
 BRANCH="qualification/02425-native-objc-observer-lifetime"
-FILES={"tests/audit022/objc_observer_02425.py","tests/audit022/objc_observer_02425.m",".github/workflows/qualification-02425-objc-observer.yml"}
+FILES={"tests/audit022/objc_observer_02425.py",".github/workflows/qualification-02425-objc-observer.yml"}
 
 def trace_read(p):
     rows=[];pending={};events=[];ambiguous=set();overlaps=set();active={}
@@ -33,9 +33,32 @@ def trace_read(p):
             events.append(ev)
         else:raise ValueError("Unknown kind")
     if pending or not rows:raise ValueError("Incomplete trace")
+    # A public removeObserver: call may delegate to the public named overload.
+    # Count that pair as one logical operation only if exact nesting, thread,
+    # arguments and the diagnostic wrapper's caller symbol all agree.
+    delegated={}
+    for child in events:
+        if child["api"]!="REMOVE" or child["name"]!="-" or child["object"]!="0":continue
+        if child["symbol"]!="remove_all".encode().hex() or child["image"] in ("-","!"):continue
+        if not bytes.fromhex(child["image"]).decode(errors="replace").endswith("/observer.dylib"):continue
+        parents=[e for e in events if e["api"]=="REMOVE_ALL" and e["tid"]==child["tid"] and e["center"]==child["center"] and e["observer"]==child["observer"] and e["seq"]<child["seq"]<child["end_seq"]<e["end_seq"]]
+        if len(parents)==1:delegated[child["seq"]]=parents[0]["seq"]
+    # Only disambiguate isolated one-to-one delegation; preserve all raw calls.
+    delegated={k:v for k,v in delegated.items() if list(delegated.values()).count(v)==1}
+    residual=set()
+    for i,a in enumerate(events):
+        for b in events[i+1:]:
+            if a["center"]!=b["center"] or max(a["seq"],b["seq"])>=min(a["end_seq"],b["end_seq"]):continue
+            if delegated.get(a["seq"])==b["seq"] or delegated.get(b["seq"])==a["seq"]:continue
+            residual.update((a["seq"],b["seq"]))
+    overlaps=residual
     for e in sorted(events,key=lambda x:x["end_seq"]):
         o=e["token"] if e["api"]=="ADD_BLOCK" else e["observer"]
         e["effective_observer"]=o
+        if e["seq"] in delegated:
+            e["delegated_to"]=delegated[e["seq"]]
+            e["verdict"]="DELEGATED_REMOVE_NOT_COUNTED"
+            continue
         key=(e["center"],o);k=key+(e["name"],e["object"],e["callback"],e["api"])
         if e["call"] in overlaps or e["name"]=="!" or e["callback"]=="!" or o=="0":ambiguous.add(key)
         if e["api"] in ("ADD","ADD_BLOCK"):
@@ -65,13 +88,13 @@ def control25(out):
     rows,ev,remaining,overlap=trace_read(trace)
     # Public method nesting can occur; retain evidence but fail closed if the
     # controlled explicit operation sequence is not unambiguously recovered.
-    def ops(o):return [(e["api"],e["name"],e.get("matched")) for e in sorted(ev,key=lambda x:x["seq"]) if e["effective_observer"]==o]
+    def ops(o):return [(e["api"],e["name"],e.get("matched")) for e in sorted(ev,key=lambda x:x["seq"]) if e["effective_observer"]==o and "delegated_to" not in e]
     a="SPV25-A".encode().hex();b="SPV25-B".encode().hex()
     if any(e["callback"]!="notice:".encode().hex() for e in ev if e["api"]=="ADD" and e["effective_observer"] in (m[1],m[2])):raise ValueError("Selector encoding control")
     if ops(m[1])!=[("ADD",a,None),("ADD",b,None),("REMOVE",a,1),("REMOVE_ALL","-",1)] or ops(m[2])!=[("ADD",a,None),("REMOVE_ALL","-",1)] or ops(m[3])!=[("ADD_BLOCK",a,None),("REMOVE_ALL","-",1)] or any(e['verdict']=='NOT_VERIFIED' for e in ev if e['effective_observer'] in (m[1],m[2],m[3])) or any(r['registration'][1] in (m[1],m[2],m[3]) for r in remaining):raise ValueError("Control event correspondence")
     if [(r["cycle"],r["phase"]) for r in rows if r["kind"]=="M"]!=[(0,"control-start"),(1,"control-retained"),(2,"control-end")]:raise ValueError("Control markers")
     retained=next(r["seq"] for r in rows if r["kind"]=="M" and r["cycle"]==1)
-    bops=[e for e in ev if e["effective_observer"]==m[2]]
+    bops=[e for e in ev if e["effective_observer"]==m[2] and "delegated_to" not in e]
     if not bops[0]["end_seq"]<retained<bops[1]["seq"]:raise ValueError("Retained control")
     dump(d/"receipt.json",dict(status="CONTROL_PASS",events=ev,remaining=remaining,library_sha256=sha(lib),exe_sha256=sha(exe),scope="observable callback and deallocation controls, not zero instrumentation effect"))
 
@@ -106,6 +129,7 @@ def reconcile25(out):
         s["api_counts"]={api:sum(e["api"]==api for e in events) for api in ("ADD","ADD_BLOCK","REMOVE","REMOVE_ALL")}
         s["viewbridge_direct_caller_events"]=[e["seq"] for e in events if e["image"] not in ("-","!") and re.search(r"ViewBridge|NSRemoteView",bytes.fromhex(e["image"]).decode(errors="replace"),re.I)]
         s["remaining_observed"]=len(remaining)
+        s["delegated_remove_calls"]=sum("delegated_to" in e for e in events)
     summary["limitations"]=["Public NSNotificationCenter base-class methods only; subclass overrides/private paths and automatic deregistration may escape trace","No strong observer/token references in tracer; observable callback/deallocation control is not proof of zero perturbation","Immediate caller and exact pointer equality do not prove generation or retaining ownership","No direct retaining link established","Basic+ILD only; non-atomic snapshots and instrumentation effects"]
     dump(out/"summary.json",summary)
 

@@ -33,10 +33,10 @@ jobs:
           set -euo pipefail
           python3 tests/audit022/allocation_attribution_02420.py control "$PWD/evidence"
           python3 tests/audit022/objc_observer_02425.py control "$PWD/evidence"
-      - name: Print diagnostic logs on control failure
+      - name: Print diagnostic logs and trace on control failure
         if: failure()
         run: |
-          for f in evidence/observer-control/*.log; do
+          for f in evidence/observer-control/*.log evidence/observer-control/observer.csv; do
             if test -f "$f"; then echo "--- $f"; cat "$f"; fi
           done
       - name: Exact candidate and pinned SDK
