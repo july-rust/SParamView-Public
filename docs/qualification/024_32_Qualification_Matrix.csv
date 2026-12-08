@@ -1,0 +1,7 @@
+id,criterion,status,evidence,limitation
+Q32-01,Baseline and source integrity,PASS,run 47980749402 source provenance and exact Git blobs,scoped Qtbase source
+Q32-02,Native build feasibility,PASS,arm64 Mach-O QtCore 6.8.5 and control exit 0,control type only
+Q32-03,Typed allocation tracking,PASS,TC32-01 through 06 PASS and independent 46-event replay,one thread and explicit checkpoints
+Q32-04,Trace loss and error detection,PASS,TC32-07 and 08 PASS,reported counters and bounded negative controls only
+Q32-05,Independent reconciliation,PASS,actual archive 140/140 manifest hashes and separate event replay,observed events only
+Q32-06,Full evidence and repository integrity,NOT VERIFIED,archive integrity PASS and repository readback recorded in issue 145,explicit process-lifetime field and paired uninstrumented comparison absent

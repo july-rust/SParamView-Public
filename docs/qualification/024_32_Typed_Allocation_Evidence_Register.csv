@@ -1,0 +1,18 @@
+id,artifact_or_record,value,status
+E32-01,diagnostic head,4aa91e1c7cd11589934d3719153225d0d687b4b7,VERIFIED
+E32-02,diagnostic tree,2a771a90728750571f58cdee26505a0d34ad91ef,VERIFIED
+E32-03,workflow,47980749402,SUCCESS
+E32-04,native job,147189187701,SUCCESS
+E32-05,artifact,16131299185,VERIFIED_DOWNLOADED
+E32-06,ZIP SHA256,7a03d5da06903ee36487967dd452b7d4a28538be0dce1fb54045133506977645,VERIFIED
+E32-07,manifest members,140/140,VERIFIED
+E32-08,normal events,46/46 and zero reported drops,VERIFIED
+E32-09,genuine data allocations and frees,6/6 and 40 B each,VERIFIED_CONTROL_ONLY
+E32-10,fixture allocation/free,2/2,VERIFIED_FIXTURE_ONLY
+E32-11,native address reuse,6 allocations at 2 distinct addresses,VERIFIED_CONTROL_ONLY
+E32-12,overflow receipt,3 attempted 2 written 1 dropped,VERIFIED
+E32-13,invalid generation,1 row rejected,VERIFIED
+E32-14,native controls,8/8,PASS_CONTROL_ONLY
+E32-15,paired uninstrumented comparison,not collected,NOT VERIFIED
+E32-16,explicit process lifetime field,not implemented,NOT VERIFIED
+E32-17,actual QRenderRule ownership,not tested,NOT VERIFIED
