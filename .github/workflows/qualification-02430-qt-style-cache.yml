@@ -1,0 +1,63 @@
+name: 024_30 macOS Qt style cache lifecycle diagnostic
+on:
+  push:
+    branches: [qualification/02430-qt-style-cache]
+    paths:
+      - '.github/workflows/qualification-02430-qt-style-cache.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: arm64
+      - name: Exact native provenance and preflight
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          mkdir -p evidence
+          git fetch --no-tags --depth=1 origin 9307906cba0ba2bcd04051711c8738b6f3a6abc3
+          test "$(git rev-parse 9307906cba0ba2bcd04051711c8738b6f3a6abc3^{tree})" = 76f320f2a7873fda37659ac9839288af401eb479
+          python3 -m py_compile tests/audit022/qt_style_cache_02430.py tests/audit022/allocation_generation_02421.py
+          python3 tests/audit022/qt_style_cache_02430.py preflight "$PWD/evidence"
+      - name: Native allocation and generation controls
+        timeout-minutes: 5
+        run: python3 tests/audit022/qt_style_cache_02430.py control "$PWD/evidence"
+      - name: Pinned Qt SDK
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          python3 tests/audit022/qt_685_patch_feasibility.py "$PWD/evidence/qt-security" --source-root "$RUNNER_TEMP/qt30-src"
+          python3 tests/audit022/qt_685_native_build.py macos-arm64 "$RUNNER_TEMP/qt30-src" "$PWD/evidence/qt-security" "$RUNNER_TEMP/qt30" "$GITHUB_WORKSPACE" --sdk-only
+      - name: Record exact patched style cache sources
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/style-source
+          for f in qstylesheetstyle.cpp qstylesheetstyle_p.h; do
+            git -C "$RUNNER_TEMP/qt30-src/qtbase" show HEAD:src/widgets/styles/$f > "evidence/style-source/upstream-$f"
+            cp "$RUNNER_TEMP/qt30-src/qtbase/src/widgets/styles/$f" "evidence/style-source/patched-$f"
+          done
+          git -C "$RUNNER_TEMP/qt30-src/qtbase" rev-parse HEAD HEAD^{tree} > evidence/style-source/revision.txt
+          git -C "$RUNNER_TEMP/qt30-src/qtbase" diff -- src/widgets/styles/qstylesheetstyle.cpp src/widgets/styles/qstylesheetstyle_p.h > evidence/style-source/style.diff
+          git show 9307906cba0ba2bcd04051711c8738b6f3a6abc3:src/theme.cpp > evidence/style-source/product-theme.cpp
+      - name: Native normal focus matched Full teardown and lifetime control 8 plus 20 cycles each
+        timeout-minutes: 65
+        run: python3 tests/audit022/qt_style_cache_02430.py run "$RUNNER_TEMP/qt30/sdk" "$PWD/evidence"
+      - name: Preserve complete or partial evidence
+        if: always()
+        run: python3 tests/audit022/qt_style_cache_02430.py manifest "$PWD/evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 024_30-macos-qt-style-cache-evidence
+          path: evidence/
+          include-hidden-files: true
+          if-no-files-found: error
