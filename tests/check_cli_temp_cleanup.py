@@ -43,11 +43,11 @@ with tempfile.TemporaryDirectory(prefix="SParamView-cli-test-") as base:
     if os.name != "nt":
         large_source = root / "permission-check.s2p"
         with large_source.open("w", encoding="ascii") as stream:
-            stream.write("# Hz S RI R 50\\n")
+            stream.write("# Hz S RI R 50\n")
             for index in range(1, 500001):
                 frequency = index * 1_000_000
                 stream.write(
-                    f"{frequency} 0.5 0 0.01 0 0.01 0 0.5 0\\n"
+                    f"{frequency} 0.5 0 0.01 0 0.01 0 0.5 0\n"
                 )
         process = subprocess.Popen(
             [str(cli), "benchmark", str(large_source)], env=env,
