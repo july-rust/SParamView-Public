@@ -12,6 +12,8 @@ Supported release targets:
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
+Starting with the unreleased v1.4.5 candidate, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-08). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
+
 Documentation:
 - [Documentation index — current guides, release evidence and historical records](docs/README.md)
 - [English README](README_EN.md)

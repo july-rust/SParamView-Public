@@ -3,6 +3,8 @@
 **Applies to:** SParamView **v1.4.4 official release**
 **Development notes:** This branch also documents the unreleased v1.4.5 candidate. Candidate-only behavior is not a promise about the v1.4.4 binaries. Installation/package names and tagged links retain their published versions; historical screenshots retain their actual capture versions.
 **Supported platforms:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
+
+Starting with the unreleased v1.4.5 candidate, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-08). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
 **Documentation updated:** 2026-11-30 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
 
 [한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.4.4 Release Notes](Release_1.4.4.md) | [Documentation index](README.md)

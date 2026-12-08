@@ -100,6 +100,8 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
+v1.4.5 후보부터 macOS는 릴리스 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-08 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리스 검증 결과에 별도로 기록합니다. 기존 v1.4.4 배포 파일은 변경하지 않습니다.
+
 릴리스 CI는 빌드 전에 Core header, CMake metadata, Windows VERSIONINFO의 버전 일치를 확인합니다. Windows ARM64는 cross-build 후 native ARM64 runner에서 실행 검증하고, macOS는 Apple Silicon runner에서 빌드와 테스트를 수행합니다.
 
 현재 macOS 패키지는 ad-hoc 서명 상태이며 notarization은 적용하지 않았습니다.

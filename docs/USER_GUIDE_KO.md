@@ -3,6 +3,8 @@
 **적용 기준:** SParamView **v1.4.4 공식 릴리스**
 **개발 후보 안내:** 이 Branch의 설명서에는 미릴리즈 v1.4.5 후보의 동작도 포함됩니다. 후보 전용 동작은 v1.4.4 실행 파일에서의 동작을 보증하지 않습니다. 설치 패키지 이름과 Tag 링크는 공식 배포 버전을, 과거 Screenshot은 실제 캡처 버전을 유지합니다.
 **지원 플랫폼:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
+
+v1.4.5 후보부터 macOS는 릴리스 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-08 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리스 검증 결과에 별도로 기록합니다. 기존 v1.4.4 배포 파일은 변경하지 않습니다.
 **문서 갱신:** 2026-11-30 (KST). 버전별 출처가 명시된 화면, 상세 사용법, 구현 수식 및 계산 예시·해석 한계 반영.
 
 [English User Guide](USER_GUIDE_EN.md) | [한국어 README](../README_KO.md) | [v1.4.4 Release Notes](Release_1.4.4.md) | [전체 문서 색인](README.md)

@@ -694,7 +694,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 240
     env:
-      MACOS_DEPLOYMENT_TARGET: '12.0'
+      MACOS_DEPLOYMENT_TARGET: '15.0'
     steps:
       - name: Preserve exact source line endings
         run: git config --global core.autocrlf false
@@ -1047,6 +1047,9 @@ jobs:
           cp "$zipname.sha256" "$dmgname.sha256" "$evidence/"
           for location in "$qa/extracted" "$mount"; do
             app="$location/SParamView.app"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" = "$MACOS_DEPLOYMENT_TARGET"
+            xcrun vtool -show-build "$app/Contents/MacOS/SParamView" > "$evidence/$(basename "$location")-deployment-target.log"
+            awk -v expected="$MACOS_DEPLOYMENT_TARGET" '$1 == "minos" { seen++; if ($2 != expected) bad=1 } END { exit !(seen > 0 && !bad) }' "$evidence/$(basename "$location")-deployment-target.log"
             codesign --verify --deep --strict "$app"
             out="$(mktemp -d "$qa/selftest.XXXXXX")"
             res="$app/Contents/Resources"
