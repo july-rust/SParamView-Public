@@ -1,0 +1,7 @@
+id,status,scope,evidence
+Q31-01,PASS,baseline and archive integrity,6 commits; candidate tree; 415+363 outer hashes and 28+28 nested hashes
+Q31-02,PASS,independent bounded replay,68+32 histories; 32488+7738 blocks; 206 historical matches; 2 prior retained target generations
+Q31-03,PASS,offline target-first algorithm and prefix replay,exact tested Python tool; no native method claim
+Q31-04,PASS,synthetic controls,12/12 unittest methods
+Q31-05,PASS,source design feasibility only,pinned Qt source; scoped instrumentation design; actual runtime NOT VERIFIED
+Q31-06,PASS_CONDITIONAL_ON_READBACK,publication and unchanged gate,Issue #145 final closure receipt required; no change of prior qualification states

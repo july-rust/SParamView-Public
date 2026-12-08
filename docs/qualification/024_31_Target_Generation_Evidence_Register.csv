@@ -1,0 +1,10 @@
+id,source,mode,pid,address,phase,requested_B,range_B,observed_ordinal,result,limitation
+E31-01,16118636937,event,50766,0x60000374bdb0,P1-P4,40,48,40,RETAINED,3 prefix transitions; no owner
+E31-02,16118636937,event,50766,0x60000377e550,P1-P4,40,48,15,RETAINED,3 prefix transitions; no owner
+E31-03,16118636937,event,50766,,all,,,,160_PATH_OCCURRENCES,repeated queries not unique
+E31-04,16118636937,idle,,,all,,,,0_TARGET_PATHS,observed histories only
+E31-05,16126632398,control,70101,,P1,40,,,93_HISTORICAL_0_LIVE,no historical allocated range inference
+E31-06,16126632398,teardown,58688,,P1,40,,,113_HISTORICAL_0_LIVE,no historical allocated range inference
+E31-07,16126632398,both,,,P5,,,,NOT_VERIFIED,no fixed live target cohort
+E31-08,synthetic,offline,,,TC31-01..12,,,,12_PASS,not native evidence
+E31-09,Qt pinned source,static,,,source design,,,,DESIGN_REVIEW_PASS,dynamic owner and runtime coverage unverified
