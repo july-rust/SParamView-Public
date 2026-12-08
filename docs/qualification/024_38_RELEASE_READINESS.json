@@ -1,0 +1,129 @@
+{
+  "schema": "02438-readiness-report-v1",
+  "status": "RELEASE BLOCKED — MANDATORY GATE",
+  "not_a_publisher_qualification_receipt": true,
+  "version": "1.4.5",
+  "candidate_head": "1b8432b558713537a2acbeccdf1f4ee78d97a542",
+  "main_head": "7c67adf4dd8e124ae27b109a91ba4338c111be7f",
+  "prior_evidence_commit": "18634ef29f145d1f3319e748ed82eb6e03f0738e",
+  "workflow_runs": [
+    48015094091,
+    48015094058,
+    48015094069,
+    48015094276,
+    48015094102
+  ],
+  "nonpublication_jobs_success": 23,
+  "publisher": "SKIPPED",
+  "numerical": {
+    "scoped_pass": 570,
+    "original_criteria": 569,
+    "revised_eye_criteria": 1,
+    "nonprivate": 494,
+    "private": 76,
+    "new_tests_run": 0,
+    "original_matrix_sha256": "0e487921fa51acbed33fb6d8cc5cece154dc1e45380f7804aace9b2aab85d053",
+    "reference_archive_sha256": "8e501eaba16688b571e3d1eca1fccbf92971241c3954c195ad9249b597f7f6b9",
+    "nonprivate_group_id_hashes_matched": 9,
+    "private_id_sha256": "9c6488c5cbb30663c737709fa94bf21f65e5806296777f24ea8eb876bebaec4f",
+    "duplicate_ids": 0,
+    "missing_ids": 0,
+    "private_csv_exact_ids_head_and_pass": true,
+    "formal_wrapper": "NOT RUN"
+  },
+  "source": {
+    "historical_files": 430,
+    "current_files": 537,
+    "identical_git_blobs": 358,
+    "modified": 72,
+    "added": 107,
+    "deleted": 0,
+    "historical_partial": 69,
+    "historical_not_verified": 361,
+    "ledger": 647,
+    "non_numerical_ledger_ids": 77,
+    "full_semantic_audit": "NOT VERIFIED"
+  },
+  "memory": {
+    "MEM_05": "NOT QUALIFIED",
+    "NQ_06": "FAIL",
+    "new_application_owned_leak_confirmed": false,
+    "new_native_test_run": false
+  },
+  "gates": {
+    "original_019_full_replay": {
+      "previous": "BLOCKED",
+      "status": "PASS",
+      "evidence": "570 scoped numerical IDs; 569 original criteria and one revised Eye criterion. Original archive hash and all nine nonprivate group hashes and private ID-set hash match pinned verifier. Reuse 024_36/37 executions; no new numerical replay.",
+      "remaining": "No for scoped numerical ID replay; final source identity required"
+    },
+    "private_s36p_replay": {
+      "previous": "BLOCKED",
+      "status": "PARTIAL",
+      "evidence": "76/76 actual PASS on same candidate; 76 CSV unique IDs, exact head and verdict checked. Actual numerical PASS; required clean-checkout run_local.py wrapper NOT RUN. No original data access needed for this evidence reconciliation.",
+      "remaining": "Yes: procedural disposition; no private input recovery or re-request"
+    },
+    "full_source_audit": {
+      "previous": "NOT VERIFIED",
+      "status": "NOT VERIFIED",
+      "evidence": "430 old vs 537 current Git blobs: 358 identical, 72 modified, 107 added, none deleted. Historical coverage 69 PARTIALLY VERIFIED/361 NOT VERIFIED. Current selected source range review, not complete semantic audit; additional 77 ledger IDs not individually qualified.",
+      "remaining": "Yes: full mandatory audit unverified"
+    },
+    "paired_performance": {
+      "previous": "PARTIAL",
+      "status": "PARTIAL",
+      "evidence": "Current native CI success and historical paired synthetic evidence retained; original private numerical replay not actual interactive performance. Memory criterion unresolved.",
+      "remaining": "Yes: actual representative workload acceptance unqualified"
+    },
+    "native_three_platforms": {
+      "previous": "FAIL",
+      "status": "FAIL",
+      "evidence": "Three native package jobs and ARM64 package gate success. Existing NQ-06 FAIL/MEM-05 NOT QUALIFIED preserved; no new native memory run. macOS 12 removed by user, target 15.0; physical GPU/display/DPI/multimonitor USER VALIDATION DEFERRED not PASS.",
+      "remaining": "Yes: existing memory criterion"
+    },
+    "package_contents_and_runtime_inventory": {
+      "previous": "PARTIAL",
+      "status": "PARTIAL",
+      "evidence": "024_36 actual four candidate user package hashes, 1106 Windows inventory and 250 PE checks pass; Qt corresponding source byte check. Existing version 1.4.4 candidate, not final 1.4.5.",
+      "remaining": "Final-build dependent"
+    },
+    "documentation_and_images": {
+      "previous": "PARTIAL",
+      "status": "PARTIAL",
+      "evidence": "Prior scoped guide/formula/menu/link evidence retained; 024_15 approved offline MathJax scope with live GitHub display NOT VERIFIED separately; final exact package documentation/images/legal review incomplete.",
+      "remaining": "Final-build dependent and remaining review"
+    },
+    "predecessor_asset_integrity": {
+      "previous": "PASS",
+      "status": "PASS",
+      "evidence": "Exact current read-only predecessor asset byte job successful; publication time recheck required.",
+      "remaining": "No at candidate scope"
+    },
+    "existing_release_ci_only_route": {
+      "previous": "NOT VERIFIED",
+      "status": "NOT VERIFIED",
+      "evidence": "Publisher skipped; scripts/publish_release.py lines 321-369 enforces required all-PASS gate/defect/physical limitation receipt and exact source fingerprint. Not bypassed.",
+      "remaining": "Final-build dependent; mandatory receipt prerequisites"
+    },
+    "security_and_sanitizers": {
+      "previous": "PARTIAL",
+      "status": "PARTIAL",
+      "evidence": "024_01 scoped Qt patched runtime PASS; current CodeQL/Qt native source/core jobs success. Final version and package runtime/security evidence not complete.",
+      "remaining": "Final-build dependent"
+    },
+    "final_independent_review": {
+      "previous": "NOT VERIFIED",
+      "status": "NOT VERIFIED",
+      "evidence": "Scoped independent numerical provenance and source/CI reconciliation completed; mandatory non-PASS gates retained.",
+      "remaining": "Yes: depends on other gates"
+    }
+  },
+  "new_confirmed_critical_high_defects": 0,
+  "product_edits": 0,
+  "private_s36p_retrieved": false,
+  "new_ci_requested": false,
+  "proceed_02439": false,
+  "merge": false,
+  "tag": false,
+  "publication": false
+}
