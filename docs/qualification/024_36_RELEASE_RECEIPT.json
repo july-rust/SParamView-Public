@@ -1,0 +1,118 @@
+{
+  "schema": "02436-blocked-report-v1",
+  "status": "BLOCKED",
+  "target_version": "1.4.5",
+  "candidate_head": "1b8432b558713537a2acbeccdf1f4ee78d97a542",
+  "main_head": "7c67adf4dd8e124ae27b109a91ba4338c111be7f",
+  "ci_tested_merge": "55104692baf0a3c018ff586f4704b86d467d1db4",
+  "ci_workflow_runs": [
+    48015094091,
+    48015094058,
+    48015094069,
+    48015094276,
+    48015094102
+  ],
+  "nonpublication_jobs_passed": 23,
+  "publisher": "SKIPPED",
+  "numerical": {
+    "original_ids_scoped_pass": 494,
+    "original_criteria_pass": 493,
+    "replacement_criteria_pass": 1,
+    "private_unexecuted": 76
+  },
+  "artifact_verification": [
+    {
+      "scope": "core",
+      "id": 16147023183,
+      "sha256": "11f591f4506c184449ef2c5dacd38499e613956157449d2b421d2ab7e0738bcf",
+      "entries": 95,
+      "crc": "PASS"
+    },
+    {
+      "scope": "gui",
+      "id": 16146169166,
+      "sha256": "23b5b040d686f573b57b7e563a7e7c238ac2c1ec1c77cd9b8c1b16c6ef2691b6",
+      "entries": 63,
+      "crc": "PASS"
+    },
+    {
+      "scope": "macos",
+      "id": 16149817775,
+      "sha256": "5de24235e79546cb80744a988b5b1523b0069162f53de43dc81e62c00b2fed19",
+      "entries": 254,
+      "crc": "PASS"
+    },
+    {
+      "scope": "x64",
+      "id": 16149704334,
+      "sha256": "3abb77f92dd560cc9af133d6d21758bc1e8146b9d6fe9433b54c815c5023ff75",
+      "entries": 378,
+      "crc": "PASS"
+    },
+    {
+      "scope": "arm64",
+      "id": 16150863416,
+      "sha256": "3a23b2328eba9056db5dbe736858138d0b428ff9fea1833873f6d17d2f3bfbb9",
+      "entries": 282,
+      "crc": "PASS"
+    }
+  ],
+  "gates": {
+    "original_019_full_replay": {
+      "status": "BLOCKED",
+      "evidence": "494 unique scoped IDs independently read from current CI CSVs; 493 original criteria + 1 revised Eye criterion; 76 private unexecuted"
+    },
+    "private_s36p_replay": {
+      "status": "BLOCKED",
+      "evidence": "Authorized Dropbox file metadata and expected sizes match; actual byte transfer failed DNS; pinned original 019 ZIP unavailable; 0/76 run"
+    },
+    "full_source_audit": {
+      "status": "NOT VERIFIED",
+      "evidence": "Targeted changed-code and selected ILD/lifecycle/publisher reads; original 647-row ledger unavailable; 537 current inventory rows all semantic NOT VERIFIED"
+    },
+    "paired_performance": {
+      "status": "PARTIAL",
+      "evidence": "Current CI paired candidate navigation jobs succeeded; private representative workloads and residual memory unqualified"
+    },
+    "native_three_platforms": {
+      "status": "FAIL",
+      "evidence": "Three native smoke receipts exit 0; macOS extracted ZIP and mounted DMG Mach-O minos 15.0; NQ-06 FAIL/MEM-05 NOT QUALIFIED; physical GPU/display user validation pending; obsolete macOS 12 requirement removed by user"
+    },
+    "package_contents_and_runtime_inventory": {
+      "status": "PARTIAL",
+      "evidence": "Current candidate smoke evidence version 1.4.4; actual final v1.4.5 packages, hashes, runtime/license inventory not qualified"
+    },
+    "documentation_and_images": {
+      "status": "PARTIAL",
+      "evidence": "Exact CI offline docs step passed; final-version documentation and full semantic visual coverage incomplete"
+    },
+    "predecessor_asset_integrity": {
+      "status": "PASS",
+      "evidence": "Exact current workflow read-only predecessor asset byte job and version consistency step SUCCESS; publication-time recheck required"
+    },
+    "existing_release_ci_only_route": {
+      "status": "NOT VERIFIED",
+      "evidence": "Publisher SKIPPED; mandatory source-fingerprint and 11-gate receipt still required"
+    },
+    "security_and_sanitizers": {
+      "status": "PARTIAL",
+      "evidence": "Current CodeQL, Qt native source, ASan/UBSan and clang analyzer steps succeeded; final v1.4.5 runtime/package security qualification not completed"
+    },
+    "final_independent_review": {
+      "status": "NOT VERIFIED",
+      "evidence": "Current evidence independently reconciled in scope; original mandatory non-PASS gates remain; no QUALIFIED receipt"
+    }
+  },
+  "product_changes": 0,
+  "new_confirmed_critical_defects": 0,
+  "full_semantic_audit": "NOT VERIFIED",
+  "memory": "MEM-05 NOT QUALIFIED / NQ-06 FAIL",
+  "package_version": "1.4.4",
+  "macos_minos": "15.0",
+  "merge": "NOT EXECUTED",
+  "tag": "NOT CREATED",
+  "release": "NOT PUBLISHED",
+  "issue_closure": "NOT EXECUTED",
+  "source_tree_sha256": null,
+  "not_a_publisher_qualification_receipt": true
+}
