@@ -63,9 +63,12 @@ with tempfile.TemporaryDirectory(prefix="SParamView-cli-test-") as base:
             if private_session is not None or process.poll() is not None:
                 break
             time.sleep(0.01)
-        assert private_session is not None, (
-            "Benchmark did not expose a live CLI cache for permission verification"
-        )
+        if private_session is None:
+            stdout, stderr = process.communicate(timeout=60)
+            raise AssertionError(
+                "Benchmark did not expose a live CLI cache for permission verification; "
+                f"exit={process.returncode}; stdout={stdout!r}; stderr={stderr!r}"
+            )
         mode = stat.S_IMODE(private_session.stat().st_mode)
         assert mode & 0o077 == 0, (
             f"CLI cache directory is accessible to group/other users: {mode:o}"
