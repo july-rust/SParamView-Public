@@ -1,0 +1,12 @@
+gate_id,status,evidence_and_remaining_blocker,candidate_head
+"original_019_full_replay","BLOCKED","494 unique scoped IDs independently read from current CI CSVs; 493 original criteria + 1 revised Eye criterion; 76 private unexecuted","1b8432b558713537a2acbeccdf1f4ee78d97a542"
+"private_s36p_replay","BLOCKED","Authorized Dropbox file metadata and expected sizes match; actual byte transfer failed DNS; pinned original 019 ZIP unavailable; 0/76 run","1b8432b558713537a2acbeccdf1f4ee78d97a542"
+"full_source_audit","NOT VERIFIED","Targeted changed-code and selected ILD/lifecycle/publisher reads; original 647-row ledger unavailable; 537 current inventory rows all semantic NOT VERIFIED","1b8432b558713537a2acbeccdf1f4ee78d97a542"
+"paired_performance","PARTIAL","Current CI paired candidate navigation jobs succeeded; private representative workloads and residual memory unqualified","1b8432b558713537a2acbeccdf1f4ee78d97a542"
+"native_three_platforms","FAIL","Three native smoke receipts exit 0; macOS extracted ZIP and mounted DMG Mach-O minos 15.0; NQ-06 FAIL/MEM-05 NOT QUALIFIED; physical GPU/display user validation pending; obsolete macOS 12 requirement removed by user","1b8432b558713537a2acbeccdf1f4ee78d97a542"
+"package_contents_and_runtime_inventory","PARTIAL","Current candidate smoke evidence version 1.4.4; actual final v1.4.5 packages, hashes, runtime/license inventory not qualified","1b8432b558713537a2acbeccdf1f4ee78d97a542"
+"documentation_and_images","PARTIAL","Exact CI offline docs step passed; final-version documentation and full semantic visual coverage incomplete","1b8432b558713537a2acbeccdf1f4ee78d97a542"
+"predecessor_asset_integrity","PASS","Exact current workflow read-only predecessor asset byte job and version consistency step SUCCESS; publication-time recheck required","1b8432b558713537a2acbeccdf1f4ee78d97a542"
+"existing_release_ci_only_route","NOT VERIFIED","Publisher SKIPPED; mandatory source-fingerprint and 11-gate receipt still required","1b8432b558713537a2acbeccdf1f4ee78d97a542"
+"security_and_sanitizers","PARTIAL","Current CodeQL, Qt native source, ASan/UBSan and clang analyzer steps succeeded; final v1.4.5 runtime/package security qualification not completed","1b8432b558713537a2acbeccdf1f4ee78d97a542"
+"final_independent_review","NOT VERIFIED","Current evidence independently reconciled in scope; original mandatory non-PASS gates remain; no QUALIFIED receipt","1b8432b558713537a2acbeccdf1f4ee78d97a542"
