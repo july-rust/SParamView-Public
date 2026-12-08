@@ -1,5 +1,7 @@
 # SParamView documentation / 문서 색인
 
+**Unreleased candidate / 미배포 후보:** [v1.4.5](Release_1.4.5.md).
+
 **Current official release / 현재 공식 릴리즈:** [v1.4.4](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4) after successful publication. The tagged source and release assets are immutable. This index and post-release clarifications on main do not replace those assets.
 
 ## Current user documentation / 현재 사용자 문서

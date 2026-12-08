@@ -1,4 +1,6 @@
-# SParamView v1.4.4
+# SParamView v1.4.5 — 릴리즈 후보 (미배포)
+
+[공식 v1.4.4 릴리즈](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4) · [v1.4.5 후보 릴리즈 노트](docs/Release_1.4.5.md) · [v1.4.5 배포 예정 링크 (아직 미공개)](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)
 
 SParamView는 Touchstone S-parameter 데이터를 열고 채널 기준으로 분석하는 C++20 / Qt 6 데스크톱 프로그램입니다.
 

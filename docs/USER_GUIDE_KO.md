@@ -1,7 +1,7 @@
 # SParamView 사용자 설명서
 
-**적용 기준:** SParamView **v1.4.4 공식 릴리스**
-**개발 후보 안내:** 이 Branch의 설명서에는 미릴리즈 v1.4.5 후보의 동작도 포함됩니다. 후보 전용 동작은 v1.4.4 실행 파일에서의 동작을 보증하지 않습니다. 설치 패키지 이름과 Tag 링크는 공식 배포 버전을, 과거 Screenshot은 실제 캡처 버전을 유지합니다.
+**적용 기준:** SParamView **v1.4.5 릴리즈 후보 (미배포)**
+**개발 후보 안내:** 현재 공식 릴리즈는 v1.4.4입니다. 후보 전용 동작은 v1.4.4 실행 파일에서의 동작을 보증하지 않습니다. 아래 패키지 이름은 v1.4.5 예정 산출물이며 아직 다운로드할 수 없습니다. 과거 Tag 및 Screenshot은 실제 버전을 유지합니다. [후보 릴리즈 노트](Release_1.4.5.md).
 **지원 플랫폼:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
 v1.4.5 후보부터 macOS는 릴리스 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-08 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리스 검증 결과에 별도로 기록합니다. 기존 v1.4.4 배포 파일은 변경하지 않습니다.
@@ -43,9 +43,9 @@ GitHub Releases에서 사용 중인 시스템에 맞는 패키지를 선택합�
 
 | 시스템 | 권장 패키지 |
 |---|---|
-| Windows x64 | `SParamView_Windows_x64_v1.4.4.zip` |
-| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.4.zip` |
-| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.4.dmg` 또는 `.zip` |
+| Windows x64 | `SParamView_Windows_x64_v1.4.5.zip` |
+| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.5.zip` |
+| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.5.dmg` 또는 `.zip` |
 
 릴리스에는 SHA-256 확인용 파일도 함께 제공됩니다. 다운로드 무결성을 확인하려면 Windows PowerShell에서 `Get-FileHash <파일명> -Algorithm SHA256`, macOS Terminal에서 `shasum -a 256 <파일명>`을 실행한 뒤 릴리스의 `.sha256` 값과 비교할 수 있습니다.
 

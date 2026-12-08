@@ -2,6 +2,8 @@
 
 ## Candidate captures — 024_12 (prepared; final publication gate not yet run)
 
+The current v1.4.5 candidate guide preserves actual capture identities below. The images are not final-package qualification evidence.
+
 Exact PR head `4da190133a1c7a14551dbc3054cad0f0d48cfd6e`, checkout `916c70594f3497774c6111d92e44fbe91fecfbd5`, identical Git tree `69356f87cceedfe3a28faae4178d39cc05969f33`. Candidate binaries still identify themselves as version 1.4.4; these are not published v1.4.5 packages. All inputs are public synthetic QA fixtures, not customer measurements. No pixels altered.
 
 - Windows ARM64 Native CPU, Qt offscreen, patched Qt 6.8.5 (35 patches): [run 47453377479 / job 145483058355](https://github.com/july-rust/SParamView-Public/actions/runs/47453377479/job/145483058355), [artifact 15906830832](https://github.com/july-rust/SParamView-Public/actions/runs/47453377479/artifacts/15906830832); archive SHA-256 `eb66afee9d2e63747f2fb4bfbd1e03f3225d819bc8f606f3e133230c863f38a8`. Packaged executable/test identities are in the qualification report. This is a native-architecture execution, not a physical desktop capture.
@@ -44,7 +46,7 @@ Historical declarations below are archived for traceability and are not the curr
 
 ### Prior documentation state
 
-The current v1.4.4 guide reuses verified pre-017 v1.4.3 ILD, ICN and Eye window captures (04–06), alongside explicitly historical v1.4.2 screenshots for unchanged views. These images are historical layout references, not exact v1.4.4 capture evidence. No real product measurements are included.
+The historical v1.4.4 guide reuses verified pre-017 v1.4.3 ILD, ICN and Eye window captures (04–06), alongside explicitly historical v1.4.2 screenshots for unchanged views. These images are historical layout references, not exact v1.4.4 capture evidence. No real product measurements are included.
 
 Historical source tag: v1.4.2; exact source commit: `8a7467166d9485c1a3f545c3b744deeff2585d81`.
 

@@ -1,7 +1,7 @@
 # SParamView User Guide
 
-**Applies to:** SParamView **v1.4.4 official release**
-**Development notes:** This branch also documents the unreleased v1.4.5 candidate. Candidate-only behavior is not a promise about the v1.4.4 binaries. Installation/package names and tagged links retain their published versions; historical screenshots retain their actual capture versions.
+**Applies to:** SParamView **v1.4.5 release candidate (unreleased)**
+**Development notes:** Current official release remains v1.4.4. Candidate-only behavior is not a promise about v1.4.4 binaries. The package names below identify the intended v1.4.5 outputs, not available downloads; tagged historical links and screenshot capture versions remain unchanged. [Candidate notes](Release_1.4.5.md).
 **Supported platforms:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
 Starting with the unreleased v1.4.5 candidate, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-08). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
@@ -43,9 +43,9 @@ Download the package that matches your system from GitHub Releases.
 
 | System | Recommended package |
 |---|---|
-| Windows x64 | `SParamView_Windows_x64_v1.4.4.zip` |
-| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.4.zip` |
-| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.4.dmg` or `.zip` |
+| Windows x64 | `SParamView_Windows_x64_v1.4.5.zip` |
+| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.5.zip` |
+| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.5.dmg` or `.zip` |
 
 SHA-256 files are also provided with the release. To verify download integrity, run `Get-FileHash <filename> -Algorithm SHA256` in Windows PowerShell or `shasum -a 256 <filename>` in macOS Terminal, then compare the result with the corresponding `.sha256` file.
 

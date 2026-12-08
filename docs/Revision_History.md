@@ -1,8 +1,14 @@
 # SParamView Revision History
 
-**Current official release: [v1.4.4](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4)** — after successful main publication. File preservation and integrity maintenance. [Release notes](Release_1.4.4.md).
+**Current official release: [v1.4.4](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4)**. [Release notes](Release_1.4.4.md).
+
+**Publication target (unreleased):** Current official release: [v1.4.5](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5) only after verified publication. [Candidate notes](Release_1.4.5.md).
 
 The sections below record the state at each historical development stage. Earlier labels such as unreleased, pending and previous release are historical, not the current product status. See the [documentation index](README.md) for the current scope.
+
+## v1.4.5 — candidate (unreleased)
+
+See [candidate release notes](Release_1.4.5.md) for scoped maintenance and remaining qualification. Earlier release evidence is retained unchanged.
 
 ## v1.4.4 — 020 / 021
 

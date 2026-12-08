@@ -5,7 +5,9 @@ SParamView is a desktop tool for Touchstone-based S-parameter analysis and visua
 > **Important Notice**
 > SParamView calculates and visualizes the provided Touchstone data as a reference tool. Depending on the input data, frequency range, port/channel mapping, interpolation or approximation, and other analysis conditions, displayed graphs and calculated results may differ from the actual system or measurement results. Do not treat the output as 100% accurate or authoritative. Use it as a reference for engineering review, and independently verify important decisions against the original data and trusted measurement or analysis results.
 
-Current official release: **[v1.4.4](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4)** (after successful publication). File preservation and source/cache integrity maintenance; COM deferred.
+Current official release: **[v1.4.4](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4)**. This branch prepares the **unreleased v1.4.5 candidate**; [candidate release notes](docs/Release_1.4.5.md). COM remains deferred.
+
+Publication target (not yet available): Current official release: **[v1.4.5](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)** only after verified publication.
 
 Supported release targets:
 - Windows x64
