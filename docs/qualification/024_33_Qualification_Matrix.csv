@@ -1,0 +1,11 @@
+id,criterion,status,evidence,limitation
+Q33-01,Fixed baseline and selected evidence integrity,PASS,"Main and candidate readback; 21 ZIP SHA256 and CRC; 4716 outer and 84 nested manifest checks","Selected successful final artifacts; not full historical evidence census"
+Q33-02,Separate product and control evidence,PASS,"024_19–30 product/diagnostics; 024_21/31/32 method-only boundaries","No actual QRenderRule typed ownership result"
+Q33-03,Final evidence-level classification,PASS,"Residual INSUFFICIENT_EVIDENCE; historical ownership defect corrected","No newly confirmed product defect or exclusive framework retaining owner"
+Q33-04,Complete product resource lifecycle,NOT VERIFIED,"Recurring widgets stable; original scope preserved","Retained allocation ownership and complete lifecycle unknown"
+Q33-05,Existing memory convergence acceptance,FAIL,"024_27 +3409 ranges/+582528 B; late reported live +12969.574 B/cycle","Convergence not established; not proof of leak or numeric SLA violation"
+Q33-06,Targeted new product defect fix and regression,NOT APPLICABLE,"No additional directly established product defect; no source edits","Historical widget fix remains scoped PASS"
+Q33-07,MEM-05 and NQ-06 disposition,PASS,"MEM-05 NOT QUALIFIED; prior NQ-06 FAIL retained","Disposition recorded only; no technical pass or waiver"
+Q33-08,Change and CI evidence integrity,PASS,"Evidence-only publication; previous exact candidate 5 workflows/23 jobs success; publisher skipped","No new CI; publication and readback confirmed in issue comments"
+Q33-09,Final report and residual gate register,PASS,"Report matrix and register published; issue links recorded at close","Not an original all-PASS receipt"
+Q33-10,Bounded execution closure and handoff,PASS,"No new diagnostic or product change; handoff to 024_34 only","Technical qualification incomplete; no automatic continuation"
