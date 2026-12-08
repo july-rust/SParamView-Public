@@ -1,0 +1,9 @@
+id,criterion,status,evidence,limitation
+Q29-01,Candidate and product preservation,PASS,Exact main/candidate refs and three diagnostic additions,Predecessor release bytes not rehashed
+Q29-02,Native environment and provenance,PASS,Native run 47942233879 and ARM64 probe and Git blob identity,Qt module bytes not included
+Q29-03,Generation classification control,PASS,11 checks PASS and native raw marker sequence plus preflight,Standalone reuse control 65536 B; small reuse observed in product
+Q29-04,Full/Idle cycles and snapshots,PASS,56 cycles and 398 phase rows and 12 snapshots and cleanup,One fixed order pair; basic and ILD only
+Q29-05,Deterministic cohort and tracking completeness,PASS,Full 16 Idle 1 and 68/68 queries and independent selection,Sample only; 34 earlier transitions intentionally unknown
+Q29-06,Generation and retention classification,PASS,51/51 prospective transitions matched; 3 original Full generations persist P4,Not a complete heap ledger or reachability proof
+Q29-07,Allocation path and attribution limits,PASS,102 path rows matched; actual ALLOC/FREE stacks preserved,No retaining owner; mixed and diagnostic paths
+Q29-08,Independent raw evidence validation,PASS,415 hashes and CRC and 739314 ranges and 32488 history blocks and 85 transitions,Repeated history blocks not unique events

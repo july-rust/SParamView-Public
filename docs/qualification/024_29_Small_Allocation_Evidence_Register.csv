@@ -1,0 +1,20 @@
+id,evidence,reference,result,limitation
+E29-01,Native workflow,47942233879,SUCCESS 12/12,Single submission
+E29-02,Native artifact,16118636937,SHA256 b8de1396f6b8ee4739cd38d7ceae0cd471cfd3b6b1849ba26c5af636afd0419b,17026424 bytes
+E29-03,Manifest,manifest.json,415/415 hashes and CRC PASS,416 unique members
+E29-04,Control,generation-control/validation.json,11/11 PASS including finalization,Nested ZIP 28 hashes and CRC PASS
+E29-05,Provenance,git_provenance.json,Exact candidate and diagnostic scope,No product edit
+E29-06,Probe and harness,probe; harness.cpp; harness.py,ARM64 and exact Git blobs,Qt module bytes absent
+E29-07,Phase and reset,event/raw.jsonl; idle/raw.jsonl,398 phase rows and 168 reset rows; 305/18/508; zero workers/results/revisions,No system-wide descendant scan
+E29-08,Snapshots,event and idle checkpoint ranges,739314 ranges; 120 histogram rows,Non-atomic
+E29-09,Selection,checkpoint-18-reset2.json,Full 16/1827 and Idle 1/1; independently reproduced,Not census
+E29-10,History,event/history; idle/history,68/68 captured and 32488 ALLOC/FREE blocks,Repeated histories not unique events
+E29-11,Transitions,generation-register.json,51 prospective classified and 34 retrospective UNKNOWN,Address is not generation
+E29-12,Original retained Full,0x600003955a60,32 B request 32; AppKit dependency path,Owner NOT VERIFIED
+E29-13,Original retained Full,0x60000377e550,48 B request 40; QHash/QRenderRule,Owner NOT VERIFIED
+E29-14,Original retained Full,0x60000374bdb0,48 B request 40; QHash/QRenderRule,Owner NOT VERIFIED
+E29-15,Reused Full,0x60000395e180; 0x600002c7d100; 0x600002c7d040; 0x600002c7f440,4 new generations live P4; 224 B,Not original P1 generations
+E29-16,Freed Full,generation-register.json,9 P1 generations freed and absent P2-P4,No extrapolation
+E29-17,Idle generation,0x600003fe5f40,Original freed P2; new P3/P4 QSettings path,Diagnostic hint at P1
+E29-18,Cleanup,event/cleanup.json; idle/cleanup.json,28 cycles each; process exits zero and hashes match,Receipt-based
+E29-19,Release disposition,issues 143/144/145,MEM-05 NOT QUALIFIED; NQ-06 FAIL; release BLOCKED,No waiver
