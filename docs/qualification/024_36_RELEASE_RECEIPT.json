@@ -80,7 +80,7 @@
     },
     "package_contents_and_runtime_inventory": {
       "status": "PARTIAL",
-      "evidence": "Current candidate smoke evidence version 1.4.4; actual final v1.4.5 packages, hashes, runtime/license inventory not qualified"
+      "evidence": "Current candidate smoke evidence version 1.4.4; actual final v1.4.5 packages, hashes, runtime/license inventory not qualified; actual current-candidate 5 outer ZIPs / four user-package receipts / 1106 Windows inventory checks / 250 PE machine checks PASS; final v1.4.5 still unverified."
     },
     "documentation_and_images": {
       "status": "PARTIAL",
@@ -114,5 +114,72 @@
   "release": "NOT PUBLISHED",
   "issue_closure": "NOT EXECUTED",
   "source_tree_sha256": null,
-  "not_a_publisher_qualification_receipt": true
+  "not_a_publisher_qualification_receipt": true,
+  "additional_candidate_package_verification": {
+    "workflow_run": 48015094102,
+    "version": "1.4.4",
+    "tested_commit": "55104692baf0a3c018ff586f4704b86d467d1db4",
+    "outer_archives": [
+      {
+        "id": 16150253348,
+        "bytes": 42497246,
+        "sha256": "3f3ab2ce3a7dcdf90f8b87bd9e66f650f7b02ae2aa86bf1108737383595dcf73"
+      },
+      {
+        "id": 16149617738,
+        "bytes": 38710899,
+        "sha256": "faa783ff9677972858331c2a2bdf4c4191f15a725ad38c6bd7027ef985c4695f"
+      },
+      {
+        "id": 16149528940,
+        "bytes": 111471539,
+        "sha256": "60b3104ed5ab5daa51957cf5fb4203c2b2dc3504f0aa70a3006e9f30fc985bed"
+      },
+      {
+        "id": 16151935689,
+        "bytes": 66297688,
+        "sha256": "2b443aa085f16a71acf5a46a83fdca001e4e849a51cd99e19e3bf92202ea0e80"
+      },
+      {
+        "id": 16149493850,
+        "bytes": 59173066,
+        "sha256": "dad4972bcf56b8c24422b7780e55419f588c9c37ee48fd6a34f3accd1ec3e99c"
+      }
+    ],
+    "outer_sha256_crc": "PASS",
+    "user_packages": [
+      {
+        "name": "SParamView_Windows_x64_v1.4.4.zip",
+        "bytes": 24451410,
+        "sha256": "5ed3ec3e78fdfae830d3f753fabb2e1d13266952d9e355064b152117b3c420e1"
+      },
+      {
+        "name": "SParamView_Windows_ARM64_v1.4.4.zip",
+        "bytes": 21112894,
+        "sha256": "c503de9c2fdebeeac73aa5706d3424397a54b7fa70cc9c000a8feb0b1d8941dd"
+      },
+      {
+        "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.4.zip",
+        "bytes": 20355620,
+        "sha256": "0214e6be5c1721925354898db5434d4056ba0af780243d315e7f18fcc795404b"
+      },
+      {
+        "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.4.dmg",
+        "bytes": 23737960,
+        "sha256": "210d4ff5174ac5dd26c2bf7825f69eddc6107fb3f5eba57cfc0734d46da8ea01"
+      }
+    ],
+    "user_package_smoke_receipt_hash_matches": 4,
+    "windows_inventory_checks": 1106,
+    "windows_pe_machine_checks": 250,
+    "macos_zip_entries": 202,
+    "macos_macho_minos": "15.0",
+    "macos_plist_minimum": "15.0",
+    "qt_corresponding_source": {
+      "bytes": 67376113,
+      "sha256": "a4e41724c9f9dafe0b30e7279eaaab901cc43ff364badd1f2a9ba6f3302e89bc",
+      "tar_entries": 23206
+    },
+    "scope": "Independent current-candidate byte checks; no new native execution, DMG mounting or final v1.4.5 package/license qualification."
+  }
 }
