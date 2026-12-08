@@ -1,0 +1,93 @@
+name: 024_32 Native ARM64 isolated QtCore typed diagnostic
+on:
+  push:
+    branches: [qualification/02432-typed-allocation-instrumentation]
+    paths:
+      - '.github/workflows/qualification-02432-typed-allocation.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: arm64
+      - name: Native environment and candidate provenance
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/trace
+          test "$(uname -m)" = arm64
+          git fetch --no-tags --depth=1 origin 9307906cba0ba2bcd04051711c8738b6f3a6abc3
+          test "$(git rev-parse 9307906cba0ba2bcd04051711c8738b6f3a6abc3^{tree})" = 76f320f2a7873fda37659ac9839288af401eb479
+          { uname -a; sw_vers; clang++ --version; xcodebuild -version; xcrun --show-sdk-version; cmake --version; ninja --version; git rev-parse HEAD; } > evidence/environment.txt
+          python3 -m py_compile tests/audit022/typed_02432_prepare.py tests/audit022/typed_02432_validate.py
+      - name: Exact patched source and diagnostic header
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          python3 tests/audit022/qt_685_patch_feasibility.py "$PWD/evidence/qt-security" --source-root "$RUNNER_TEMP/qt32-src"
+          python3 tests/audit022/typed_02432_prepare.py "$RUNNER_TEMP/qt32-src" "$PWD/evidence"
+      - name: Configure and build QtCore ONLY (no SDK install or Widgets)
+        timeout-minutes: 17
+        run: |
+          set -euo pipefail
+          cmake -S "$RUNNER_TEMP/qt32-src/qtbase" -B "$RUNNER_TEMP/qt32-core" -G Ninja \
+            -DQT_INTERNAL_CALLED_FROM_CONFIGURE=TRUE -DBUILD_SHARED_LIBS=ON \
+            -DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+            -DFEATURE_gui=OFF -DFEATURE_widgets=OFF -DFEATURE_network=OFF \
+            -DFEATURE_sql=OFF -DFEATURE_dbus=OFF -DFEATURE_xml=OFF \
+            -DFEATURE_opengl=OFF -DFEATURE_framework=OFF \
+            2>&1 | tee evidence/configure.log
+          cmake --build "$RUNNER_TEMP/qt32-core" --target Core --parallel 4 2>&1 | tee evidence/core-build.log
+          cp "$RUNNER_TEMP/qt32-core/CMakeCache.txt" evidence/core-CMakeCache.txt
+      - name: Build and run unique typed native control
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/qt32-control"
+          cp tests/audit022/typed_02432_control.cpp "$RUNNER_TEMP/qt32-control/"
+          cat > "$RUNNER_TEMP/qt32-control/CMakeLists.txt" <<'EOF'
+          cmake_minimum_required(VERSION 3.21)
+          project(Q32Control LANGUAGES CXX)
+          find_package(Qt6 REQUIRED COMPONENTS Core)
+          add_executable(q32 typed_02432_control.cpp)
+          target_compile_features(q32 PRIVATE cxx_std_17)
+          target_link_libraries(q32 PRIVATE Qt6::Core)
+          EOF
+          cmake -S "$RUNNER_TEMP/qt32-control" -B "$RUNNER_TEMP/qt32-control-build" -G Ninja \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/qt32-core" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+            2>&1 | tee evidence/control-configure.log
+          cmake --build "$RUNNER_TEMP/qt32-control-build" --parallel 2 2>&1 | tee evidence/control-build.log
+          bin="$RUNNER_TEMP/qt32-control-build/q32"
+          test "$(lipo -archs "$bin")" = arm64
+          { file "$bin"; otool -L "$bin"; dwarfdump --uuid "$bin"; shasum -a 256 "$bin"; } > evidence/control-binary.txt
+          (cd evidence/trace; /usr/bin/time -l "$bin" > control.log 2> time.log)
+          cp tests/audit022/typed_02432_control.cpp tests/audit022/typed_02432_validate.py tests/audit022/typed_02432_prepare.py evidence/
+      - name: Independent event reconciliation
+        run: |
+          set -euo pipefail
+          python3 tests/audit022/typed_02432_validate.py evidence/trace | tee evidence/validation.log
+      - name: Preserve partial or complete evidence
+        if: always()
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import hashlib, pathlib
+          p=pathlib.Path("evidence")
+          rows=[hashlib.sha256(f.read_bytes()).hexdigest()+"  "+str(f.relative_to(p)) for f in sorted(p.rglob("*")) if f.is_file() and f.name!="SHA256SUMS"]
+          (p/"SHA256SUMS").write_text("\n".join(rows)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 024_32-native-typed-control-evidence
+          path: evidence/
+          if-no-files-found: error
