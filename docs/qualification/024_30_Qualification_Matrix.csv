@@ -1,0 +1,9 @@
+id,criterion,status,evidence,limitation
+Q30-01,Candidate and native environment,PASS,"run 47962414694; exact candidate/tree; ARM64 Mach-O; SDK receipt","runtime hashes are receipts only"
+Q30-02,Qt source cache lifecycle,PASS,"exact upstream/patched stylesheet files; QApplication destructor; product theme","static ownership only"
+Q30-03,Fixed target selection and reproduction,NOT REPRODUCED,"703/651 pool; 16/16 sampled; 0/0 live target matches","bounded sample only"
+Q30-04,Target generation history,NOT VERIFIED,"32 discovery histories independently checked; no fixed cohort","zero prospective target transitions"
+Q30-05,Target widget lifecycle,NOT VERIFIED,"P3/P4 raw snapshot and reset receipts","no live target cohort"
+Q30-06,Target QApplication teardown contrast,NOT VERIFIED,"P5 witnesses true/true vs false/false; both normal exits; aggregate delta","target-specific comparison unavailable"
+Q30-07,Direct retaining ownership,NOT VERIFIED,"static source only; no direct runtime reference instrumentation","OWNER_UNKNOWN"
+Q30-08,Artifact classification and release gate,PASS,"363/363 outer; 28/28 nested; independent raw reconciliation; unchanged main and candidate","final report publication readback separate; no release acceptance"
