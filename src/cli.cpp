@@ -7,6 +7,10 @@
 #include <iostream>
 #include <memory>
 #include <system_error>
+#include <cerrno>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 using namespace si;
 namespace {
 // Public CLI ports are one-based decimal integers. Only the channel
@@ -27,6 +31,7 @@ struct CommandCache {
     const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
     for (int n = 0; n < 64; ++n) {
       auto candidate = base / ("SParamView-cli-session-" + std::to_string(nonce) + "-" + std::to_string(n));
+#ifdef _WIN32
       std::error_code ec;
       if (fs::create_directory(candidate, ec)) {
         directory = std::move(candidate);
@@ -34,6 +39,17 @@ struct CommandCache {
       }
       if (ec && ec != std::errc::file_exists)
         throw std::runtime_error("Cannot create private CLI cache");
+#else
+      // The cache contains source-derived engineering data. Create the
+      // directory atomically with owner-only access; chmod-after-create would
+      // leave a window in which another local account could read the cache.
+      if (::mkdir(candidate.c_str(), 0700) == 0) {
+        directory = std::move(candidate);
+        return;
+      }
+      if (errno != EEXIST)
+        throw std::runtime_error("Cannot create private CLI cache");
+#endif
     }
     throw std::runtime_error("Cannot allocate unique CLI cache directory");
   }
