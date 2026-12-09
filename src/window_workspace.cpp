@@ -27,6 +27,13 @@ void MainWindow::showWithSavedWindowState() {
   else showNormal();
 }
 
+void MainWindow::startDeferredCacheCleanup() {
+  if (startupCleanupStarted) return;
+  startupCleanupStarted = true;
+  const QString root = cacheSession.rootPath();
+  startupCleanup = QtConcurrent::run([root] { CacheSession::reapDeferred(root); });
+}
+
 void MainWindow::saveStartupWindowState() {
   if (!persistStartupWindow) return;
   const bool full = isFullScreen();
@@ -187,6 +194,9 @@ void MainWindow::saveWorkspaceLayout() {
   prefs.setValue("tablePixels", tableTextSize->currentData());
 }
 MainWindow::~MainWindow() {
+  // The deferred reaper owns no MainWindow state. Join it before private
+  // session cleanup so our own registry acquisition cannot race it.
+  if (startupCleanupStarted) startupCleanup.waitForFinished();
   // Shutdown channel workers before destroying QFutureWatchers and source caches.
   analysisWindows.reset();
   if (viewControl) viewControl->cancelled = true;

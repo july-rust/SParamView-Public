@@ -22,9 +22,9 @@ public:
     None, AfterPrivateDirectory, AfterOwnershipMarker, BeforeOwnerLock,
     AfterOwnerLock
   };
-  explicit CacheSession(QString root = {}, Fault fault = Fault::None) {
+  explicit CacheSession(QString root = {}, Fault fault = Fault::None, bool deferReap = false) {
 #else
-  explicit CacheSession(QString root = {}) {
+  explicit CacheSession(QString root = {}, bool deferReap = false) {
 #endif
     if (root.isEmpty()) {
       const auto base =
@@ -56,7 +56,7 @@ public:
     registry.setStaleLockTime(0);
     if (!registry.tryLock(5000))
       throw std::runtime_error("Cannot lock application cache registry");
-    reapAbandonedSessions(root_);
+    if (!deferReap) reapAbandonedSessions(root_);
 
     // Keep the in-progress resources local until construction succeeds.
     // C++ destroys these locals (owner lock first, directory second) BEFORE
@@ -98,6 +98,16 @@ public:
   CacheSession &operator=(const CacheSession &) = delete;
 
   QString path() const { return directory_ ? directory_->path() : QString{}; }
+  QString rootPath() const { return root_; }
+
+  // Called off the GUI thread after the main window has been shown. Keep
+  // the same registry/ownership protocol; if another process owns the
+  // registry, defer reclamation to a later launch rather than wait.
+  static void reapDeferred(const QString &root) {
+    QLockFile registry(QDir(root).filePath(".session-registry.lock"));
+    registry.setStaleLockTime(0);
+    if (registry.tryLock(0)) reapAbandonedSessions(root);
+  }
 
   bool cleanup() noexcept {
     if (!directory_)

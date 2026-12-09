@@ -327,7 +327,7 @@ void MainWindow::installHeaderProjectButtons() {
   headerButtonLayout->insertWidget(insertAt + 1, headerSaveActionButton);
 }
 
-MainWindow::MainWindow() {
+MainWindow::MainWindow(bool deferCacheReap) : cacheSession({}, deferCacheReap) {
   workspaceCache = std::make_shared<QTemporaryDir>(
       QDir(cacheSession.path()).filePath("workspace-XXXXXX"));
   if (!workspaceCache->isValid())

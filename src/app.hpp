@@ -129,11 +129,12 @@ class MainWindow : public QMainWindow {
   friend struct NavigationProbe;
   friend struct WorkspaceProbe;
 public:
-  MainWindow();
+  explicit MainWindow(bool deferCacheReap = false);
   ~MainWindow() override;
   void openPaths(QStringList);
   void loadProject(QString, bool rememberDirectory = true);
   void showWithSavedWindowState();
+  void startDeferredCacheCleanup();
   bool selftest(const QString &examples, const QString &output);
   bool validateProject(const QString &project, const QString &output);
   void installHeaderProjectButtons();
@@ -146,6 +147,8 @@ protected:
 private:
   // Declared before all cache users so its directory outlives their handles.
   CacheSession cacheSession;
+  QFuture<void> startupCleanup;
+  bool startupCleanupStarted = false;
   std::unique_ptr<si::gui::AnalysisWindowManager> analysisWindows;
   // A private workspace subtree rotates on successful full-project replacement.
   // Appending a Touchstone revision keeps the existing workspace subtree.

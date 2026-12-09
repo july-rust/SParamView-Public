@@ -34,11 +34,22 @@ int main(int argc, char **argv) {
       QFont::insertSubstitution("Segoe UI", "NanumGothic");
 #endif
       QFont::insertSubstitution("Noto Sans CJK KR", "NanumGothic");
-      MainWindow window;
+      // Normal launches must not recursively delete stale cache data before
+      // the user sees the main window. Automated qualification retains its
+      // original synchronous cache lifecycle.
+      MainWindow window(!automated);
       applyCompactAnalysisSettings(window);
       window.installHeaderProjectButtons();
       if (automated) window.show();
-      else window.showWithSavedWindowState();
+      else {
+        window.showWithSavedWindowState();
+        QTimer::singleShot(0, &window, [&window] {
+          // Verify Qt has made the initial window visible before reaping.
+          // Do not disturb a minimized window or steal focus from other apps.
+          if (!window.isVisible() && !window.isMinimized()) window.show();
+          window.startDeferredCacheCleanup();
+        });
+      }
 #ifdef SPARAMVIEW_QUALIFICATION_BUILD
       qualification::afterWindow(app);
 #endif
