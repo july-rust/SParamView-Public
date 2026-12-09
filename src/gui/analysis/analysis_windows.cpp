@@ -5,6 +5,8 @@
 #include "gui/analysis/analysis_windows.hpp"
 #include "plot_axis.hpp"
 #include <algorithm>
+#include <array>
+#include <QFontMetrics>
 #include <cmath>
 #include <QPainter>
 #include <QPainterPath>
@@ -465,6 +467,27 @@ public:
     setMinimumHeight(multi?220:330); updateGeometry(); update();
   }
   void releaseLayer() { staticLayer_=QPixmap(); }
+  // Export from the accepted data and current axis transform, never from
+  // the constrained viewport. A disposable hidden widget uses the same
+  // renderer without changing the live layout, cursor, cache or zoom.
+  QImage exportImage(const QSize &size) const {
+    EyePlotWidget copy(parentWidget());
+    copy.setFont(font());
+    copy.setPalette(palette());
+    copy.setMulti(multi_);
+    copy.setView(view_);
+    copy.setData(data_,thresholdV_);
+    copy.zoom_=zoom_; copy.shift_=shift_;
+    copy.resize(size);
+    QImage result(size,QImage::Format_ARGB32_Premultiplied);
+    if(result.isNull()) return {};
+    result.fill(palette().base().color());
+    QPainter painter(&result);
+    painter.setFont(font());
+    copy.drawStaticPlot(painter);
+    painter.end();
+    return result;
+  }
 
 protected:
   void wheelEvent(QWheelEvent *e) override {
@@ -695,6 +718,22 @@ public:
   void refreshPlots() {
     for(auto *plot:{primary_,waveform_,response_})plot->update();
   }
+  QImage exportImage() const {
+    constexpr int width=1200, panelHeight=420, gap=4;
+    const int count=multi_?3:1;
+    QImage result(width,count*panelHeight+(count-1)*gap,QImage::Format_ARGB32_Premultiplied);
+    if(result.isNull())return {};
+    result.fill(palette().base().color());
+    QPainter painter(&result);
+    const std::array<const EyePlotWidget *,3> plots{primary_,waveform_,response_};
+    for(int i=0;i<count;++i) {
+      const QImage panel=plots[i]->exportImage(QSize(width,panelHeight));
+      if(panel.isNull())return {};
+      painter.drawImage(0,i*(panelHeight+gap),panel);
+    }
+    painter.end();
+    return result;
+  }
 protected:
   void resizeEvent(QResizeEvent *e) override {
     QWidget::resizeEvent(e);
@@ -834,6 +873,8 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
   setWindowTitle(QStringLiteral("SParamView · ") + labelFor(feature));
   setMinimumSize(300,240);
   auto *frameLayout=new QVBoxLayout(this);
+  // Scrollable children must not impose their content minima on native geometry.
+  frameLayout->setSizeConstraint(QLayout::SetNoConstraint);
   frameLayout->setContentsMargins(8,8,8,8);
   frameLayout->setSpacing(6);
   auto *heading=new QHBoxLayout;
@@ -895,12 +936,14 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
       combo->setToolTip(text);
     });
   }
-  aggressor_ = new QComboBox;
+  // Non-COM features retain this hidden control for shared logic; own it even without a layout row.
+  aggressor_ = new QComboBox(panel);
   aggressor_->setObjectName(QStringLiteral("analysisAggressor"));
   direction_ = new QComboBox;
   direction_->addItems({QStringLiteral("Forward"), QStringLiteral("Reverse")});
   direction_->setObjectName(QStringLiteral("analysisDirection"));
-  fromGhz_ = new QDoubleSpinBox;
+  // Eye omits the start-frequency row but still uses the internal control.
+  fromGhz_ = new QDoubleSpinBox(panel);
   toGhz_ = new QDoubleSpinBox;
   for (auto *spin : {fromGhz_, toGhz_}) {
     spin->setRange(0, 100000);
@@ -956,6 +999,7 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
     form->addRow(QStringLiteral("Start frequency"), fromGhz_);
     form->addRow(QStringLiteral("Stop frequency"), toGhz_);
   } else {
+    fromGhz_->hide();
     fromGhz_->setValue(0);
     toGhz_->setObjectName(QStringLiteral("eyeAnalysisCapGhz"));
     toGhz_->setValue(10);
@@ -1105,6 +1149,7 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
   plotScroll->setObjectName(QStringLiteral("analysisPlotScroll"));
   plotScroll->setWidgetResizable(true);
   plotScroll->setMinimumSize(0,0);
+  plotScroll->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Ignored);
   auto *plotPanel=new QWidget;
   auto *plotLayout=new QVBoxLayout(plotPanel);
   plotLayout->setContentsMargins(0,0,0,0);
@@ -1341,6 +1386,13 @@ void AnalysisWindow::showEvent(QShowEvent *event) {
   QWidget::showEvent(event);
   if(auto *handle=windowHandle()) {
     connect(handle,&QWindow::screenChanged,this,&AnalysisWindow::watchScreen,Qt::UniqueConnection);
+    // Cocoa can resolve a different screen/frame or negotiate its initial size
+    // during show. Apply the initial target once with the actual native screen,
+    // after construction/context/localization. Reopening preserves user sizing.
+    if(!initialNativeGeometryApplied_) {
+      initialNativeGeometryApplied_=true;
+      fitToScreen(handle->screen());
+    }
     watchScreen(handle->screen());
   }
 }
@@ -1357,8 +1409,8 @@ void AnalysisWindow::clampToScreen(QScreen *screen) {
   sparamview::geometry::fitWindow(this,screen);
 
 }
-void AnalysisWindow::fitToScreen() {
-  auto *screen=QGuiApplication::screenAt(QCursor::pos());
+void AnalysisWindow::fitToScreen(QScreen *screen) {
+  if(!screen) screen=QGuiApplication::screenAt(QCursor::pos());
   if(!screen) screen=QGuiApplication::primaryScreen();
   if(!screen) return;
   const QRect available=screen->availableGeometry();
@@ -1370,6 +1422,7 @@ void AnalysisWindow::fitToScreen() {
   const QSize bounded=preferred.boundedTo(QSize(std::max(300,available.width()-40),std::max(240,available.height()-80)));
   resize(bounded);
   move(available.x()+(available.width()-width())/2,available.y()+(available.height()-height())/2);
+  if(isVisible()) sparamview::geometry::fitWindow(this,screen,true);
 }
 void AnalysisWindow::setStatus(si::channel::Status status, const QString &details) {
   status_ = status;
@@ -2398,7 +2451,7 @@ void AnalysisWindow::renderEyeMetrics() {
   }
   eyeMetrics_->setText(assumption+dcText+sparamview::ui_language::textFor(this,QStringLiteral("Coupling model: %1 (not physical topology proof)\n")).arg(sparamview::ui_language::textFor(this,QString::fromStdString(d.dc.couplingModel)))+acText+longText+sparamview::ui_language::textFor(this,QStringLiteral(
     "Simulated Channel Eye — Not Measured / Not PHY Compliance\n"
-    "Height %1 mV | Width %2 ps (%3 UI) | Max-height phase %4 UI | Delay %5 ps\n"
+    "Height %1 mV | Width %2 ps (%3 UI) | Max-height phase %4 UI | Frame alignment %5 ps\n"
     "Low maximum %6 mV | High minimum %7 mV | Received [%8, %9] mV\n"
     "Bit rate %10 Gbps | Reference %11 GHz | Analysis cap %12 GHz"))
     .arg(d.eyeHeightV*1000,0,'g',7).arg(d.eyeWidthSeconds*1e12,0,'g',7)
@@ -2408,6 +2461,11 @@ void AnalysisWindow::renderEyeMetrics() {
     .arg(d.minimumReceivedV*1000,0,'g',7).arg(d.maximumReceivedV*1000,0,'g',7)
     .arg(d.bitRateHz/1e9,0,'g',7).arg(d.referenceFrequencyHz/1e9,0,'g',7)
     .arg(d.analysisStopHz/1e9,0,'g',7)+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nAbsolute transit delay: NOT QUALIFIED; frame alignment is circular."))+
+    (d.phaseSlopeDelaySeconds?sparamview::ui_language::textFor(this,QStringLiteral("\nLinear phase-slope delay %1 ps (assumes no hidden phase wraps)."))
+      .arg(*d.phaseSlopeDelaySeconds*1e12,0,'g',12):
+      sparamview::ui_language::textFor(this,QStringLiteral("\nLinear phase-slope delay: NOT AVAILABLE.")))+
+    (d.dc.originalStartHz>0?sparamview::ui_language::textFor(this,QStringLiteral("\nUnmeasured DC: below-band poles cannot be excluded.")):QString())+
     sparamview::ui_language::textFor(this,QStringLiteral("\n%1 | %2 | Frame %3 bits | Overlay %4 traces | Width grid 1/%5 UI | Phase threshold: %6"))
       .arg(QString::fromStdString(d.transferParameter))
       .arg(d.reverse?sparamview::ui_language::textFor(this,QStringLiteral("Reverse")):sparamview::ui_language::textFor(this,QStringLiteral("Forward")))
@@ -2515,6 +2573,11 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
      <<"# eye_width_ps,"<<n(d.eyeWidthSeconds*1e12)<<"\n"
      <<"# sampling_phase_ui,"<<n(d.samplingPhaseUI)<<"\n"
      <<"# estimated_delay_ps,"<<n(d.estimatedDelaySeconds*1e12)<<"\n"
+     <<"# estimated_delay_definition,CIRCULAR_IMPULSE_PEAK_ALIGNMENT\n"
+     <<"# absolute_delay_status,NOT_QUALIFIED\n"
+     <<"# phase_slope_delay_ps,"<<(d.phaseSlopeDelaySeconds?n(*d.phaseSlopeDelaySeconds*1e12):QStringLiteral("NOT_AVAILABLE"))<<"\n"
+     <<"# phase_slope_assumption,LINEAR_MEASURED_PHASE_NO_HIDDEN_WRAPS\n"
+     <<"# unmeasured_dc_status,"<<(d.dc.originalStartHz>0?"BELOW_BAND_UNIDENTIFIABLE":"MEASURED_DC_PRESENT")<<"\n"
      <<"# high_min_mv,"<<n(d.minimumHighV*1000)<<"\n"
      <<"# low_max_mv,"<<n(d.maximumLowV*1000)<<"\n"
      <<"# min_received_mv,"<<n(d.minimumReceivedV*1000)<<"\n"
@@ -2550,22 +2613,14 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
   if(!eyeResult_ || !eyeGraph_ || name.isEmpty() ||
      (status_!=S::Warning && status_!=S::Valid))return false;
   if (!safeExport(name)) return false;
-  const QImage graph=eyeGraph_->grab().toImage();
+  const QImage graph=static_cast<EyePlotPanel *>(eyeGraph_)->exportImage();
   if(graph.isNull()) {
     exportError_=QStringLiteral("Eye graph cannot be rendered");
     return false;
   }
-  // Visible footer plus PNG tEXt metadata make standalone exports auditable.
-  constexpr int footerHeight=208;
-  QImage output(graph.width(),graph.height()+footerHeight,
-                QImage::Format_ARGB32_Premultiplied);
-  output.fill(palette().base().color());
-  QPainter p(&output);
-  p.drawImage(0,0,graph);
-  p.setPen(palette().text().color());
-  QFont font=p.font();
-  font.setPointSizeF(8);
-  p.setFont(font);
+  // Size the visible provenance footer before allocating the image.
+  QFont font=eyeGraph_->font();
+  font.setPointSizeF(10);
   const QString caption=sparamview::ui_language::textFor(this,QStringLiteral(
     "Simulated Channel Eye — Not Measured / Not PHY Compliance\n"
     "File: %1 | Revision: %2 | Channel: %3 | %4\n"
@@ -2584,10 +2639,32 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
     sparamview::ui_language::textFor(this,QStringLiteral("\nDC: %1 | Original %2 Hz | Effective %3 Hz | %4"))
       .arg(sparamview::ui_language::textFor(this,QString::fromStdString(eyeResult_->dc.status)))
       .arg(eyeResult_->dc.originalStartHz,0,'g',12).arg(eyeResult_->dc.effectiveStartHz,0,'g',12)
-      .arg(sparamview::ui_language::textFor(this,eyeResult_->dc.limited?QStringLiteral("LIMITED"):QStringLiteral("LOCAL CHECKS PASSED")));
-  p.drawText(QRect(10,graph.height()+4,output.width()-20,footerHeight-8),
-             Qt::AlignLeft|Qt::TextWordWrap,labeled);
+      .arg(sparamview::ui_language::textFor(this,eyeResult_->dc.limited?QStringLiteral("LIMITED"):QStringLiteral("LOCAL CHECKS PASSED")))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nAbsolute transit delay: NOT QUALIFIED; frame alignment is circular."))+
+    (eyeResult_->dc.originalStartHz>0?sparamview::ui_language::textFor(this,QStringLiteral("\nUnmeasured DC: below-band poles cannot be excluded.")):QString());
+  const int flags=Qt::AlignLeft|Qt::AlignTop|Qt::TextWrapAnywhere;
+  const int footerHeight=std::max(208,QFontMetrics(font,&graph)
+      .boundingRect(QRect(0,0,graph.width()-20,16000),flags,labeled).height()+16);
+  if(footerHeight>2048) {
+    exportError_=QStringLiteral("Eye PNG provenance exceeds export size budget");
+    return false;
+  }
+  QImage output(graph.width(),graph.height()+footerHeight,
+                QImage::Format_ARGB32_Premultiplied);
+  if(output.isNull()) {
+    exportError_=QStringLiteral("Eye graph cannot be rendered");
+    return false;
+  }
+  output.fill(palette().base().color());
+  QPainter p(&output);
+  p.drawImage(0,0,graph);
+  p.setPen(palette().text().color());
+  p.setFont(font);
+  p.drawText(QRect(10,graph.height()+4,output.width()-20,footerHeight-8),flags,labeled);
   p.end();
+  output.setText(QStringLiteral("AbsoluteDelayStatus"),QStringLiteral("NOT_QUALIFIED"));
+  output.setText(QStringLiteral("FrameAlignmentPs"),QString::number(eyeResult_->estimatedDelaySeconds*1e12,'g',17));
+  output.setText(QStringLiteral("UnmeasuredDCStatus"),eyeResult_->dc.originalStartHz>0?QStringLiteral("BELOW_BAND_UNIDENTIFIABLE"):QStringLiteral("MEASURED_DC_PRESENT"));
   output.setText(QStringLiteral("SourceSHA256"),
                  QString::fromStdString(eyeProvenance_.sourceSha256));
   output.setText(QStringLiteral("SourceFile"),eyeSourceFilename_);

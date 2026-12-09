@@ -53,13 +53,19 @@ static Tdr nonuniformStep(const Trace &t, const Settings &set, Control *control,
     out.note = "Nonuniform step: " + message;
     return out;
   };
-  const double fmax = t.x.back(), dt = 1 / (2 * fmax);
+  const double fmax = t.x.back(), dt = 0.5 / fmax;
   const double lo = std::max(0., set.tdrStartSeconds);
   const double hi = std::min(.45 / fftDf, set.tdrStopSeconds);
   if (!std::isfinite(lo) || !std::isfinite(hi) || hi < lo)
     return fail("invalid time range");
-  const size_t first = size_t(std::ceil(lo / dt));
-  const size_t last = size_t(std::floor(hi / dt));
+  const double firstIndex = std::ceil(lo / dt), lastIndex = std::floor(hi / dt);
+  // The uniform grid is bounded to 262144 samples; its 0.45/df
+  // positive-time window cannot require a larger direct-transform index.
+  if (!(dt > 0) || !std::isfinite(dt) || !std::isfinite(firstIndex) ||
+      !std::isfinite(lastIndex) || firstIndex < 0 || lastIndex < 0 ||
+      firstIndex > 262144 || lastIndex > 262144)
+    return fail("unrepresentable time grid");
+  const size_t first = size_t(firstIndex), last = size_t(lastIndex);
   if (last < first || last - first > 16384)
     return fail("time window exceeds direct-transform capacity; narrow the time range");
   double dc = t.s.front().real();
@@ -110,6 +116,9 @@ static Tdr nonuniformStep(const Trace &t, const Settings &set, Control *control,
     return slope;
   };
   const auto sr = slopes(false), si = slopes(true);
+  for (const auto *values : {&sr, &si})
+    for (double v : *values)
+      if (!std::isfinite(v)) return fail("nonfinite interpolation slope");
   static constexpr double x8[] = {-.9602898564975363, -.7966664774136267,
       -.5255324099163290, -.1834346424956498, .1834346424956498,
       .5255324099163290, .7966664774136267, .9602898564975363};
@@ -138,8 +147,8 @@ static Tdr nonuniformStep(const Trace &t, const Settings &set, Control *control,
     size_t split = size_t(divisions);
     pieces += split;
     for (size_t part = 0; part < split; ++part) {
-      double a = f[i - 1] + h * double(part) / double(split);
-      double b = f[i - 1] + h * double(part + 1) / double(split);
+      double a = std::lerp(f[i-1], f[i], double(part) / double(split));
+      double b = std::lerp(f[i-1], f[i], double(part+1) / double(split));
       auto add = [&](auto &nodes, const double *xx, const double *ww, int order) {
         for (int q = 0; q < order; ++q) {
           double frequency = (a + b) / 2 + (b - a) / 2 * xx[q];
@@ -199,6 +208,8 @@ static Tdr nonuniformStep(const Trace &t, const Settings &set, Control *control,
       advance(v);
       coarse += v.re * v.sine + v.im * v.cosine;
     }
+    if (!std::isfinite(fine) || !std::isfinite(coarse) || !std::isfinite(delta))
+      return fail("nonfinite quadrature result");
     quadratureError = std::max(quadratureError, std::abs(fine - coarse));
     interpolationSensitivity = std::max(interpolationSensitivity, std::abs(delta));
     double z = NaN;
@@ -206,6 +217,7 @@ static Tdr nonuniformStep(const Trace &t, const Settings &set, Control *control,
       singular = true;
     else
       z = t.referenceOhm * (1 + fine) / (1 - fine);
+    if (!std::isfinite(z)) { z = NaN; singular = true; }
     out.time.push_back(time);
     out.impedance.push_back(z);
     out.reflection.push_back(fine);
@@ -235,6 +247,16 @@ static Tdr computeTdr(const Trace &t, const Settings &set, Control *c) {
   };
   if (t.x.size() < 8 || t.x.back() <= 0)
     return unsuitable("At least 8 frequency points are required");
+  for (size_t i = 0; i < t.x.size(); ++i) {
+    if ((i & 4095u) == 0u) check(c);
+    if (!std::isfinite(t.x[i]) || t.x[i] < 0 ||
+        !std::isfinite(t.s[i].real()) || !std::isfinite(t.s[i].imag()))
+      return unsuitable("Nonfinite or negative frequency/complex TDR input");
+  }
+  // Both the FFT sample rate and direct-quadrature angular frequency
+  // must be representable. This is a numerical, not a PHY bandwidth cap.
+  if (t.x.back() > std::numeric_limits<double>::max() / (2 * pi))
+    return unsuitable("TDR frequency exceeds representable transform range");
   if (t.x.front() / t.x.back() > 0.1)
     return unsuitable("Low-frequency gap exceeds 10% of bandwidth");
   if (!(t.referenceOhm > 0) || !std::isfinite(t.referenceOhm))
@@ -257,13 +279,16 @@ static Tdr computeTdr(const Trace &t, const Settings &set, Control *c) {
   double nominal = (t.x.back() - t.x.front()) / double(t.x.size() - 1);
   size_t n = 16;
   double bins = std::ceil(t.x.back() / nominal);
-  if (bins > 131072)
+  if (!std::isfinite(bins) || bins > 131072)
     return unsuitable("TDR transform needs more than 262144 time samples");
   while (n / 2 < bins)
     n *= 2;
   out.fmax = t.x.back();
   out.df = out.fmax / double(n / 2);
   double dt = 1 / (double(n) * out.df);
+  if (!(out.df > 0) || !std::isfinite(out.df) || !(dt > 0) ||
+      !std::isfinite(dt) || !std::isfinite(.45 / out.df))
+    return unsuitable("TDR time grid is not representable");
   std::vector<Complex> spec(n);
   Complex dc = t.s.front();
   if (t.x.front() > 0) {
@@ -280,7 +305,7 @@ static Tdr computeTdr(const Trace &t, const Settings &set, Control *c) {
   }
   out.note += "Preview Kaiser beta=" + std::to_string(set.kaiserBeta) +
               "; reference-tool release validation pending.";
-  if (std::abs(dc) > 1.01)
+  if (!std::isfinite(dc.real()) || std::abs(dc) > 1.01)
     return unsuitable("DC extrapolation is outside passive reflection bounds");
   // Bound the loss introduced by the uniform Quick-TDR grid. A narrow
   // low-frequency pole (for example AC coupling) can otherwise alias into a
@@ -291,12 +316,16 @@ static Tdr computeTdr(const Trace &t, const Settings &set, Control *c) {
     uniform[k] = frequency < t.x.front()
                      ? dc + (t.s.front() - dc) * (frequency / t.x.front())
                      : interpolate(t.x, t.s, std::min(frequency, t.x.back()));
+    if (!std::isfinite(uniform[k].real()) || !std::isfinite(uniform[k].imag()))
+      return unsuitable("Nonfinite resampled TDR spectrum");
   }
   double gridError = 0;
   for (size_t i = 0; i < t.x.size(); ++i) {
     if (i % 4096 == 0)
       check(c);
     const double position = t.x[i] / out.df;
+    if (!std::isfinite(position) || position < 0 || position > double(n))
+      return unsuitable("Invalid TDR frequency grid position");
     const auto k = std::min(n / 2 - 1, size_t(position));
     const double alpha = std::clamp(position - double(k), 0.0, 1.0);
     gridError = std::max(
@@ -328,16 +357,20 @@ static Tdr computeTdr(const Trace &t, const Settings &set, Control *c) {
   std::vector<double> time(n), z(n), rho(n);
   for (size_t i = 0; i < n; ++i) {
     double impulse = spec[(i + n / 2) % n].real();
+    if (!std::isfinite(impulse)) return unsuitable("Nonfinite TDR impulse response");
     if (i)
       cumulative += 0.5 * (previous + impulse);
     previous = impulse;
+    if (!std::isfinite(cumulative)) return unsuitable("Nonfinite TDR step response");
     time[i] = (double(i) - double(n / 2)) * dt;
     rho[i] = cumulative;
     double d = 1 - cumulative;
     if (std::abs(d) < 1e-8 || std::abs(cumulative) > 1.0001)
       z[i] = NaN;
-    else
+    else {
       z[i] = t.referenceOhm * (1 + cumulative) / d;
+      if (!std::isfinite(z[i])) z[i] = NaN;
+    }
   }
   double lo = std::max(0., set.tdrStartSeconds),
          hi = std::min(0.45 / out.df, set.tdrStopSeconds);

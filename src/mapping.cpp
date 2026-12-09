@@ -1,10 +1,15 @@
 void validateMapping(const std::vector<Channel> &channels, const Metadata &m) {
+  if (m.reference.size() != m.ports)
+    throw Error("Invalid mapping reference metadata");
   std::set<std::string> ids, names;
   std::set<int> claimed;
   for (auto &c : channels) {
     if (c.name.empty() || c.id.empty() || !names.insert(lower(c.name)).second ||
         !ids.insert(c.id).second)
       throw Error("Mapping needs unique non-empty names and IDs");
+    for (int p : {c.nearP, c.nearN, c.farP, c.farN})
+      if (p < -1 || p == std::numeric_limits<int>::max())
+        throw Error("Invalid mapping port index: " + c.name);
     std::vector<int> ports{c.nearP};
     if (c.farP >= 0)
       ports.push_back(c.farP);
@@ -18,6 +23,8 @@ void validateMapping(const std::vector<Channel> &channels, const Metadata &m) {
     for (int p : ports) {
       if (p < 0 || uint64_t(p) >= m.ports)
         throw Error("Port out of range: " + c.name);
+      if (!std::isfinite(m.reference[p]) || m.reference[p] <= 0)
+        throw Error("Invalid mapping reference impedance: " + c.name);
       if (!claimed.insert(p).second)
         throw Error("Port assigned more than once: " + std::to_string(p + 1));
     }
@@ -573,6 +580,12 @@ std::vector<Channel> readMappingCsv(const fs::path &p) {
 }
 void writeMappingCsv(const fs::path &p, const std::vector<Channel> &cs,
                      const ProtectedPaths &protectedPaths) {
+  // The CSV reader accepts only positive one-based integers up to INT_MAX.
+  // Reject unrepresentable indices before creating any output transaction.
+  for (const auto &c : cs)
+    for (int i : {c.nearP, c.nearN, c.farP, c.farN})
+      if (i < -1 || i == std::numeric_limits<int>::max())
+        throw Error("Invalid mapping CSV port index: " + c.name);
   ExportTransaction transaction(p, protectedPaths);
   std::ofstream out(transaction.path(), std::ios::binary);
   if (!out)

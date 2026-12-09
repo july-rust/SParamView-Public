@@ -19,6 +19,7 @@
 #include <QImage>
 #include <QFontDatabase>
 #include <QFontMetrics>
+#include <QScrollBar>
 #include <QVariant>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -58,8 +59,12 @@ bool pumpUntil(const std::function<bool()> &predicate, int timeoutMs = 6000) {
 // itself force painting and can mask a native window update regression.
 QVariantList paintedAxes(QWidget *plot,int panel) {
   const QByteArray key=QByteArray("paintedAxes")+QByteArray::number(panel);
-  check(pumpUntil([&]{return plot->property(key.constData()).toList().size()==4;}),
-        "Analysis result did not reach normal paint event");
+  const bool painted=pumpUntil([&]{return plot->property(key.constData()).toList().size()==4;});
+  if(!painted)
+    std::cerr<<"022 PAINT DIAGNOSTIC: widget="<<plot->objectName().toStdString()
+             <<" panel="<<panel<<" size="<<plot->width()<<"x"<<plot->height()
+             <<" visible="<<plot->isVisible()<<" exposedRegion="<<!plot->visibleRegion().isEmpty()<<std::endl;
+  check(painted,"Analysis result did not reach normal paint event");
   const auto axes=plot->property(key.constData()).toList();
   for(const auto &v:axes) check(std::isfinite(v.toDouble()),"Nonfinite painted axis");
   check(axes[1].toDouble()>axes[0].toDouble() &&
@@ -275,7 +280,15 @@ int main(int argc, char **argv) {
                               std::max(480,qRound(work.height()*.75)));
         const QSize expected=preferred.boundedTo(QSize(std::max(300,work.width()-40),
                                                       std::max(240,work.height()-80)));
-        check(windows[i]->size()==expected,"Initial analysis size must follow logical screen work area");
+        const auto actual=windows[i]->size();
+        std::cerr<<"022 ANALYSIS GEOMETRY feature="<<i
+          <<" work="<<work.width()<<"x"<<work.height()
+          <<" expected="<<expected.width()<<"x"<<expected.height()
+          <<" actual="<<actual.width()<<"x"<<actual.height()
+          <<" minimum="<<windows[i]->minimumWidth()<<"x"<<windows[i]->minimumHeight()
+          <<" hint="<<windows[i]->minimumSizeHint().width()<<"x"<<windows[i]->minimumSizeHint().height()
+          <<" frame="<<windows[i]->frameGeometry().width()<<"x"<<windows[i]->frameGeometry().height()<<std::endl;
+        check(actual==expected,"Initial analysis size must follow logical screen work area");
       }
       checkCompactLayout(windows[i]);
       auto *sourceCombo=windows[i]->findChild<QComboBox *>(QStringLiteral("analysisSource"));
@@ -861,20 +874,29 @@ int main(int argc, char **argv) {
       check(offset>=0,"ICN numeric CSV header");
       const auto rows=bytes.mid(offset).split('\n');
       check(rows.size()==11 && rows.back().isEmpty(),"ICN exact CSV row count");
-      double integral=0,previous=0;
+      double integral=0;
       const double pi=std::acos(-1.);
+      const auto psd=[&](double f) {
+        const double x=pi*f/4e9;
+        const double sinc=f==0?1:std::sin(x)/x;
+        const double edge=2*pi*f*30e-12/2.5631031310892007;
+        return .32/4e9*sinc*sinc*std::exp(-edge*edge)/(1+std::pow(f/10e9,2));
+      };
       for(int i=0;i<=8;++i) {
         const auto fields=rows[i+1].split(',');
         check(fields.size()==12,"ICN CSV numeric columns");
         double v[12]{};
         for(int k=0;k<12;++k) {bool ok=false;v[k]=fields[k].toDouble(&ok);
           check(ok&&std::isfinite(v[k]),"ICN finite CSV value");}
-        const double f=i*1e9,x=pi*f/4e9;
-        const double sinc=i?std::sin(x)/x:1;
-        const double edge=2*pi*f*30e-12/2.5631031310892007;
-        const double density=.32/4e9*sinc*sinc*std::exp(-edge*edge)/(1+std::pow(f/10e9,2));
-        if(i)integral+=(previous+density)*.5e9;
-        previous=density;
+        const double f=i*1e9;
+        const double density=psd(f);
+        if(i) {
+          constexpr int n=4096;
+          const double lo=f-1e9,step=1e9/n;
+          double sum=psd(lo)+density;
+          for(int j=1;j<n;++j) sum+=(j%2?4:2)*psd(lo+j*step);
+          integral+=sum*step/3;
+        }
         check(std::abs(v[0]-i)<1e-10 &&
           std::abs(v[1]-20*std::log10(next))<1e-9 &&
           std::abs(v[2]-20*std::log10(fext))<1e-9 &&
@@ -1135,8 +1157,9 @@ int main(int argc, char **argv) {
           eyeContent.contains("SIMULATED_ONLY"),
           "Eye CSV missing numerical/provenance data");
     QImage eyeImage(eyePngPath);
-    check(!eyeImage.isNull() && eyeImage.width()>200 && eyeImage.height()>200,
-          "Eye PNG does not contain a real plot");
+    check(!eyeImage.isNull() && eyeImage.width()==1200 && eyeImage.height()>=628 &&
+          eyeImage.text("AbsoluteDelayStatus")=="NOT_QUALIFIED",
+          "Eye PNG readable canvas or delay qualification missing");
     check(eyeImage.text(QStringLiteral("SourceSHA256")) ==
           QString::fromStdString(cache->meta().sha256) &&
           eyeImage.text(QStringLiteral("SettingsIdentity")).startsWith(QStringLiteral("victim_hex=")) &&
@@ -1162,27 +1185,53 @@ int main(int argc, char **argv) {
     check(waveform->isVisible() && response->isVisible() &&
           manager.scheduler().inFlight()==0 && metrics->text()==metricsBeforeMulti,
           "Multi-view restarted analysis or lost accepted metrics");
+    auto *eyeScroll=eye->findChild<QScrollArea *>("analysisPlotScroll");
+    check(eyeScroll,"Eye plot scroll viewport unavailable");
+    // A hidden/occluded lower plot need not receive a normal paint. The
+    // independent export must not force live painting or move the scrollbar.
+    const auto visibleAxes=[&](QWidget *plot,int view) {
+      eyeScroll->ensureWidgetVisible(plot,0,0);
+      check(pumpUntil([&]{return !plot->visibleRegion().isEmpty();}),
+            "Multi-view plot cannot be reached by scrolling");
+      return paintedAxes(plot,view);
+    };
     const QString multiPngPath=ildDir.filePath("eye-multi.png");
     const QString multiCsvPath=ildDir.filePath("eye-multi.csv");
-    check(eye->saveEyePng(multiPngPath) && eye->saveEyeCsv(multiCsvPath),
-          "Eye multi-view export failed");
-    check(paintedAxes(eyeGraph,0)==eyeOverlayAxes &&
-          paintedAxes(waveform,1)==eyeFull &&
-          paintedAxes(response,2)==responseAxes,
+    const auto scrollBeforeExport=eyeScroll->verticalScrollBar()->value();
+    check(eye->saveEyePng(multiPngPath) && eye->saveEyeCsv(multiCsvPath) &&
+          eyeScroll->verticalScrollBar()->value()==scrollBeforeExport,
+          "Eye multi-view export failed or changed live scroll position");
+    check(visibleAxes(eyeGraph,0)==eyeOverlayAxes &&
+          visibleAxes(waveform,1)==eyeFull &&
+          visibleAxes(response,2)==responseAxes,
           "Multi-view numerical axes differ from single-view");
     QImage multiImage(multiPngPath);
-    check(!multiImage.isNull() && multiImage.text("PlotView")=="3" &&
+    check(!multiImage.isNull() && multiImage.width()==1200 && multiImage.height()>=1476 &&
+          multiImage.text("PlotView")=="3" &&
           multiImage.text("SourceSHA256")==eyeImage.text("SourceSHA256"),
           "Multi-view export lost plot mode or source identity");
     QFile multiCsv(multiCsvPath);
     check(multiCsv.open(QIODevice::ReadOnly) && multiCsv.readAll()==eyeContent,
           "Display mode changed original Eye CSV");
+    check(visibleAxes(waveform,1)==eyeFull,"Waveform baseline axes changed");
     sendPlotWheel(waveform,QPoint(),QPoint(0,120));
-    multiPanel->grab(); // also renders panels below the scroll viewport
-    check(paintedAxes(waveform,1)!=eyeFull &&
-          paintedAxes(eyeGraph,0)==eyeOverlayAxes &&
-          paintedAxes(response,2)==responseAxes,
+    check(pumpUntil([&]{return waveform->property("paintedAxes1").toList()!=eyeFull;}),
+          "Visible waveform zoom did not produce normal paint");
+    const auto zoomedAxes=visibleAxes(waveform,1);
+    check(zoomedAxes!=eyeFull &&
+          visibleAxes(eyeGraph,0)==eyeOverlayAxes &&
+          visibleAxes(response,2)==responseAxes,
           "Multi-view zoom changed another panel");
+    const auto livePanelSize=multiPanel->size();
+    const auto liveWindowSize=eye->size();
+    const auto liveStatus=eye->status();
+    const auto liveScroll=eyeScroll->verticalScrollBar()->value();
+    check(eye->saveEyePng(ildDir.filePath("eye-multi-zoom.png")) &&
+          multiPanel->size()==livePanelSize && eye->size()==liveWindowSize &&
+          eye->status()==liveStatus && eyeScroll->verticalScrollBar()->value()==liveScroll &&
+          visibleAxes(waveform,1)==zoomedAxes &&
+          visibleAxes(eyeGraph,0)==eyeOverlayAxes && visibleAxes(response,2)==responseAxes,
+          "High-resolution export changed live window, axes or accepted result");
     for(int i=0;i<100;++i) {
       eyeView->setCurrentIndex(i%3);
       eyeView->setCurrentIndex(3);
@@ -1543,6 +1592,22 @@ int main(int argc, char **argv) {
         const auto feature=static_cast<Feature>(i);
         auto *window=manager.openWindow(feature);
         check(window && window->isVisible(),"Repeated feature window open failed");
+        // 024_19-R1: controls omitted from a layout still require ownership.
+        QPointer<QComboBox> hiddenAggressor(window->findChild<QComboBox *>("analysisAggressor"));
+        check(hiddenAggressor && hiddenAggressor->isHidden() &&
+              window->isAncestorOf(hiddenAggressor.data()),"Hidden aggressor has no window ownership");
+        QPointer<QDoubleSpinBox> hiddenStart;
+        if(feature==Feature::Eye) {
+          for(auto *spin:hiddenAggressor->parentWidget()->findChildren<QDoubleSpinBox *>(QString(),Qt::FindDirectChildrenOnly)) {
+            if(spin->isHidden() && spin->objectName().isEmpty()) {
+              check(hiddenStart.isNull(),"Ambiguous hidden Eye start control");
+              hiddenStart=spin;
+            }
+          }
+          check(hiddenStart && hiddenStart->value()==0,"Hidden Eye start control has no window ownership");
+        }
+        QList<QPointer<QWidget>> ownedWidgets;
+        for(auto *widget:window->findChildren<QWidget *>())ownedWidgets.append(QPointer<QWidget>(widget));
         check(window->startWork(slowWork(3)),"Repeated feature worker failed to start");
         if(cycle==1) {
           drain(manager.scheduler());
@@ -1554,6 +1619,9 @@ int main(int argc, char **argv) {
           QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
           return dying.isNull();
         }),"Repeated feature window retained deleted object");
+        check(hiddenAggressor.isNull() && hiddenStart.isNull(),"Hidden analysis controls survived destruction");
+        for(const auto &widget:ownedWidgets)
+          check(widget.isNull(),"Analysis child widget survived destruction");
         drain(manager.scheduler());
         check(manager.existingWindow(feature)==nullptr,"Repeated feature registry retained window");
       }

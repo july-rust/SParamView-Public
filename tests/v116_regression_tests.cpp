@@ -47,12 +47,12 @@ int main() {
                    reordered->trace({{1, 1}}, {{0, 1}}),
            "R option ordering is semantically identical");
     auto multiref = Cache::open(
-        write("multiref.s2p", "# GHz S R 40 75 RI\n" + data), dir / "cache");
+        write("multiref.s2p", "# GHz S RI R 40 75\n" + data), dir / "cache");
     expect(multiref->meta().reference.size() == 2 &&
                multiref->meta().reference[0] == 40 &&
                multiref->meta().reference[1] == 75 &&
                multiref->meta().version == "1.1",
-           "Touchstone 1.1 per-port R values survive reordered options");
+           "Touchstone 1.1 per-port R values survive spec-compliant final R option");
     auto repeated=Cache::open(write("duplicate-option.s2p",
                             "# GHz S RI R 50\n# GHz S RI R 50\n" + data),dir/"cache");
     expect(repeated->trace({{1,1}},{{0,1}})==canonical->trace({{1,1}},{{0,1}}) &&

@@ -133,6 +133,43 @@ int main() {
     expect(missingFmax.note.find("frequency stop") != std::string::npos,
            "TDR missing-frequency coverage is disclosed");
 
+    // 022: valid finite double inputs may still imply an unrepresentable
+    // TDR grid. Neither duplicate zero-time samples nor a float-to-integer
+    // conversion of NaN may become an apparently qualified result.
+    {
+      Trace extreme; extreme.parameter="S11";
+      Settings limits; limits.tdrLimitEnabled=true;
+      for (int i=0; i<8; ++i) {
+        extreme.x.push_back(1e308*(double(i)/7));
+        extreme.s.emplace_back(0,0);
+      }
+      auto checkRejected=[&](const Trace &input) {
+        auto td=transformTdr(input,limits);
+        expect(td.quality=="UNSUITABLE" && td.time.empty() &&
+               td.impedance.empty() && td.reflection.empty(),
+               "Unrepresentable TDR must return no waveform");
+        auto result=analyze(input,Metric::TDR,limits);
+        expect(result.status=="N/A" && result.plotX.empty(),
+               "Unrepresentable TDR cannot pass a limit");
+      };
+      checkRejected(extreme);
+      extreme.x={0,1,2,3,4,5,6,1e308}; extreme.s[3]=.5;
+      checkRejected(extreme);
+      for (int i=0;i<8;++i) extreme.x[i]=1e-310*i;
+      extreme.s.assign(8,{}); checkRejected(extreme);
+      for (int i=0;i<8;++i) extreme.x[i]=1e9*i;
+      auto normal=transformTdr(extreme,limits);
+      expect(normal.quality=="GOOD" && normal.time.size()>1 &&
+             normal.time[1]>normal.time[0] &&
+             std::abs(normal.time[1]-normal.time[0]-0.5/7e9)<1e-22 &&
+             analyze(extreme,Metric::TDR,limits).status=="OK",
+             "Normal TDR time grid and verdict retained");
+      extreme.s[3]={NaN,0};
+      auto invalid=transformTdr(extreme,limits);
+      expect(invalid.quality=="UNSUITABLE" && invalid.time.empty(),
+             "Direct TDR API rejects nonfinite spectrum before transform");
+    }
+
     // v1.2.1 P2 regression: Margin sorting must use one transitive policy even
     // when a result has no margin. These values formed A < B < C < A with the
     // old pair-dependent comparator.

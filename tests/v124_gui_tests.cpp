@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "project_json.hpp"
 #include <fstream>
 #include <iostream>
 static void require(bool ok,const char *message){if(!ok)throw si::Error(message);}
@@ -18,6 +19,122 @@ struct WorkspaceProbe {
   w.revisions={r};w.revisionBox->addItem(r.name);w.rebuildChannels();w.dirty=false;
  }
  static void run(const QString &test,const QString &dir) {
+  if (test=="bounded_json") {
+   QTemporaryDir isolated(QDir(dir).filePath("bounded-json-XXXXXX"));
+   require(isolated.isValid(),"Cannot create JSON fixture directory");
+   const auto path=QDir(isolated.path()).filePath("input.json");
+   const auto load=[&] { return sparamview::readBoundedProjectJson(path,"open","size","format"); };
+   const auto write=[&](const QByteArray &bytes) {
+    QFile f(path);
+    require(f.open(QIODevice::WriteOnly|QIODevice::Truncate),"Cannot create JSON fixture");
+    require(f.write(bytes)==bytes.size(),"Cannot write JSON fixture");
+   };
+   const auto reject=[&](const char *reason) {
+    bool rejected=false;
+    try { (void)load(); }
+    catch (const si::Error &e) { rejected=std::string(e.what())==reason; }
+    require(rejected,"Wrong bounded JSON rejection");
+   };
+   reject("open");
+   write("{");
+   reject("format");
+   write("[]");
+   reject("format");
+   const QByteArray valid("{\"format\":\"SIAnalyzerLimitPreset\"}");
+   write(valid);
+   require(load().value("format").toString()=="SIAnalyzerLimitPreset","Valid preset rejected");
+   QByteArray exact=valid;
+   exact.append(QByteArray(qsizetype(sparamview::maxProjectJsonBytes)-exact.size(),' '));
+   write(exact);
+   require(load().value("format").toString()=="SIAnalyzerLimitPreset","Exact JSON budget rejected");
+   exact.append(' ');
+   write(exact);
+   reject("size");
+   QFile saved(path);
+   require(saved.open(QIODevice::ReadOnly),"JSON fixture lost");
+   require(saved.readAll()==exact,"Rejected JSON input was modified");
+   saved.close();
+   sparamview::requireProjectJsonSize(sparamview::maxProjectJsonBytes,"size");
+   bool oversized=false;
+   try { sparamview::requireProjectJsonSize(sparamview::maxProjectJsonBytes+1,"size"); }
+   catch (const si::Error &e) { oversized=std::string(e.what())=="size"; }
+   require(oversized,"Oversized JSON output size accepted");
+
+   // Exercise the actual project-save caller, not merely the shared guard.
+   MainWindow w;setup(w,isolated.path());
+   const auto original=QDir(isolated.path()).filePath("original.siproject");
+   w.projectPath=original;w.saveProject();
+   require(!w.dirty,"Normal project save failed");
+   const auto readFile=[&](const QString &name) {
+    QFile f(name);require(f.open(QIODevice::ReadOnly),"Project fixture missing");
+    return f.readAll();
+   };
+   const auto before=readFile(original);
+   require(sparamview::readBoundedProjectJson(original,"open","size","format").value("format").toString()=="SIAnalyzerProject","Normal saved project unreadable");
+   w.projectName=QString(qsizetype(sparamview::maxProjectJsonBytes),QLatin1Char('x'));
+   w.dirty=true;
+   QTimer dismiss;
+   QObject::connect(&dismiss,&QTimer::timeout,&w,[]{if(auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))box->accept();});
+   dismiss.start(10);w.saveProject();dismiss.stop();
+   const bool retainedDirty=w.dirty;
+   w.dirty=false;
+   require(retainedDirty && w.projectPath==original,"Oversized project save changed saved state");
+   require(readFile(original)==before,"Oversized project save replaced the previous readable file");
+   const auto absent=QDir(isolated.path()).filePath("absent.siproject");
+   w.projectPath=absent;w.dirty=true;
+   dismiss.start(10);w.saveProject();dismiss.stop();
+   const bool stillDirty=w.dirty;w.dirty=false;
+   require(stillDirty&&!QFileInfo::exists(absent),"Oversized project save created unreadable file");
+   w.projectName="fixture";w.projectPath=original;w.dirty=true;
+   w.saveProject();require(!w.dirty,"Normal save after rejection failed");
+   w.loadProject(original);settle(w);require(!w.dirty&&w.revisions.size()==1,"Normal saved project failed to restore");
+
+   // Exercise the production selected-path operation without depending on
+   // platform file-dialog event delivery. The menu invokes this same method.
+   const auto runPreset=[&](bool save,const QString &file,int expectedErrors) {
+    bool rejected=false;
+    try {
+     if(save)w.syncSettings();
+     w.presetFile(save,file);
+    } catch(const si::Error &e) {
+     require(std::string(e.what())=="Preset file is too large","Wrong preset failure reason");
+     rejected=true;
+    }
+    require(rejected==(expectedErrors==1),"Unexpected preset operation outcome");
+   };
+   const auto presetPath=QDir(isolated.path()).filePath("valid-preset.json");
+   w.limitValues[0]->setValue(-13);
+   w.settings.rl.points={{1e9,-13},{2e9,-15}};
+   const auto normalPoints=w.settings.rl.points;
+   runPreset(true,presetPath,0);
+   const auto presetBefore=readFile(presetPath);
+   require(sparamview::readBoundedProjectJson(presetPath,"open","size","format").value("format").toString()=="SIAnalyzerLimitPreset","Normal preset not readable");
+   w.limitValues[0]->setValue(-8);w.settings.rl.points.clear();
+   runPreset(false,presetPath,0);
+   require(w.settings.rl.constant==-13&&w.settings.rl.points==normalPoints,"Normal preset roundtrip changed limits");
+
+   // A large, valid piecewise limit yields serialized output above 16 MiB.
+   w.settings.rl.points.clear();
+   w.settings.rl.points.reserve(350000);
+   for(int i=0;i<350000;++i)
+    w.settings.rl.points.emplace_back(1e9+i,-13.125);
+   require(QJsonDocument(QJsonObject{{"limits",settingsJson(w.settings).value("limits")}}).toJson().size()>sparamview::maxProjectJsonBytes,"Preset boundary fixture is not oversized");
+   runPreset(true,presetPath,1);
+   require(readFile(presetPath)==presetBefore,"Oversized preset replaced previous readable bytes");
+   const auto missingPreset=QDir(isolated.path()).filePath("absent-preset.json");
+   runPreset(true,missingPreset,1);
+   require(!QFileInfo::exists(missingPreset),"Oversized preset created unreadable file");
+   w.settings.rl.points=normalPoints;
+   const auto beforeRejectedLoad=settingsJson(w.settings);
+   w.dirty=false;
+   runPreset(false,path,1); // original oversized input.json fixture
+   require(settingsJson(w.settings)==beforeRejectedLoad&&!w.dirty,"Oversized preset load changed settings");
+   require(readFile(path)==exact,"Rejected oversized preset input changed");
+   runPreset(false,presetPath,0);
+   require(w.settings.rl.constant==-13&&w.settings.rl.points==normalPoints,"Valid preset failed after rejection");
+   w.dirty=false;
+   return;
+  }
   MainWindow w;setup(w,dir);
   if(test=="reuse") {
    w.channels->item(1)->setCheckState(Qt::Unchecked);w.metricButtons[1]->click();settle(w);

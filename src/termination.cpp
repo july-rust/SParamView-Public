@@ -40,7 +40,7 @@ void Limit::validate() const {
     throw Error("Frequency limit needs at least two points");
 }
 double Limit::at(double f) const {
-  if (!enabled)
+  if (!enabled || !std::isfinite(f))
     return NaN;
   if (points.empty())
     return constant;
@@ -51,7 +51,11 @@ double Limit::at(double f) const {
   if (it == points.begin() || it->first == f)
     return it->second;
   auto a = *(it - 1), b = *it;
-  return a.second + (b.second - a.second) * (f - a.first) / (b.first - a.first);
+  // Normalize the frequency first, then use an overflow-safe interpolation
+  // of finite endpoints. In particular, opposite-sign limits may differ by
+  // more than DBL_MAX even when every actual interpolated value is finite.
+  return std::lerp(a.second, b.second,
+                   (f - a.first) / (b.first - a.first));
 }
 static std::vector<std::pair<int, double>> endpoint(const Channel &c,
                                                     bool far) {

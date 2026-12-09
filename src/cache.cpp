@@ -158,6 +158,7 @@ std::shared_ptr<Cache> Cache::open(const fs::path &src, const fs::path &dir,
       h = candidate->header();
       auto size = candidate->size();
       if (std::memcmp(h.magic, "SICACH8", 7) || h.version != 8 ||
+           h.reserved[0] != parserGrammarRevision ||
           cacheHeaderChecksum(h) != h.headerChecksum || !h.n ||
           !h.f || h.f > m.sourceSize || !h.tile ||
           h.n > uint64_t(std::numeric_limits<int>::max()) ||

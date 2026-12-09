@@ -1,7 +1,7 @@
-SParamView v1.4.4
+SParamView v1.4.5 — release candidate (unreleased)
 =================
 
-SParamView v1.4.4 is a reference tool for calculating and visualizing Touchstone S-parameter data. Supported S-parameter file versions: Touchstone 1.0/1.1/2.0/2.1. Y/Z/H/G are not automatically converted to S parameters.
+SParamView v1.4.5 is a reference tool for calculating and visualizing Touchstone S-parameter data. Supported S-parameter file versions: Touchstone 1.0/1.1/2.0/2.1. Y/Z/H/G are not automatically converted to S parameters.
 
 IMPORTANT NOTICE
 ----------------
@@ -33,12 +33,16 @@ Windows ZIP layout:
 - The separate Windows QA ZIP contains tests/ and Run_Windows_Verification.cmd for optional full validation.
 - The user ZIP retains the application, optional CLI, runtime, examples, documentation and license.
 
-Official release: https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4
+Current official release: https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4
+Publication target (not yet available): https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5
+Candidate notes: docs/Release_1.4.5.md
 
 Supported release targets:
 - Windows x64
 - Windows ARM64
 - macOS Apple Silicon (arm64)
+
+Starting with the unreleased v1.4.5 candidate, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-08). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
 
 Documentation:
 - README_EN.md

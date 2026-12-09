@@ -1,16 +1,18 @@
-# SParamView v1.4.4
+# SParamView v1.4.5 — release candidate (unreleased)
 
 SParamView is a desktop application for Touchstone-based S-parameter analysis and visualization.
 
 > **Important Notice**
 > SParamView calculates and visualizes the provided Touchstone data as a reference tool. Depending on the input data, frequency range, port/channel mapping, interpolation or approximation, and other analysis conditions, displayed graphs and calculated results may differ from the actual system or measurement results. Do not treat the output as 100% accurate or authoritative. Use it as a reference for engineering review, and independently verify important decisions against the original data and trusted measurement or analysis results.
 
-[Documentation index](docs/README.md) · [Official release](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4)
+[Documentation index](docs/README.md) · [Current official v1.4.4 release](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4) · [v1.4.5 candidate notes](docs/Release_1.4.5.md) · [v1.4.5 publication target (not yet available)](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)
 
 ## Release targets
 - Windows x64
 - Windows ARM64
 - macOS Apple Silicon (arm64)
+
+Starting with the unreleased v1.4.5 candidate, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-08). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
 
 ## Main analysis functions
 - Return Loss (RL / S11, Sdd11)
@@ -47,7 +49,7 @@ Quick TDR is a band-limited estimate affected by frequency span, spacing, extrap
 - ILD displays measured/fitted insertion loss and deviation. ICN integrates mapped NEXT/FEXT paths with explicit signal/filter and independent-path RSS assumptions. Eye Diagram is a band-limited simulation, not measured BER. Auto settings are engineering assumptions, not inferred PHY settings.
 - Eye Diagram checks DC quality. For missing DC, start frequency up to 10 kHz has no frequency-based confirmation, above 10 kHz and below 100 kHz requires confirmation, and at or above 100 kHz is blocked; other quality checks still apply. Conditional AC-like one-pole extrapolation does not establish physical topology or long-pattern accuracy.
 - Runtime English/Korean/Japanese language switching; Language menu stays in English. New resets the workspace after unsaved-change confirmation; multiple Touchstone files are processed sequentially with individual mapping. Last directory and main-window state are remembered. Analysis windows adapt to the display; guidance scrolls independently of plots. Table refresh, overlay and rendering are optimized.
-- Default limits: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR -10%; checks initially off. These are configurable examples, not standards.
+- Default limits: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR ±10%; checks initially off. These are configurable examples, not standards.
 - Windows user ZIP excludes optional test executables and verification launcher; separate QA ZIP supports validation.
 
 **Scope:** engineering-reference calculations only. COM is deferred and has no production menu. No IEEE/SNIA/MIPI compliance, measured BER or exhaustive physical-platform/HiDPI certification is claimed.

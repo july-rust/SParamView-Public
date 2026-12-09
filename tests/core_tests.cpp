@@ -160,6 +160,36 @@ int main() {
     expect(r.marginX != r.worstX, "margin worst independent of metric worst");
     s.rl = {true, 0, {{1, -20}, {4, -20}}};
     expect(analyze(t, Metric::RL, s).status == "NG", "covered violation keeps NG despite uncovered limit region");
+    // 022: finite endpoints need not have a representable difference.
+    // A spurious +Inf limit previously turned a known RL violation into OK.
+    {
+      Trace extreme;
+      extreme.parameter = "S11";
+      extreme.x = {1.25e9, 1.3e9};
+      extreme.s = {{.5,0},{.5,0}};
+      Settings limits;
+      limits.rl = {true, 0, {{1e9,-1e308},{2e9,1e308}}};
+      expect(std::isfinite(limits.rl.at(1.25e9)) &&
+             std::abs(limits.rl.at(1.25e9)/1e308 + .5) < 1e-15,
+             "Extreme finite limit interpolation must remain finite");
+      expect(std::isnan(limits.rl.at(NaN)), "Nonfinite limit query unavailable");
+      auto bad = analyze(extreme,Metric::RL,limits);
+      expect(bad.status=="NG" && std::isfinite(bad.margin) && bad.margin < 0,
+             "Finite limit overflow must not produce false OK");
+      limits.rl.points={{1e9,-1e308},{1.5e9,0},{2e9,1e308}};
+      auto redundant=analyze(extreme,Metric::RL,limits);
+      expect(redundant.status==bad.status && redundant.margin==bad.margin,
+             "Collinear extreme limit knots must preserve verdict");
+      limits.il={true,0,{{1e9,1e308},{2e9,-1e308}}};
+      expect(analyze(extreme,Metric::IL,limits).status=="NG",
+             "Opposite-sign extreme IL limit must not produce false OK");
+      extreme.x={1e307,1e308};
+      limits.rl={true,0,{{0,-20},{1e308,20}}};
+      auto large=analyze(extreme,Metric::RL,limits);
+      expect(std::all_of(large.heatX.begin(),large.heatX.end(),
+                         [](double f){return std::isfinite(f);}),
+             "Heatmap frequencies remain finite at large finite span");
+    }
     Trace a;
     a.parameter = "S11";
     a.x = {0, 2};
@@ -194,6 +224,21 @@ int main() {
     expect(td.quality == "GOOD", "ideal quality");
     for (const auto impedanceOhms : td.impedance)
       near(impedanceOhms, 50, 1e-12, "ideal 50 ohm");
+    {
+      Settings limits;
+      limits.targetOhm=1e308;
+      limits.tdrLimitEnabled=true;
+      limits.tolerancePercent=10;
+      auto extreme=analyze(ideal,Metric::TDR,limits);
+      expect(extreme.status=="NG" && std::isfinite(extreme.margin) &&
+             std::abs(extreme.limitAtMargin/1e308-.1)<1e-15,
+             "TDR tolerance intermediate overflow must not produce false OK");
+      limits.tolerancePercent=1000;
+      bool rejected=false;
+      try { (void)analyze(ideal,Metric::TDR,limits); }
+      catch(const Error &) { rejected=true; }
+      expect(rejected,"Unrepresentable TDR tolerance must be rejected");
+    }
     ideal.parameter = "Sdd11";
     ideal.referenceOhm = 100;
     near(transformTdr(ideal, s).impedance[100], 100, 1e-12,

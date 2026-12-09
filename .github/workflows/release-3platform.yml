@@ -36,9 +36,6 @@ concurrency:
   group: three-platform-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-env:
-  QT_VERSION: '6.8.3'
-
 jobs:
   prepare:
     name: Version and release consistency
@@ -83,11 +80,21 @@ jobs:
       - name: Verify release documentation and internal links
         run: python3 tests/publish_release_tests.py ReleaseSafety.test_documentation_current_release_links_and_artifacts
 
+      - name: Verify Qt package provenance and workflow routing
+        run: |
+          python3 tests/qt_release_runtime_tests.py
+          python3 tests/benchmark_native_navigation_tests.py
+
       - name: Verify immutable v1.4.3 release
-        if: steps.version.outputs.version == '1.4.4'
+        if: steps.version.outputs.version == '1.4.4' || steps.version.outputs.version == '1.4.5'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/verify_release_143_preservation.py
+
+      - name: Verify all 022 predecessor releases and actual publication skip decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify_release_predecessors.py
 
       - name: Summary
         run: echo "SParamView v${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
@@ -111,6 +118,94 @@ jobs:
       - name: Run common regression tests
         run: ctest --test-dir build-core --output-on-failure
 
+      # Byte-identical, independent 019 advanced audit. The original harness
+      # writes a CSV but returns zero even for a failed verdict: assert every
+      # row explicitly and retain both raw outputs and reference comparisons.
+      - name: Set up independent audit Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Replay original 019 ILD and ICN numerical audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=tests/audit022/advanced
+          out="$PWD/build-core/audit022/advanced"
+          mkdir -p "$out"
+          printf '%s\n' '3304e7e8b4f3446dcf074b8c8f6e87de6a4b2479d204d301014d8e52ea8ae8e5  tests/audit022/advanced/driver.cpp' 'a2f805b587a6e9a6805bbf382a8f44f5af500e4ce927d43d8ceb66882c6202dc  tests/audit022/advanced/reference.py' | sha256sum -c -
+          python -m pip install --disable-pip-version-check numpy==2.2.6 scipy==1.15.3 scikit-rf==2.2.0
+          c++ -std=c++20 -O2 -Iinclude "$src/driver.cpp" build-core/libsi_channel_analysis.a build-core/libsi_core.a -pthread -o "$out/driver"
+          cp "$src/reference.py" "$out/"
+          cp "$src/supplement.py" "$out/"
+          printf '%s\n' 'f0026aeaa500c62009773bdf1ee3f578deeb125722dd3f5f2e5ad42a959f1fd7  tests/audit022/advanced/supplement.py' | sha256sum -c -
+          ADVANCED_EXE="$out/driver" python "$out/supplement.py"
+          python - "$out/grid_convergence.csv" <<'PY'
+          import csv, math, sys
+          rows=list(csv.DictReader(open(sys.argv[1])))
+          assert [int(r['points']) for r in rows]==[2,3,5,9,17,33,65,129,257]
+          for r in rows:
+              ref=float(r['continuous reference V']); actual=float(r['C++ V'])
+              assert math.isfinite(actual) and abs(actual-ref)<=1e-10 and actual<=float(r['physical upper bound V'])
+          print('PASS: original supplemental nine-grid ICN convergence')
+          PY
+          python - "$out/results.csv" <<'PY'
+          import csv, pathlib, sys
+          rows=list(csv.DictReader(pathlib.Path(sys.argv[1]).open()))
+          if len(rows) != 108 or len({r['test_id'] for r in rows}) != len(rows):
+              raise SystemExit('Missing or duplicate independent audit result IDs')
+          failed=[r['test_id'] for r in rows if r['verdict']!='PASS']
+          if failed:
+              raise SystemExit(f'Original audit failures: {failed}')
+          print(f'PASS: all {len(rows)} original advanced numerical audit rows')
+          PY
+
+      - name: Replay original 019 Eye Diagram and mapped directional numerics
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=tests/audit022/eye
+          out="$PWD/build-core/audit022/eye"
+          mkdir -p "$out"
+          printf '%s\n' '2c6be1540d8b461b15ca8512993b3119c8a19679829c53a3d741523470a2eb37  tests/audit022/eye/probe.cpp' '1a7d863bac1c2cf9a8fb814bb0afbdb418e96242b5ae25a781865be51de39791  tests/audit022/eye/reference.py' '477a2eb896bfeb2013fb7874020086eb6af7a70c360d00f00e75cf557cb9a86e  tests/audit022/eye/mapping.py' 'd82753e5236cdb8904eec6f5fd7c4f4c00bb4756a980586d39ae3c3b269dcc63  tests/audit022/eye/mapping_probe.cpp' | sha256sum -c -
+          c++ -std=c++20 -O2 -Iinclude "$src/probe.cpp" build-core/libsi_channel_analysis.a build-core/libsi_core.a -pthread -o "$out/probe"
+          c++ -std=c++20 -O2 -Iinclude "$src/mapping_probe.cpp" build-core/libsi_channel_analysis.a build-core/libsi_core.a -pthread -o "$out/mapping_probe"
+          python "$src/extra_022.py" "$out/probe" "$out"
+          python "$src/mapping.py" "$out/mapping_probe" "$out"
+          python - "$out" <<'PY'
+          import csv, pathlib, sys
+          out=pathlib.Path(sys.argv[1])
+          for name,count in [('results.csv',140),('extra-results.csv',4),('mapping-results.csv',13)]:
+              rows=list(csv.DictReader((out/name).open()))
+              if len(rows)!=count or len({r['Test ID'] for r in rows})!=count:
+                  raise SystemExit(f'{name}: expected {count} distinct rows, found {len(rows)}')
+              failed=[r['Test ID'] for r in rows if r['Verdict']!='PASS']
+              if failed:
+                  raise SystemExit(f'{name}: original independent audit failures: {failed}')
+              print(f'PASS: {count} independent Eye rows in {name}')
+          PY
+
+      - name: Replay original 019 parser, mapping, RL IL crosstalk and TDR numerics
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$PWD/build-core/audit022/network"
+          mkdir -p "$out"
+          printf '%s\n' '9b357e18c3a0d2bc8ecdf8e365abca92243f607c552b09baec666aa79fabda0b  tests/audit021/network_probe.cpp' '1e443eb3856cee1223ec83654c5f7c7c82440e5f8dd7dfdb583e688b9b41c543  tests/audit022/network/verify.py' | sha256sum -c -
+          c++ -std=c++20 -O2 -Iinclude tests/audit021/network_probe.cpp build-core/libsi_core.a -pthread -o "$out/probe"
+          cp tests/audit022/network/verify.py "$out/"
+          PROBE="$out/probe" python "$out/verify.py"
+          python - "$out/tests.csv" <<'PY'
+          import csv, pathlib, sys
+          rows=list(csv.DictReader(pathlib.Path(sys.argv[1]).open()))
+          if len(rows)!=107 or len({r['test_id'] for r in rows})!=107:
+              raise SystemExit(f'Expected 107 original network rows, got {len(rows)}')
+          failed=[r['test_id'] for r in rows if r['verdict']!='PASS']
+          if failed:
+              raise SystemExit(f'Original network audit failed: {failed}')
+          print('PASS: all 107 original network numerical assertions')
+          PY
+
       # Use an independent Clang ASan/UBSan toolchain. GCC Release remains
       # mandatory above; GCC 13's libstdc++ regex NFA move has a false
       # -Wmaybe-uninitialized diagnostic in optimized GCC sanitizer builds.
@@ -126,6 +221,53 @@ jobs:
           cmake -S "$RUNNER_TEMP/baseline021" -B "$RUNNER_TEMP/build021" -DSI_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
           cmake --build "$RUNNER_TEMP/build021" --target si_cli --parallel 2
           python3 tests/benchmark_cache_021.py "$RUNNER_TEMP/build021/si_cli" build-core/si_cli build-core/021_Performance_Comparison.csv
+
+      - name: Compare v1.4.4 and candidate on identical Linux runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=7c67adf4dd8e124ae27b109a91ba4338c111be7f
+          git fetch --no-tags --depth=1 origin "$baseline"
+          git worktree add --detach "$RUNNER_TEMP/baseline022" "$baseline"
+          cmake -S "$RUNNER_TEMP/baseline022" -B "$RUNNER_TEMP/build022" -DSI_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/build022" --target si_cli si_channel_analysis --parallel 2
+          python tests/benchmark_cache_021.py "$RUNNER_TEMP/build022/si_cli" build-core/si_cli build-core/022_Performance_Comparison.csv
+          python tests/audit022/benchmark_original_cache.py "$RUNNER_TEMP/build022/si_cli" build-core/si_cli build-core/audit022/022_Original_Cache_Performance.csv
+          out="$PWD/build-core/audit022/performance"
+          mkdir -p "$out/base" "$out/head"
+          for kind in eye icn; do
+            c++ -std=c++20 -O2 -I"$RUNNER_TEMP/baseline022/include" "tests/audit022/perf_${kind}.cpp" "$RUNNER_TEMP/build022/libsi_channel_analysis.a" "$RUNNER_TEMP/build022/libsi_core.a" -pthread -o "$out/base/perf-$kind"
+            c++ -std=c++20 -O2 -Iinclude "tests/audit022/perf_${kind}.cpp" build-core/libsi_channel_analysis.a build-core/libsi_core.a -pthread -o "$out/head/perf-$kind"
+          done
+          python tests/audit022/benchmark_advanced.py "$out/base" "$out/head" "$out"
+          python tests/audit022/inventory.py . build-core/audit022/022_Source_Audit_Inventory.csv "$baseline"
+
+      - name: Replay original documentation arithmetic
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/audit022/doc_examples.py > build-core/audit022/doc-examples.csv
+          python - <<'PY'
+          import csv
+          rows=list(csv.DictReader(open('build-core/audit022/doc-examples.csv')))
+          assert len(rows)==13 and all(r['verdict']=='PASS' for r in rows)
+          print('PASS: 13 original arithmetic examples (document text review separate)')
+          PY
+
+      - name: Verify offline documentation integrity on exact tracked source
+        shell: bash
+        run: |
+          set -euo pipefail
+          tree="$(mktemp -d)"
+          trap 'rm -rf "$tree"' EXIT
+          git archive --format=tar HEAD | tar -xf - -C "$tree"
+          python tests/audit022/check_docs.py "$tree" build-core/audit022/documentation
+
+      - name: Validate exact original numerical audit IDs
+        run: python tests/audit022/verify_ids.py core build-core
+
+      - name: Independent original mutation and concurrency qualification
+        run: python tests/audit022/quality_replay.py . build-core build-core/audit022/quality
 
       - name: Configure sanitizer build
         run: |
@@ -156,73 +298,156 @@ jobs:
             build-core/Testing/Temporary/*.log
             build-san/Testing/Temporary/*.log
             build-core/021_Performance_Comparison.csv
+            build-core/022_Performance_Comparison.csv
+            build-core/audit022/performance/advanced-performance.csv
+            build-core/audit022/022_Original_Cache_Performance.csv
+            build-core/audit022/documentation/
+            build-core/audit022/022_Source_Audit_Inventory.csv
+            build-core/audit022/doc-examples.csv
+            build-core/audit022/quality/
             build-core/021_Original_Audit_Replay.csv
             build-san/021_Original_Audit_Replay.csv
+            build-core/audit022/advanced/results.csv
+            build-core/audit022/advanced/raw_outputs.json
+            build-core/audit022/advanced/*.fixture
+            build-core/audit022/advanced/grid_convergence.csv
+            build-core/022_Original_ID_Traceability.json
+            build-core/audit022/eye/*.csv
+            build-core/audit022/eye/*.log
+            build-core/audit022/eye/*.gz
+            build-core/audit022/network/tests.csv
+            build-core/audit022/network/runlog.jsonl
+            build-core/audit022/network/fixtures/
+          if-no-files-found: error
+          retention-days: 14
+
+  audit022-linux-gui:
+    name: Original 019 Linux GUI and export replay
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install Qt and independent Python readers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev fonts-nanum fonts-noto-cjk
+          python -m pip install --disable-pip-version-check openpyxl==3.1.5 pillow==11.3.0
+      - name: Build actual application and compact workspace probe
+        run: |
+          cmake -S . -B build-audit-gui -DCMAKE_BUILD_TYPE=Release -DSI_BUILD_GUI=ON
+          cmake --build build-audit-gui --target SParamView si_workspace_tests si_cli --parallel 2
+      - name: Replay original 91 application assertions
+        run: |
+          set -euo pipefail
+          printf '%s\n' '3b31ba6ef225f0be8bef283354bdb5198aae29f605b318e4ae94980dd1d29bf5  tests/audit022/application/gui_probe.py' | sha256sum -c -
+          python tests/audit022/application/gui_probe.py build-audit-gui/SParamView build-audit-gui/replay
+          python - <<'PY'
+          import csv
+          rows=list(csv.DictReader(open('build-audit-gui/replay/gui-results.csv')))
+          assert len(rows)==91 and len({r['test_id'] for r in rows})==91
+          failed=[r['test_id'] for r in rows if r['verdict']!='PASS']
+          if failed: raise SystemExit(failed)
+          print('PASS: 91 original GUI/project/export assertions')
+          PY
+      - name: Replay original CLI source preservation and verify original IDs
+        run: |
+          set -euo pipefail
+          root="$PWD/build-audit-gui/replay"
+          mkdir -p "$root/gui"
+          cp "$root/asymmetric.s4p" "$root/gui/asymmetric.s4p"
+          printf '%s\n' '4948c93ac76354cf51834fd10f0cc662a642e4975274335277994c12189be87f  tests/audit022/application/cli_file_check.py' | sha256sum -c -
+          cp tests/audit022/application/cli_file_check.py "$root/"
+          python "$root/cli_file_check.py" "$PWD/build-audit-gui/si_cli"
+          python tests/audit022/verify_ids.py gui build-audit-gui
+      - name: Requalify compact multilingual workspace on Linux offscreen
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          mkdir -p build-audit-gui/workspace
+          set -o pipefail
+          # The probe itself always checks 984x688 in all languages, then
+          # restores its original size for the divider-motion qualification.
+          # Request room for both panes in the latter test, as in native CI.
+          build-audit-gui/si_workspace_tests examples/demo.siproject build-audit-gui/workspace 1440 980 2>&1 | tee build-audit-gui/workspace.log
+      - name: Upload independent application replay
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: SParamView-v${{ needs.prepare.outputs.version }}-audit022-linux-gui-validation
+          path: |
+            build-audit-gui/replay/
+            build-audit-gui/workspace/
+            build-audit-gui/workspace.log
+            build-audit-gui/022_Original_ID_Traceability.json
           if-no-files-found: error
           retention-days: 14
 
   windows:
     name: Windows ${{ matrix.arch }}
     needs: [prepare, quality]
-    runs-on: windows-2022
-    timeout-minutes: 70
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: x64
-            qt_arch: win64_msvc2022_64
-            qt_root: C:/Qt/6.8.3/msvc2022_64
+            runner: windows-2022
+            native_arch: x64
+            target: windows-x64
             validation_dir: validation-windows-x64
           - arch: ARM64
-            qt_arch: win64_msvc2022_arm64_cross_compiled
-            qt_root: C:/Qt/6.8.3/msvc2022_arm64
+            runner: windows-11-vs2026-arm
+            native_arch: arm64
+            target: windows-arm64
             validation_dir: validation-windows-arm64
     defaults:
       run:
         shell: pwsh
     steps:
+      - name: Preserve exact source line endings
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-
-      - name: Cache Qt ${{ matrix.arch }} kit
-        id: qt-cache
-        uses: actions/cache@v5
-        with:
-          path: C:/Qt/6.8.3
-          key: qt-${{ runner.os }}-${{ env.QT_VERSION }}-${{ matrix.arch }}-v1
-
-      - name: Install Qt download tooling
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: python -m pip install --disable-pip-version-check aqtinstall==3.3.0
-
-      - name: Install Qt x64 kit
-        if: steps.qt-cache.outputs.cache-hit != 'true' && matrix.arch == 'x64'
-        run: python -m aqt install-qt windows desktop $env:QT_VERSION ${{ matrix.qt_arch }} -O C:/Qt
-
-      - name: Install Qt ARM64 target and x64 host kits
-        if: steps.qt-cache.outputs.cache-hit != 'true' && matrix.arch == 'ARM64'
-        run: |
-          python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 -O C:/Qt
-          if ($LASTEXITCODE -ne 0) { throw 'Qt x64 host installation failed' }
-          python -m aqt install-qt windows desktop $env:QT_VERSION ${{ matrix.qt_arch }} -O C:/Qt
-          if ($LASTEXITCODE -ne 0) { throw 'Qt ARM64 target installation failed' }
-
+          architecture: ${{ matrix.native_arch }}
       - name: Install PE validation dependency
         run: python -m pip install --disable-pip-version-check pefile==2024.8.26
-
-      - name: Build, test, deploy and audit x64
-        if: matrix.arch == 'x64'
+      - name: Verify Windows deployment routing and single-pass script
+        run: ./tests/test_windows_deployment_plan.ps1
+      - name: Build pinned Qt SDK and actual native Windows package
+        env:
+          TARGET: ${{ matrix.target }}
+          VS_ARCH: ${{ matrix.native_arch }}
         run: |
-          ./scripts/build_windows.ps1 `
-            -QtRoot '${{ matrix.qt_root }}' `
-            -Compiler MSVC `
-            -Architecture x64
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $component = if ($env:VS_ARCH -eq 'arm64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+          $vs = & $vswhere -latest -products '*' -requires $component -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Native MSVC installation missing' }
+          Import-Module (Join-Path $vs 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=$env:VS_ARCH -host_arch=$env:VS_ARCH"
+          $source = "$env:RUNNER_TEMP/qt-release-src"
+          $work = "$env:RUNNER_TEMP/qt-release-build"
+          $evidence = Join-Path $PWD '${{ matrix.validation_dir }}/qt-security'
+          New-Item -ItemType Directory -Force (Split-Path $evidence) | Out-Null
+          python tests/audit022/qt_685_patch_feasibility.py $evidence --source-root $source
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Qt source trial failed' }
+          python tests/audit022/qt_685_native_build.py $env:TARGET $source $evidence $work "$env:GITHUB_WORKSPACE" --sdk-only
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Qt SDK qualification failed' }
+          $sdk = Join-Path $work 'sdk'
+          ./scripts/build_windows.ps1 -QtRoot $sdk -Compiler MSVC -Architecture '${{ matrix.arch }}' -NativeNinja
+          python scripts/qt_release_runtime.py record $sdk $evidence 'dist/SParamView-Windows-${{ matrix.arch }}' $env:TARGET
+          if ($LASTEXITCODE -ne 0) { throw 'Actual Windows runtime identity failed' }
 
       - name: Record x64 navigation performance evidence
         if: matrix.arch == 'x64'
@@ -257,16 +482,6 @@ jobs:
           python tests/run_calc_qualification.py "$bundle/tests/si_spreadsheet_probe.exe" validation-windows-x64/calc
           if ($LASTEXITCODE -ne 0) { throw 'Native Calc data-loss or formula check failed' }
 
-      - name: Cross-build, deploy and audit ARM64
-        if: matrix.arch == 'ARM64'
-        run: |
-          ./scripts/build_windows.ps1 `
-            -QtRoot '${{ matrix.qt_root }}' `
-            -HostQtRoot 'C:/Qt/6.8.3/msvc2022_64' `
-            -Compiler MSVC `
-            -Architecture ARM64 `
-            -SkipTests
-
       - name: Record bundle build provenance
         env:
           SPARAMVIEW_VERSION: ${{ needs.prepare.outputs.version }}
@@ -276,9 +491,17 @@ jobs:
 
       - name: Stage slim user ZIP and separate full QA ZIP
         run: |
+          python tests/audit022/package_docs.py stage . 'dist/SParamView-Windows-${{ matrix.arch }}' '${{ matrix.validation_dir }}/guide-staging.json'
+          if ($LASTEXITCODE -ne 0) { throw 'Offline guide staging failed' }
           python scripts/publish_release.py --stage-windows 'dist/SParamView-Windows-${{ matrix.arch }}' 'candidate' '${{ needs.prepare.outputs.version }}' '${{ matrix.arch }}'
           if ($LASTEXITCODE -ne 0) { throw 'Package staging failed' }
+          foreach ($zip in (Get-ChildItem candidate -Filter '*.zip' -File)) {
+            python scripts/qt_release_runtime.py verify-zip $zip.FullName '${{ matrix.target }}'
+            if ($LASTEXITCODE -ne 0) { throw 'Actual Windows ZIP Qt runtime identity failed' }
+          }
           Copy-Item candidate/inventory.json '${{ matrix.validation_dir }}/package-inventory.json'
+          python tests/audit022/package_docs.py windows-zip . 'candidate/SParamView_Windows_${{ matrix.arch }}_v${{ needs.prepare.outputs.version }}.zip' '${{ matrix.validation_dir }}/runtime-and-guide-inventory.json'
+          if ($LASTEXITCODE -ne 0) { throw 'Actual Windows ZIP documentation/runtime inventory failed' }
 
       - name: Execute exact x64 user ZIP with native Windows GUI
         if: matrix.arch == 'x64'
@@ -294,6 +517,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+
+      - name: Compare official and candidate QA navigation on native Windows x64
+        if: matrix.arch == 'x64' && (github.head_ref == 'fix/022-audit-remediation' || needs.prepare.outputs.version == '1.4.5')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tests/audit022/benchmark_native_navigation.py windows candidate '${{ needs.prepare.outputs.version }}' x64 validation-windows-x64/navigation-paired
+          if ($LASTEXITCODE -ne 0) { throw 'Native paired x64 benchmark failed' }
 
       - name: Upload validation evidence
         if: always()
@@ -334,6 +565,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+
+      - name: Verify Windows deployment routing and single-pass script
+        shell: pwsh
+        run: ./tests/test_windows_deployment_plan.ps1
 
       # GitHub CLI is Go-based. The upstream actions/download-artifact@v7
       # runtime emits Node DEP0005 on Windows ARM64 despite successful downloads.
@@ -392,7 +627,7 @@ jobs:
           foreach ($case in @('named','options','triangle','hash','numbers')) {
             Invoke-Test -Name 'si_v124_regression_tests' -TestArgs @($case)
           }
-          foreach ($case in @('reuse','dirty','project_changed','single_review','mixed','transition','roundtrip','workspace_switch','cleanup')) {
+          foreach ($case in @('reuse','dirty','project_changed','single_review','mixed','transition','roundtrip','workspace_switch','cleanup','bounded_json')) {
             Invoke-Test -Name 'si_v124_gui_tests' -TestArgs @($case,(Join-Path $qa "v124-$case"))
           }
           foreach ($name in @('si_ild_tests','si_icn_tests','si_eye_tests','si_channel_gui_tests','si_com_tests','si_file_preservation_020','si_file_preservation_020_short_write','si_source_cache_integrity_021')) {
@@ -435,6 +670,14 @@ jobs:
           python scripts/publish_release.py --smoke-windows candidate '${{ needs.prepare.outputs.version }}' ARM64 "$env:RUNNER_TEMP/native-arm64-v${{ needs.prepare.outputs.version }}/user-package"
           if ($LASTEXITCODE -ne 0) { throw 'ARM64 user ZIP qualification failed' }
 
+      - name: Compare official and candidate QA navigation on native Windows ARM64
+        if: github.head_ref == 'fix/022-audit-remediation' || needs.prepare.outputs.version == '1.4.5'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tests/audit022/benchmark_native_navigation.py windows candidate '${{ needs.prepare.outputs.version }}' ARM64 "$env:RUNNER_TEMP/native-arm64-v${{ needs.prepare.outputs.version }}/navigation-paired"
+          if ($LASTEXITCODE -ne 0) { throw 'Native paired ARM64 benchmark failed' }
+
       - name: Upload native ARM64 validation evidence
         if: always()
         uses: actions/upload-artifact@v6
@@ -449,11 +692,12 @@ jobs:
     name: macOS Apple Silicon arm64
     needs: [prepare, quality]
     runs-on: macos-15
-    timeout-minutes: 70
+    timeout-minutes: 240
     env:
-      QT_ROOT: ${{ github.workspace }}/Qt/6.8.3/macos
-      MACOS_DEPLOYMENT_TARGET: '12.0'
+      MACOS_DEPLOYMENT_TARGET: '15.0'
     steps:
+      - name: Preserve exact source line endings
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
@@ -468,20 +712,16 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Cache Qt
-        id: qt-cache
-        uses: actions/cache@v5
-        with:
-          path: ${{ github.workspace }}/Qt/6.8.3
-          key: qt-macos-arm64-${{ env.QT_VERSION }}-v1
-
-      - name: Install Qt download tooling
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: python -m pip install --disable-pip-version-check aqtinstall==3.3.0
-
-      - name: Install Qt for macOS
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: python -m aqt install-qt mac desktop "$QT_VERSION" clang_64 -O "${{ github.workspace }}/Qt"
+      - name: Build pinned Qt SDK and exact corresponding source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build-macos/package-qualification
+          evidence="$PWD/build-macos/package-qualification/qt-security"
+          python3 tests/audit022/qt_685_patch_feasibility.py "$evidence" --source-root "$RUNNER_TEMP/qt-release-src"
+          python3 tests/audit022/qt_685_native_build.py macos-arm64 "$RUNNER_TEMP/qt-release-src" "$evidence" "$RUNNER_TEMP/qt-release-build" "$GITHUB_WORKSPACE" --sdk-only
+          python3 scripts/qt_release_runtime.py source "$RUNNER_TEMP/qt-release-src" "$evidence" "$GITHUB_WORKSPACE" "$PWD/SParamView_Qt_6.8.5_Corresponding_Source.tar.gz"
+          printf 'QT_ROOT=%s\n' "$RUNNER_TEMP/qt-release-build/sdk" >> "$GITHUB_ENV"
 
       - name: Configure Apple Silicon build
         shell: bash
@@ -589,6 +829,26 @@ jobs:
           (evidence/"comparison.json").write_text(json.dumps(result,indent=2)+"\n")
           PY
 
+      - name: Compare v1.4.4 and candidate navigation on native Cocoa
+        if: github.head_ref == 'fix/022-audit-remediation' || needs.prepare.outputs.version == '1.4.5'
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=7c67adf4dd8e124ae27b109a91ba4338c111be7f
+          git fetch --no-tags --depth=1 origin "$baseline"
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          mkdir "$temp/source"
+          git archive "$baseline" | tar -xf - -C "$temp/source"
+          test "$(git hash-object "$temp/source/tests/navigation_tests.cpp")" = bc5dc0b8be44a09f94f78ff069b395be9d106542
+          cmp "$temp/source/tests/settings_cases.hpp" tests/settings_cases.hpp
+          cmake -S "$temp/source" -B "$temp/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT/lib/cmake" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_DEPLOYMENT_TARGET"
+          cmake --build "$temp/build" --target si_navigation_tests --parallel 3
+          mkdir -p "$temp/build/fonts"
+          cp -R build-macos/fonts/. "$temp/build/fonts/"
+          python3 tests/audit022/benchmark_native_navigation.py mac "$temp/build/si_navigation_tests" "$PWD/build-macos/si_navigation_tests" "$PWD/build-macos/022-native-paired"
+
       - name: Qualify isolated failures and native Cocoa dialogs
         run: python3 tests/run_failure_qualification.py build-macos/si_failure_probe build-macos/failure-qualification --platform cocoa
 
@@ -655,6 +915,19 @@ jobs:
           </dict></plist>
           PLIST
           "$QT_ROOT/bin/macdeployqt" "$app" -always-overwrite -verbose=2
+          python3 - "$app/Contents/MacOS/SParamView" <<'PYTHON'
+          import re, subprocess, sys
+          binary=sys.argv[1]
+          wanted="@executable_path/../Frameworks"
+          def rpaths():
+              return re.findall(r"(?m)^\s*cmd LC_RPATH\s*\n\s*cmdsize \d+\s*\n\s*path (.+?) \(offset \d+\)", subprocess.check_output(["otool","-l",binary],text=True))
+          for path in rpaths():
+              if path != wanted:
+                  subprocess.run(["install_name_tool","-delete_rpath",path,binary],check=True)
+          if wanted not in rpaths():
+              subprocess.run(["install_name_tool","-add_rpath",wanted,binary],check=True)
+          assert rpaths()==[wanted]
+          PYTHON
           test -s "$app/Contents/Resources/SParamView.icns"
           test "$(plutil -extract CFBundleIconFile raw -o - "$app/Contents/Info.plist")" = 'SParamView.icns'
 
@@ -708,22 +981,34 @@ jobs:
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
 
+      - name: Include release documentation and examples in macOS bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          app='package/SParamView.app'
+          res="$app/Contents/Resources"
+          mkdir -p "$res/docs" "$res/third_party"
+          cp README_FIRST.txt LICENSE COPYRIGHT.txt "$res/"
+          cp docs/USER_GUIDE_*.md docs/Release_${{ needs.prepare.outputs.version }}.md "$res/docs/"
+          cp -R docs/images "$res/docs/"
+          python3 tests/audit022/package_docs.py stage . "$res" build-macos/package-qualification/guide-staging.json
+          cp -R examples "$res/"
+          cp third_party/NOTICE.txt third_party/NanumGothic-OFL.txt assets/fonts/NotoSansJP-OFL.txt "$res/third_party/"
+          cp -R third_party/Qt-LICENSES "$res/third_party/"
+          python3 scripts/qt_release_runtime.py record "$QT_ROOT" "$PWD/build-macos/package-qualification/qt-security" "$app" macos-arm64
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          python3 scripts/qt_release_runtime.py verify-mac "$app"
+
       - name: Run packaged application self-test
         shell: bash
-        env:
-          QT_QPA_PLATFORM: cocoa
         run: |
           set -euo pipefail
           mkdir -p package/selftest
-          env -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH -u DYLD_FALLBACK_LIBRARY_PATH -u DYLD_FALLBACK_FRAMEWORK_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin package/SParamView.app/Contents/MacOS/SParamView --selftest examples package/selftest
-
-      - name: Include release documentation in macOS bundle
-        run: |
-          mkdir -p package/SParamView.app/Contents/Resources/docs
-          cp README_FIRST.txt package/SParamView.app/Contents/Resources/
-          cp docs/USER_GUIDE_*.md docs/Release_${{ needs.prepare.outputs.version }}.md package/SParamView.app/Contents/Resources/docs/
-          codesign --force --deep --sign - package/SParamView.app
-          codesign --verify --deep --strict package/SParamView.app
+          app="$PWD/package/SParamView.app"
+          out="$PWD/package/selftest"
+          cd "$out"
+          env -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH -u DYLD_FALLBACK_LIBRARY_PATH -u DYLD_FALLBACK_FRAMEWORK_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin QT_QPA_PLATFORM=cocoa "$app/Contents/MacOS/SParamView" --selftest @packaged "$out"
 
       - name: Package Apple Silicon ZIP and DMG
         env:
@@ -734,6 +1019,7 @@ jobs:
           zipname="SParamView_macOS_AppleSilicon_arm64_v${SPARAMVIEW_VERSION}.zip"
           dmgname="SParamView_macOS_AppleSilicon_arm64_v${SPARAMVIEW_VERSION}.dmg"
           ditto -c -k --sequesterRsrc --keepParent package/SParamView.app "$zipname"
+          python3 scripts/qt_release_runtime.py verify-zip "$zipname" macos-arm64
           rm -rf dmg-root && mkdir dmg-root
           cp -R package/SParamView.app dmg-root/
           hdiutil create -volname "SParamView ${SPARAMVIEW_VERSION}" -srcfolder dmg-root -ov -format UDZO "$dmgname"
@@ -761,9 +1047,25 @@ jobs:
           cp "$zipname.sha256" "$dmgname.sha256" "$evidence/"
           for location in "$qa/extracted" "$mount"; do
             app="$location/SParamView.app"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" = "$MACOS_DEPLOYMENT_TARGET"
+            xcrun vtool -show-build "$app/Contents/MacOS/SParamView" > "$evidence/$(basename "$location")-deployment-target.log"
+            awk -v expected="$MACOS_DEPLOYMENT_TARGET" '$1 == "minos" { seen++; if ($2 != expected) bad=1 } END { exit !(seen > 0 && !bad) }' "$evidence/$(basename "$location")-deployment-target.log"
             codesign --verify --deep --strict "$app"
             out="$(mktemp -d "$qa/selftest.XXXXXX")"
-            env -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH -u DYLD_FALLBACK_LIBRARY_PATH -u DYLD_FALLBACK_FRAMEWORK_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin QT_QPA_PLATFORM=cocoa "$app/Contents/MacOS/SParamView" --selftest "$GITHUB_WORKSPACE/examples" "$out" 2>&1 | tee "$evidence/$(basename "$location").log"
+            res="$app/Contents/Resources"
+            for file in LICENSE COPYRIGHT.txt examples/demo.siproject examples/REV_A.s16p examples/REV_B.s16p docs/USER_GUIDE_EN.md docs/USER_GUIDE_KO.md third_party/NOTICE.txt third_party/Qt-LICENSES/LGPL-3.0-only.txt third_party/NanumGothic-OFL.txt third_party/NotoSansJP-OFL.txt; do
+              test -s "$res/$file"
+            done
+            python3 "$GITHUB_WORKSPACE/scripts/qt_release_runtime.py" verify-mac "$app"
+            python3 "$GITHUB_WORKSPACE/tests/audit022/package_docs.py" mac-runtime "$GITHUB_WORKSPACE" "$app" "$evidence/$(basename "$location")-runtime-and-guide-inventory.json"
+            diff -qr "$GITHUB_WORKSPACE/examples" "$res/examples"
+            diff -qr "$GITHUB_WORKSPACE/docs/images" "$res/docs/images"
+            diff -qr "$GITHUB_WORKSPACE/third_party/Qt-LICENSES" "$res/third_party/Qt-LICENSES"
+            for file in README_FIRST.txt LICENSE COPYRIGHT.txt docs/USER_GUIDE_EN.md docs/USER_GUIDE_KO.md third_party/NOTICE.txt third_party/NanumGothic-OFL.txt; do
+              cmp "$GITHUB_WORKSPACE/$file" "$res/$file"
+            done
+            cmp "$GITHUB_WORKSPACE/assets/fonts/NotoSansJP-OFL.txt" "$res/third_party/NotoSansJP-OFL.txt"
+            (cd "$out" && env -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH -u DYLD_FALLBACK_LIBRARY_PATH -u DYLD_FALLBACK_FRAMEWORK_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin QT_QPA_PLATFORM=cocoa "$app/Contents/MacOS/SParamView" --selftest @packaged "$out") 2>&1 | tee "$evidence/$(basename "$location").log"
             cp -R "$out" "$evidence/$(basename "$location")-selftest"
           done
           python3 - "$evidence" "$zipname" "$dmgname" <<'PYTHON'
@@ -786,6 +1088,10 @@ jobs:
             build-macos/Testing/Temporary/*.log
             build-macos/workspace-test-macos/*.json
             build-macos/navigation-test-macos/benchmark.json
+            build-macos/022-native-paired/comparison.json
+            build-macos/022-native-paired/measurements.csv
+            build-macos/022-native-paired/*/benchmark.json
+            build-macos/022-native-paired/*/process.log
             build-macos/01261-paired/comparison.json
             build-macos/01261-paired/*/benchmark.json
             build-macos/failure-qualification/
@@ -804,6 +1110,8 @@ jobs:
             SParamView_macOS_AppleSilicon_arm64_v${{ needs.prepare.outputs.version }}.zip.sha256
             SParamView_macOS_AppleSilicon_arm64_v${{ needs.prepare.outputs.version }}.dmg
             SParamView_macOS_AppleSilicon_arm64_v${{ needs.prepare.outputs.version }}.dmg.sha256
+            SParamView_Qt_6.8.5_Corresponding_Source.tar.gz
+            SParamView_Qt_6.8.5_Corresponding_Source.tar.gz.json
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
@@ -820,7 +1128,7 @@ jobs:
   release:
     name: Publish three-platform release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [prepare, quality, windows, windows-arm64-native, macos-arm64, release-codeql]
+    needs: [prepare, quality, windows, windows-arm64-native, macos-arm64, release-codeql, audit022-linux-gui]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -879,7 +1187,13 @@ jobs:
         run: python3 scripts/publish_release.py
 
       - name: Verify immutable v1.4.3 release after publication
-        if: env.SPARAMVIEW_VERSION == '1.4.4'
+        if: env.SPARAMVIEW_VERSION == '1.4.4' || env.SPARAMVIEW_VERSION == '1.4.5'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/verify_release_143_preservation.py
+
+      - name: Verify all predecessor releases after publication or CI-only skip
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify_release_predecessors.py

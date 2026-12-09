@@ -1,7 +1,10 @@
 # SParamView User Guide
 
-**Applies to:** SParamView **v1.4.4 official release**
+**Applies to:** SParamView **v1.4.5 release candidate (unreleased)**
+**Development notes:** Current official release remains v1.4.4. Candidate-only behavior is not a promise about v1.4.4 binaries. The package names below identify the intended v1.4.5 outputs, not available downloads; tagged historical links and screenshot capture versions remain unchanged. [Candidate notes](Release_1.4.5.md).
 **Supported platforms:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
+
+Starting with the unreleased v1.4.5 candidate, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-08). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
 **Documentation updated:** 2026-11-30 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
 
 [한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.4.4 Release Notes](Release_1.4.4.md) | [Documentation index](README.md)
@@ -40,9 +43,9 @@ Download the package that matches your system from GitHub Releases.
 
 | System | Recommended package |
 |---|---|
-| Windows x64 | `SParamView_Windows_x64_v1.4.4.zip` |
-| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.4.zip` |
-| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.4.dmg` or `.zip` |
+| Windows x64 | `SParamView_Windows_x64_v1.4.5.zip` |
+| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.5.zip` |
+| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.5.dmg` or `.zip` |
 
 SHA-256 files are also provided with the release. To verify download integrity, run `Get-FileHash <filename> -Algorithm SHA256` in Windows PowerShell or `shasum -a 256 <filename>` in macOS Terminal, then compare the result with the corresponding `.sha256` file.
 
@@ -64,9 +67,9 @@ For a first analysis, follow this sequence:
 
 1. Open files with **+ Open Touchstone**.
 2. Review Near/Far and P/N assignments and confirm **Channel Mapping**.
-3. Select the Revision and Channels.
+3. Select the active Revision and check the channels to analyze; only visible, checked channels are requested. Matching channels in the other loaded revisions are also analyzed.
 4. Choose the required metrics and press **QUICK ANALYSIS**.
-5. Review Plot and Results.
+5. Review Plot and Results for the active Revision and displayed direction. A new analysis request that fails or is cancelled does not retain old results as current; an identical completed request may reuse its results.
 6. Adjust Limits or analysis ranges if needed, then rerun analysis.
 7. Use **Save Project** or export XLSX / PNG / CSV.
 
@@ -76,13 +79,13 @@ The status guidance at the bottom of the main window follows the same basic sequ
 
 ## 4. Main Window
 
-> **v1.4.2 automated validation screenshot** — Main window and RL plot use the official native Windows ARM64 synthetic sample project. The ILD, ICN and Eye window images in chapter 24 use verified pre-017 v1.4.3 native captures and synthetic test fixtures. Layout can differ with OS, DPI and window size. [Image provenance](images/README.md).
+> **v1.4.5 candidate validation images (not a published release)** — Main window, mapping, RL, ILD, ICN, Eye and TDR use actual native Windows ARM64 offscreen QA captures; IL/NEXT/FEXT use actual Linux offscreen export replay. The candidate binaries still display version 1.4.4. All fixtures are synthetic; layout can differ with OS, DPI and window size. [Image provenance](images/README.md).
 
-![SParamView v1.4.2 main window](images/01_Main_Window.png)
+![SParamView candidate main window (displayed version 1.4.4)](images/01_Main_Window.png)
 
 ### 4.1 Header shortcuts
 
-The v1.4.2 main window provides the following header shortcuts; placement can vary with OS, DPI and window size:
+The v1.4.5 candidate source retains the following header shortcuts; the image above is a candidate QA capture, and placement can vary with OS, DPI and window size:
 
 - **+ Open Touchstone**: open one or more Touchstone files
 - **Open Project**: open an SParamView `.siproject`
@@ -95,7 +98,7 @@ The v1.4.2 main window provides the following header shortcuts; placement can va
 - **REVISION / CHANNEL**: select the active revision
 - **All groups**: filter by channel group
 - **Search Channels...**: search channel names
-- **Select All / Clear Selection**: select or clear all visible channels
+- **Select All / Clear Selection**: check all visible channels / uncheck every channel, including hidden channels
 - **Channel Mapping...**: review or edit physical-port-to-logical-channel mapping
 - **Quick Analysis**: select RL / IL / NEXT / FEXT / TDR
 - **QUICK ANALYSIS**: run the selected metrics
@@ -111,13 +114,15 @@ The v1.4.2 main window provides the following header shortcuts; placement can va
 
 ### 4.4 Plot and Results
 
-The Plot area displays the current analysis traces. The Results area lists channel-level worst values, locations, margins, directional deltas, status, aggressor, quality information, and units/terminations.
+The Plot area displays up to 64 traces of the selected metric for the active Revision and displayed direction; selecting Results rows restricts the plot to matching rows when available. This display cap is not an analysis-job limit. The Results area lists channel-level worst values, locations, margins, directional deltas, status, aggressor, quality information, and units/terminations.
 
 ---
 
 ## 5. Opening Touchstone Files
 
-Use **+ Open Touchstone** or **File > Open Touchstone...**. SParamView accepts selectable `*.s*p` and `*.ts` files and can open multiple files as revisions for comparison.
+Use **+ Open Touchstone** or **File > Open Touchstone...**. The chooser offers `*.s*p`, `*.ts` and All files; successful parsing requires a valid `.sNp` port count or a Touchstone 2.x `[Number of Ports]` declaration. The parser supports implicit 1.x and explicit 2.0/2.1 S-parameter data (RI/MA/DB, Hz/kHz/MHz/GHz); it rejects unsupported parameter options such as Y, Z, H and G. The 2.x required keywords, matrix format, two-port data order, reference impedances and any mixed-mode descriptors must be valid. File selection is not a promise of support for every possible Touchstone file.
+
+Multiple files are parsed and mapped sequentially. In a batch, a file whose mapping is not confirmed is skipped; a single file can remain loaded for later review. A parse failure reports the affected filename and proceeds to the next batch item; cancelling the progress task stops the remaining batch. Duplicate revision names receive a numeric suffix.
 
 After opening a file, **always review Channel Mapping**. Successful file parsing does not guarantee that Near/Far or P/N relationships can be determined unambiguously from port labels.
 
@@ -129,7 +134,7 @@ SParamView reads the original Touchstone data locally and does not modify the so
 
 The following dialog was generated automatically during a validation case where mapping could not be confirmed from the input alone. In this situation, verify the physical port relationships and confirm them manually or with a Mapping CSV.
 
-![SParamView Channel Mapping dialog](images/02_Channel_Mapping.png)
+![Candidate Channel Mapping dialog](images/02_Channel_Mapping.png)
 
 Channel Mapping is one of the most important steps for analysis accuracy. A mathematically correct calculation can still produce the wrong engineering result if the physical ports are mapped incorrectly.
 
@@ -140,7 +145,8 @@ Channel Mapping is one of the most important steps for analysis accuracy. A math
 - A differential channel uses a Near P/N pair.
 - If the Far differential endpoint is used, both Far P and Far N must be specified.
 - A channel with the Far endpoint blank can support reflection/TDR-oriented workflows.
-- Always verify Near/Far and P/N against the actual physical connections.
+- Always verify Near/Far and P/N against the actual physical connections. TX/RX labels may be used as Near/Far naming evidence, not as proof of physical direction.
+- Names (case-insensitive) and Mapping IDs must each be unique and nonempty. Ports must be in range, must not be assigned more than once across the mapping, and must have positive finite reference impedances. A differential pair must have compatible equal references; arbitrary renormalization is not performed.
 
 ### 6.2 Mapping columns
 
@@ -161,7 +167,7 @@ If automatic mapping is uncertain, SParamView does not silently confirm it. User
 
 ### 6.4 100 Ω differential vs. two 50 Ω-to-ground loads
 
-These are different termination configurations:
+These are different termination configurations, not two interchangeable descriptions of a physical load (even when the nominal differential reference is 100 Ω):
 
 - **Differential P–N 100 Ω**: 100 Ω connected between P and N
 - **P–GND 50 Ω + N–GND 50 Ω**: P and N are each connected to ground through 50 Ω
@@ -204,34 +210,34 @@ For RL and IL, when both directional results are available, the Results table ca
 
 ### 8.1 Return Loss
 
-SParamView uses RL together with **S11** for single-ended data and **Sdd11** for differential data where applicable. The current limit relation is `≤`. For example, with a `-10 dB` limit, values at or below `-10 dB` satisfy the limit.
+Quick RL displays signed S-parameter magnitude in dB, not the conventional positive return-loss value. Forward uses the victim Near reflection (S11/Sdd11); Reverse uses the victim Far reflection (S22/Sdd22). With an enabled `-10 dB` upper limit, values at or below `-10 dB` satisfy the limit at evaluated points. A reflection-only Near mapping can support Forward RL without a Far endpoint.
 
 The automatically generated validation plot below shows an **Sdd11 Return Loss** example using synthetic differential sample data. The red dashed line is the enabled limit, and the plot shows worst points together with OK/NG status.
 
-![Automated Sdd11 Return Loss validation plot](images/03_RL_Analysis_Graph.png)
+![Candidate Sdd11 Return Loss validation plot (byte-identical to previous image)](images/03_RL_Analysis_Graph.png)
 
 ### 8.2 Insertion Loss
 
-![v1.4.2 signed insertion-loss plot](images/08_IL.png)
+![Candidate signed insertion-loss export (synthetic test limit)](images/08_IL.png)
 
 
-IL corresponds to **S21** for single-ended data and **Sdd21** for differential data where applicable. The current limit relation is `≥`. For example, with a `-3 dB` limit, values at or above `-3 dB` satisfy the limit.
+Quick IL displays signed S-parameter magnitude in dB. Forward uses S21/Sdd21 (Near drive, Far response); Reverse uses S12/Sdd12 (Far drive, Near response). Both endpoints must be mapped. With an enabled `-3 dB` lower limit, values at or above `-3 dB` satisfy the limit at evaluated points.
 
 ### 8.3 NEXT
 
-![v1.4.2 NEXT plot](images/09_NEXT.png)
+![Candidate NEXT export (synthetic test limit)](images/09_NEXT.png)
 
 
-NEXT represents coupling from a near-end aggressor to a near-end victim. Its limit relation is `≤`.
+NEXT represents coupling from the aggressor to the victim at the same end: Near to Near in Forward, Far to Far in Reverse. Its enabled limit relation is `≤`.
 
 ### 8.4 FEXT
 
-![v1.4.2 FEXT plot](images/10_FEXT.png)
+![Candidate FEXT export (synthetic test limit)](images/10_FEXT.png)
 
 
-FEXT represents coupling from a near-end aggressor to a far-end victim. Its limit relation is `≤`.
+FEXT represents coupling from the aggressor to the victim at the opposite end: Near to Far in Forward, Far to Near in Reverse. Its enabled limit relation is `≤`.
 
-By default, NEXT/FEXT considers other channels in the **same Group** as aggressor candidates. A specific aggressor can be selected in **Advanced > Aggressor**.
+**AUTO (same group)** evaluates each eligible other channel in the victim's Group as a separate aggressor path, not a summed crosstalk result. **Advanced > Aggressor** restricts this selection to the named channel; the same-Group restriction still applies. Victim and aggressor must be distinct, both Single-ended or both Differential, with the required endpoints mapped for that direction. Unavailable paths are skipped by Quick job selection; if there are no eligible jobs, the request reports an error rather than a passing trace. A missing path is not PASS. The IL/NEXT/FEXT figures above are actual candidate Linux offscreen exports from an analytic synthetic fixture: 1–8 GHz, IL test limit −10 dB and NEXT/FEXT test limit −30 dB, not the application defaults. Constant or coincident traces are intentional. Use the legend for directions and OK/NG.
 
 ---
 
@@ -265,7 +271,7 @@ Use **Limit > Edit Frequency Limits...** or **Advanced > Frequency Limit...** to
 6, -15
 ```
 
-The defined limit is not extrapolated beyond its specified frequency range; values outside that range are treated as N/A for that limit. Clear the text to return to a constant limit.
+A frequency-dependent limit requires at least two finite points at strictly increasing, nonnegative frequencies. The defined dB limit is linearly interpolated between points, not extrapolated beyond its endpoints. Outside the defined range the limit is unavailable. If any evaluated point violates the enabled limit, the result is NG; otherwise missing limit coverage gives N/A. Clear the text to return to a constant limit. See 24.3 for the response evaluation grid.
 
 Limit settings can be saved and loaded as JSON presets.
 
@@ -273,7 +279,9 @@ Limit settings can be saved and loaded as JSON presets.
 
 ## 10. Quick TDR
 
-![v1.4.2 Quick TDR plot](images/11_TDR.png)
+![Candidate Quick TDR zoomed navigation view (Limit Off, cursor marker)](images/11_TDR.png)
+
+The captured navigation test shows a zoomed impedance plot with a 100 Ω differential reference and Limit Off. The cursor marker is not proof of the Peak Marker function or the initial viewport.
 
 
 ### 10.1 Important limitation
@@ -287,19 +295,23 @@ Quick TDR transforms finite-band Touchstone information into a time-domain engin
 - reference impedance
 - termination at the opposite end
 
-Do not interpret Quick TDR as equivalent to an instrument TDR measurement.
+The transform uses the lowest available source frequency through the selected upper frequency; the ordinary frequency Start control does not truncate the low-frequency TDR input. At least eight strictly increasing, finite frequency samples are required. A lowest frequency above 10% of the highest usable frequency is rejected.
+
+The uniform path extrapolates a real DC value if DC is absent, resamples the complex spectrum, applies a Kaiser window (default beta 6), and integrates the inverse-transform impulse response. If the resampling error exceeds the preview heuristic of 0.05 (absolute complex reflection), the nonuniform path integrates the original frequency intervals with its own DC-stability, convergence and interpolation checks. Missing DC, resampling or approximation can limit the result; failed numerical guards can make it UNSUITABLE. These thresholds are implementation safeguards, not instrument-accuracy or standards-compliance limits.
+
+Do not interpret Quick TDR as equivalent to an instrument TDR measurement. PowerSI/VNA correlation and complete physical validation remain unestablished.
 
 ### 10.2 Target and display scale
 
-With `Auto Z₀`, the UI uses separate TDR views for single-ended and differential channels, nominally **50 Ω** for single-ended and **100 Ω** for differential. A target impedance can also be entered manually.
+With `Auto Z₀`, the UI uses separate TDR views for single-ended and differential channels, nominally **50 Ω** for single-ended and **100 Ω** for differential. A positive target impedance can also be entered manually. Auto uses the nominal 50 Ω / 100 Ω **evaluation target**, not a renormalization of the Touchstone data. The impedance conversion uses the trace's source reference impedance (the driven P-port reference for single-ended; twice that reference for differential), independently of the target setting. Changing the target alone does not change the calculated impedance trace.
 
 ### 10.3 TDR limit
 
-When the TDR limit checkbox is enabled, evaluation uses **Target ± Tolerance %**. For example, 100 Ω with ±10% produces an allowed range of 90–110 Ω.
+The default tolerance is ±10%, with the TDR limit checkbox initially off (saved settings may differ). When enabled in impedance mode, evaluation uses **Target ± Tolerance %**: allowed deviation = target × tolerance / 100, in Ω. For example, 100 Ω with ±10% produces an allowed range of 90–110 Ω, inclusive. Each computed sample has margin = allowed deviation − |calculated impedance − target|, in Ω; a negative margin is NG. A detected violation remains NG even if coverage is incomplete. Without a violation, incomplete coverage or invalid data yields N/A rather than OK. With the limit off, the verdict is N/A.
 
 ### 10.4 Termination options
 
-Use the TDR gear (⚙) button to select one or more conditions for overlay:
+Use the TDR **Option** button (shown as a gear in older UI illustrations) to select one or more conditions for overlay:
 
 - **Reference**: matched to the source reference impedance
 - **Resistive**: SE 50 Ω / Differential P–N 100 Ω (floating)
@@ -309,13 +321,15 @@ Use the TDR gear (⚙) button to select one or more conditions for overlay:
 
 In Forward analysis the selected termination is applied at the Far end; in Reverse analysis it is applied at the Near end. Other physical ports are matched to their source reference impedances. The two single-ended 50 Ω conditions are electrically equivalent in this model and are calculated once.
 
-Enable **Show Reflection Coefficient ρ** when reflection-coefficient display is more useful, especially for open/short comparisons. Impedance-tolerance limits do not apply to ρ.
+Enable **Show Reflection Coefficient ρ** when reflection-coefficient display is more useful, especially for open/short comparisons. Apply the changed settings and rerun TDR or Quick Analysis.
+
+The real, dimensionless time-domain step reflection coefficient ρ(t) is converted to impedance by `Z(t) = Z₀ × (1 + ρ(t)) / (1 − ρ(t))`, where Z₀ is the trace reference impedance in Ω and Z(t) is in Ω. For Z₀ = 50 Ω and ρ = 0.2, Z = 75 Ω. When |1 − ρ| is below 10⁻⁸ or |ρ| exceeds 1.0001, impedance is treated as invalid; nonfinite converted impedance is also invalid. Reflection samples may still be available. Impedance-tolerance limits do not apply to ρ, so its limit verdict is N/A.
 
 ### 10.5 Initial viewport versus analysis interval
 
-Typical zero-based TDR results initially use an X-axis of approximately **−0.1 to 1.5 ns**. The margin before zero is display space; it does not create negative-time samples. For results that start materially away from zero, the initial view starts approximately 0.1 ns before the first computed sample and spans approximately 1.6 ns.
+Typical zero-based TDR results initially use an X-axis of approximately **−0.1 to 1.5 ns**. The margin before zero is display space; it does not create negative-time samples. For results whose first computed time differs from zero by more than 1 fs (0.000001 ns), the initial view starts approximately 0.1 ns before the first computed sample and spans approximately 1.6 ns.
 
-**The initial viewport, Zoom/Pan, and Axis Limits change the display.** To change the interval used for TDR calculation and evaluation, edit Start/Stop under **Advanced > TDR time [ns]** and rerun analysis. Stop set to **Auto** uses the available computed interval. The attainable time range remains limited by the input frequency spacing and other transform conditions.
+**The initial viewport, Zoom/Pan, and Axis Limits change the display.** To change the interval used for TDR calculation and evaluation, edit Start/Stop under **Advanced > TDR time [ns]** and rerun analysis. Stop set to **Auto** uses the available computed interval. The computed positive-time range is capped at 0.45 / Δf (Δf is the internal transform-grid spacing in Hz; time is in seconds) and may be further restricted by the transform and data validity. An explicit requested interval not covered by the computed samples cannot yield OK without adequate coverage.
 
 - **Fit All**, or **Home** with the Plot focused: display the full interval of the current computed result.
 - **Previous View** or **Backspace**: restore the previous viewport.
@@ -334,7 +348,7 @@ Automatic Y scaling can prevent large termination-related impedance values from 
 | LIMITED | Approximation, termination, or other conditions limit interpretation. Read the Results notes/tooltips. |
 | UNSUITABLE | The current input/transform conditions are unsuitable for impedance evaluation. A waveform may be unavailable or contain invalid samples. |
 
-In v1.2.1, the uniform FFT path checks impedance singularities **inside the time interval selected in Advanced**. A singularity outside that interval alone does not make a valid selected interval unsuitable. A singularity inside the interval can still produce `UNSUITABLE` for Reference termination and the existing `LIMITED` classification for other termination views. Other input, transform, and range checks remain applicable.
+The uniform FFT path checks impedance singularities **inside the time interval selected in Advanced**. A singularity outside that interval alone does not make a valid selected interval unsuitable. A singularity inside the interval can still produce `UNSUITABLE` for Reference termination and the existing `LIMITED` classification for other termination views. Other input, transform, and range checks remain applicable.
 
 For example, a synthetic regression fixture has approximately 50 Ω from 0 to 1 ns and a singularity from 5 to 6 ns. **Setting TDR time to 0–1 ns and rerunning analysis** avoids inheriting that later singularity's unsuitable classification. Merely zooming the plot to 0–1 ns does not change the analysis interval. This is a synthetic test example, not a guarantee of GOOD or OK for every real input.
 
@@ -354,7 +368,7 @@ For example, a synthetic regression fixture has approximately 50 Ω from 0 to 1 
 | Axis Limits | Set X/Y ranges directly |
 | Fit All | Return to the full data range |
 
-Heatmap and Margin views are available for non-TDR plots. Moving the pointer over the plot shows the current frequency/time and displayed trace value.
+Heatmap and Margin views are available for non-TDR plots; categorical heatmaps retain automatic Y rows. Moving the pointer over the plot shows the current frequency/time and displayed trace value (heatmap cells show the worst value or margin in the bin). Shift + Wheel zooms both numeric axes. Plot keyboard shortcuts require plot focus. Axis Limits supports Auto Y Range. Zoom, pan and axis limits change the viewport, not the analysis interval or verdict. Double-click inside a non-TDR graph adds a manual frequency marker and requests analysis of the displayed metric; inside TDR it zooms X instead. Frequency uses GHz, time ns, and the Y unit follows the displayed metric (dB, Ω or reflection coefficient).
 
 ---
 
@@ -397,8 +411,10 @@ When multiple Touchstone files are loaded as revisions, matching logical channel
 
 - At least two revisions are required.
 - Mapping must be confirmed for every revision.
-- RL/IL/NEXT/FEXT can be compared using dB differences.
-- TDR comparison is performed using plot overlays rather than a dB-delta comparison table.
+- Select the active Revision as baseline, check the channels, select RL/IL/NEXT/FEXT and use **Compare Revisions** in the Results area. The other revisions become candidates. Matching uses ID first, then case-insensitive name, then alias; ambiguous or non-one-to-one matches are rejected. Unmatched channels/aggressors can produce N/A rows.
+- The comparison uses the common frequency band and compatible input and response reference impedances. It uses last completed analysis settings when results exist, otherwise the in-memory settings. Both direction mode uses Near → Far for this table; choose Far → Near explicitly for reverse comparison. NEXT/FEXT comparison enumerates same-group baseline aggressors rather than applying the manual Quick Analysis aggressor filter.
+- Raw Δ dB is candidate worst minus baseline worst; positive Improvement favors the candidate (sign reversed for RL/NEXT/FEXT). Min pointwise improvement is a separate value evaluated on the union of frequencies in the common band.
+- TDR has no dB-delta comparison table. The Compare action refers users to plots, but the main Plot filters by active Revision; switch revisions to inspect their traces under equivalent conditions. Do not assume simultaneous multi-revision TDR overlays are implemented.
 
 For a meaningful comparison, verify that the same physical signal maps to the same logical channel identity across revisions.
 
@@ -410,7 +426,7 @@ For a meaningful comparison, verify that the same physical signal maps to the sa
 
 Use the header **Save Project** button or **File > Save Project**. Use **File > Save Project As...** to choose a new file name.
 
-A `.siproject` stores analysis settings, revision information, channel mapping, selected channels, selected UI state, and source Touchstone path/hash information.
+A schema-1 `.siproject` JSON file stores analysis settings, revision names, channel mappings and candidates, confirmation/review state, selected channels, selected UI state, and relative/absolute Touchstone paths and SHA-256 hashes. It does not store the original S-parameter sample matrix, completed result tables/plots, or the temporary binary cache.
 
 > **Important:** A `.siproject` does not fully embed the original Touchstone data. When moving a project to another computer, keep the related Touchstone files with it.
 
@@ -418,7 +434,11 @@ A `.siproject` stores analysis settings, revision information, channel mapping, 
 
 Use the header **Open Project** button or **File > Open Project...**. SParamView first tries the stored relative source path, then the stored absolute path. If the source file still cannot be found, it asks the user to locate the Touchstone file.
 
-If the source Touchstone SHA-256 differs from the value stored in the project, mapping confirmation for that revision can be cleared and should be reviewed again.
+Each source is verified and imported into a staged workspace before the active project is replaced. Cancelling source relocation or failing source import does not publish that staged project; an unsaved-change confirmation may still save the previous project if you choose Save. If a stored SHA-256 differs from the current source, or stored ports fail validation, the saved mapping is discarded, detection is run again, and confirmation/review are cleared. Review and reconfirm before analysis. A legacy project without a saved hash is verified against the current source, but equality with the historical source cannot be established.
+
+### 14.3 Project and limit-preset size (v1.4.5 candidate)
+
+Both project JSON and limit-preset JSON (Rules > Save Preset... / Load Preset...) have a 16 MiB (16,777,216 bytes) file-size budget for reading and saving. Exactly the budget is permitted by the size check, but valid JSON and the applicable format/schema are still required. Oversized output is rejected before opening the destination; an existing readable file is retained and a new oversized destination is not created. The reader checks size and reads at most the budget plus one byte, rejecting oversized, unreadable or malformed/non-object input before applying settings. A preset stores limits, target impedance, TDR limit and tolerance, not a complete project. Reduce the saved settings/mapping size rather than expecting truncation.
 
 ---
 
@@ -433,19 +453,25 @@ Use **Export XLSX** or **File > Export Excel Workbook...**. Available content op
 - Graphs
 - Raw trace data (large)
 
-Raw trace data can significantly increase workbook size.
+Raw trace data can significantly increase workbook size. Summary, Detailed results and Graphs are initially checked; Raw trace data is initially unchecked. Export uses the last completed analysis results/settings and the current plot snapshot, not a fresh analysis of newly edited settings. XLSX generation and automated export checks do not by themselves establish compatibility with every Microsoft Excel or LibreOffice version; current final-candidate interactive spreadsheet qualification remains incomplete.
 
 ### 15.2 Plot PNG
 
-Use **File > Export Plot as PNG...** to save the current plot.
+Use **File > Export Plot as PNG...** to render the current plot snapshot to a PNG when suitable plotted results exist. ILD, ICN and Eye Diagram windows provide their own Export CSV and Export PNG actions for completed eligible results; these are separate from the main-window raw trace export.
 
 ### 15.3 Raw CSV
 
-Select **exactly one row** in Results, then choose **File > Export Selected Trace as CSV...** to export the raw trace data for that result.
+Select **exactly one row** in Results, then choose **File > Export Selected Trace as CSV...**. A usable trace and matching completed analysis job are required. The export reloads the trace using the last completed analysis settings, selected direction and termination; it is not the decimated display points.
+
+- Frequency-domain CSV: `Frequency_Hz,Real,Imaginary,LogMagnitude_dB,Phase_deg` (Hz, dimensionless complex components, dB, degrees), cropped to the analysis frequency band.
+- TDR CSV: `Time_s,Impedance_ohm,Reflection_rho,Termination` (seconds, ohms, dimensionless reflection coefficient, termination label), from the transformed source trace up to the configured stop frequency.
+- The CLI `trace` CSV has a separate three-column header: `Frequency_Hz,Real,Imaginary`.
+
+Raw CSV writes to an exclusively created staging directory on the destination filesystem, not a fixed sibling `.tmp` file. The finished file replaces the destination only after a successful write and final output-path check; cancelled/failed writes retain the previous output in the verified failure cases.
 
 ### 15.4 Mapping CSV
 
-Use the Channel Mapping menu to import or export Mapping CSV files for reuse with compatible port structures.
+Use the Channel Mapping menu to import or export Mapping CSV files for reuse with compatible port structures. New output uses `v3-text-percent`: Channel, Group, Alias and ID text fields have a `text:` prefix and percent escapes for whitespace, control bytes and `%`; port indices are one-based integers (unused endpoints are empty). Preserve the prefix/escapes and verify port mapping after import. Legacy unversioned v1 and v2-text-escaped inputs remain readable; v1.3.4 does not read v3. Mapping CSV uses the same private staging mechanism as raw CSV; a failed write or final replacement does not truncate/remove the old destination in the tested cases.
 
 ---
 
@@ -460,20 +486,28 @@ Expand **Advanced** to access:
 - **Peak prominence**: sensitivity-related setting for automatic peak detection
 - **Frequency Limit...**: frequency-dependent limit for the current dB metric
 
-After changing analysis settings, **rerun analysis** for the changes to affect calculated results. Export uses the settings from the last completed analysis.
+Fresh GUI/workspace defaults (before loading a saved project or preset) are RL −10 dB, IL −3 dB, NEXT/FEXT −20 dB, TDR tolerance ±10%, all five limit checks disabled, Auto Z₀, 0–3 ns TDR, all five Quick Analysis metrics checked, Normal performance, Top 3 markers and 0.15 peak prominence. A zero stop-field represents Auto; the 3 ns initial GUI TDR stop is distinct from the core Settings default. Limits are user-configured engineering criteria, not standards limits.
+
+After changing calculation settings, **rerun analysis** for the changes to affect calculated results. Display-only navigation or direction filtering is separate. Export uses the settings from the last completed analysis.
 
 ---
 
 ## 17. Useful Menus
 
 ### File
-Open Touchstone/Project files, save projects, and export XLSX/PNG/CSV.
+Open Touchstone/Project files, save projects (including Save Project As), and export XLSX/PNG/CSV. **New** checks unsaved project changes, closes analysis windows, clears the workspace, resets analysis settings and retires its owned cache; cleanup may wait for worker handles. **Exit** closes the application, checking unsaved changes. If busy, it requests cancellation and requires closing again after the task completes.
 
 ### Channel Mapping
 Edit/confirm mappings and import/export Mapping CSV files.
 
 ### View
 Provides Split View, Maximize Plot, Maximize Results, Channel List, Analysis Settings, Full Screen, and Reset Layout. `Ctrl+1 / Ctrl+2 / Ctrl+3` switch workspace modes, and `F11` toggles full screen.
+
+### Analysis
+ILD, ICN and Eye Diagram open separate analysis windows when the source context is available. COM remains deferred; PHY Profile is not a current feature.
+
+### Language
+The menu and its English choice labels remain **Language**, **English**, **Korean**, **Japanese**. The choice changes presentation, is remembered in preferences and does not change serialized values or numeric locale. User guides are provided in English and Korean; Japanese UI support does not imply a Japanese guide.
 
 ### Limit
 Save/load limit presets and edit frequency-dependent limits.
@@ -490,7 +524,9 @@ Save/load limit presets and edit frequency-dependent limits.
 |---|---|
 | Touchstone opens but analysis cannot run | Confirm Channel Mapping |
 | Mapping is not automatically confirmed | Port labels may be ambiguous; use manual mapping or Mapping CSV |
-| QUICK ANALYSIS does not run | Select at least one channel and one analysis metric |
+| QUICK ANALYSIS does not run | Check at least one visible channel and one analysis metric; confirm mapping for every loaded Revision | 
+| No current result after failure or cancellation | Correct the reported input/mapping/settings problem and rerun; do not interpret old results as current |
+| Source hash changed or cache cannot be verified | Reopen the source after checking its identity; do not bypass an ownership or integrity error |
 | No NEXT/FEXT result | Check for a valid same-group aggressor and valid Near/Far mapping |
 | Result is N/A | Check whether the limit is enabled, whether the point is inside the frequency-limit range, and whether evaluation conditions exist |
 | Settings changed but results did not | Rerun analysis after changing settings |
@@ -542,7 +578,7 @@ Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Re
 
 ### Document Version
 
-These historical illustrations target the published v1.4.3 (commit `36494ea64edd60e4541fc7194ca0ec6e46e3ac7e`). The window illustrations below were captured before the 017 overlay-selection correction; layout remains applicable, but the displayed trace set is illustrative, not final-commit visual evidence. [Final qualification](Final_Release_1.4.3.md). The [visually inspected v1.4.3 native ARM64 evidence archive](https://github.com/july-rust/SParamView-Public/actions/runs/46136603711/artifacts/15259804829) contains readable current ILD, ICN and Eye Multi View window captures under `analysis-screenshots/`. Actions artifacts are time-limited. The three ILD, ICN and Eye window images below are verified pre-release v1.4.3 captures. The combined export example and other explicitly labeled v1.4.2 illustrations remain historical.
+These illustrations are from the exact candidate source identified in the image provenance file, with displayed version 1.4.4 before the release bump. The original v1.4.3 evidence remains a historical reference: [Final qualification](Final_Release_1.4.3.md); [visually inspected v1.4.3 native ARM64 evidence archive](https://github.com/july-rust/SParamView-Public/actions/runs/46136603711/artifacts/15259804829). Actions artifacts are time-limited. The current guide images use synthetic fixtures, not real measurements or final published v1.4.5 package evidence.
 
 
 
@@ -553,7 +589,7 @@ These historical illustrations target the published v1.4.3 (commit `36494ea64edd
 - ILD displays measured/fitted insertion loss and deviation. ICN integrates mapped NEXT/FEXT paths with explicit signal/filter and independent-path RSS assumptions. Eye Diagram is a band-limited simulation, not measured BER. Auto settings are engineering assumptions, not inferred PHY settings.
 - Eye Diagram checks DC quality. For missing DC, start frequency up to 10 kHz has no frequency-based confirmation, above 10 kHz and below 100 kHz requires confirmation, and at or above 100 kHz is blocked; other quality checks still apply. Conditional AC-like one-pole extrapolation does not establish physical topology or long-pattern accuracy.
 - Runtime English/Korean/Japanese language switching; Language menu stays in English. New resets the workspace after unsaved-change confirmation; multiple Touchstone files are processed sequentially with individual mapping. Last directory and main-window state are remembered. Analysis windows adapt to the display; guidance scrolls independently of plots. Table refresh, overlay and rendering are optimized.
-- Default limits: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR -10%; checks initially off. These are configurable examples, not standards.
+- Default limits: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR ±10%; checks initially off. These are configurable examples, not standards.
 - Windows user ZIP excludes optional test executables and verification launcher; separate QA ZIP supports validation.
 
 **Scope:** engineering-reference calculations only. COM is deferred and has no production menu. No IEEE/SNIA/MIPI compliance, measured BER or exhaustive physical-platform/HiDPI certification is claimed.
@@ -563,7 +599,7 @@ These historical illustrations target the published v1.4.3 (commit `36494ea64edd
 
 ## v1.4.3 — Auto-to-Manual / Eye Diagram
 
-Successful Auto Analysis/Auto Preview fills Manual controls with resolved settings. Unedited frequency and ICN numeric controls retain calculation precision when another field is changed. Review assumptions before applying known conditions. PHY Profile is removed; Eye overlay includes TX incident voltage as a visual reference. Eye overlay selects up to 64 actual two-UI traces across the full periodic frame, including present adjacent-bit classes and the two height-defining traces; the metrics use the entire frame. COM remains deferred.
+Successful Auto Analysis/Auto Preview fills Manual controls with resolved settings. Unedited frequency and ICN numeric controls retain calculation precision when another field is changed. Review assumptions before applying known conditions. PHY Profile is removed; Eye overlay includes the TX incident voltage levels in the vertical-axis range as a visual reference, not as additional RX traces. Eye overlay selects up to 64 actual two-UI traces across the full periodic frame, including present adjacent-bit classes and the two height-defining traces; the metrics use the entire frame. COM remains deferred.
 
 ## v1.4.2 — Eye Diagram Multi View
 
@@ -576,11 +612,11 @@ High-DPI displays use logical rather than physical pixels; very small work areas
 
 ## 24. Numerical reference and analysis workflow (v1.4.3)
 
-This chapter explains the equations actually implemented in the released C++ reference engine, not a proposed future feature or an IEEE compliance procedure. All worked examples are illustrative calculations, not measured values or results extracted from the screenshots. The screenshots use synthetic QA fixtures; see [capture provenance](images/README.md). Code references point to the v1.4.4 tag after publication; historical screenshots retain their actual capture versions. Section 25 documents the maintenance changes. SI units are used internally (Hz, s, V, Ω); the GUI converts to GHz, ns/ps, mV and dB where appropriate.
+This chapter retains the v1.4.3 numerical reference and documents the scoped v1.4.5 candidate corrections where stated (including ICN integration and Eye validation). It explains implemented C++ behavior, not an IEEE compliance procedure. The candidate has not been released. All worked examples are illustrative calculations, not measured values or results extracted from the screenshots. The screenshots use synthetic QA fixtures; see [capture provenance](images/README.md). Historical tagged code references identify their published versions (including v1.4.4); historical screenshots retain their actual capture versions. Section 25 documents the maintenance changes. SI units are used internally (Hz, s, V, Ω); the GUI converts to GHz, ns/ps, mV and dB where appropriate.
 
 ### 24.1 From Touchstone to a physical channel
 
-1. Open an SNP file (Touchstone 1.0/1.1/2.0/2.1 S-parameter data). Verify frequency range, reference impedance, port labels and orientation. RI, MA and DB data represent the same complex number: $S=x+jy$, $S=M e^{j\theta}$, or $S=10^{D/20}e^{j\theta}$, with phase in radians for the exponential (Touchstone angles are degrees).
+1. Open a supported SNP or 2.x Touchstone file (see Chapter 5 for parser conditions). Verify frequency range, reference impedance, port labels and orientation. RI, MA and DB data represent the same complex number: $S=x+jy$, $S=M e^{j\theta}$, or $S=10^{D/20}e^{j\theta}$, with phase in radians for the exponential (Touchstone angles are degrees).
 2. Confirm the Single-ended or Differential mapping for each Revision. For Differential, check near P/N and far P/N polarity. Do not infer a physical pair merely from a similar net name. Reversed or swapped endpoints change the selected transfer function and may change its phase.
 3. Select the victim, aggressor where required, direction, and frequency or time range. Run Quick Analysis or an individual metric. Use the separate Analysis menu for ILD, ICN and Eye Diagram.
 4. Inspect Status, Quality, the worst point and the full curve before exporting. Compare Revisions with consistent mapping, direction, termination, reference and limits. A missing result is not a pass.
@@ -593,7 +629,7 @@ Here $r$ is the response endpoint and $s$ the stimulus endpoint; the matrix inde
 
 Complex interpolation between two measured samples uses $S(f)=(1-a)S_i+aS_{i+1}$, $a=(f-f_i)/(f_{i+1}-f_i)$. It is not interpolation of dB alone. An analysis cap beyond measured coverage does not create new measured data.
 
-Implementation: [trace and direction](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/trace.cpp), [endpoint and load mapping](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/termination.cpp), [Touchstone 2.1 specification](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf).
+Implementation: [trace and direction](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/trace.cpp), [endpoint and load mapping](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/termination.cpp), [Touchstone 2.1 specification](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf).
 
 ### 24.2 Return Loss, Insertion Loss, NEXT and FEXT
 
@@ -610,6 +646,8 @@ For example, $|S_{11}|=0.1$ gives -20 dB (positive return loss 20 dB) and reflec
 
 For **Both** direction, RL/IL directional delta is $\max_f|D_{\rm forward}(f)-D_{\rm reverse}(f)|$ over the common frequency interval, with complex interpolation on the union of frequency bins. A large delta can reveal asymmetry or mapping issues; it is not a standalone compliance criterion. Equal transmission in a reciprocal network is expected for compatible port normalization, but reflection at the two ends need not be equal.
 
+For Quick frequency metrics, verify P/N polarity and physical Near/Far mapping independently. Physical port references must be finite and positive; P and N within each pair must match within the relative tolerance of 1e-10, or mapping is rejected (no arbitrary unequal-pair renormalization). Each differential endpoint uses twice its P-port reference; stimulus and response references may differ. The physical projection in 24.1 uses weights +1/sqrt(2) and -1/sqrt(2), while a Single-ended endpoint uses weight 1. For supported mixed-mode input, the cache projects the physical endpoint vectors into the declared basis; mixed-mode order alone does not establish Near/Far direction. Quick NEXT/FEXT excludes mixed SE/Differential paths. With other ports matched to their source references, these are scattering-wave ratios, not a loaded-circuit voltage transfer.
+
 Implementation: [trace.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/trace.cpp).
 
 ### 24.3 Limit, worst margin and interpretation
@@ -624,7 +662,11 @@ The displayed worst margin is the minimum evaluated margin. Piecewise-linear fre
 
 Example: RL -14 dB with limit -10 dB has +4 dB margin. IL -4 dB with limit -3 dB has -1 dB margin. TDR target 100 Ω and tolerance 10% gives the 90–110 Ω range; a point at 112 Ω has -2 Ω margin. A detected violation is NG even if other samples are unknown; otherwise incomplete coverage, unknown samples or unsuitable results are N/A, not OK. OK only means the enabled engineering limit was evaluated and satisfied.
 
-Implementation: [analysis.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/analysis.cpp), [limit interpolation](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/termination.cpp).
+For Quick frequency metrics, Start = 0 means use the first available source frequency (no measured-DC requirement); automatic/unbounded Stop uses the last available sample. A positive requested Start or finite Stop beyond source coverage is incomplete (subject to the frequency comparison tolerance); no overlap is an error. Crop endpoints inside measured coverage use complex linear interpolation. The verdict grid consists of source samples within the cropped band and its endpoints, plus interior first/last frequency-limit boundaries and genuine piecewise-linear limit kinks when the limit is enabled. Redundant collinear limit points (within the implemented tolerance) do not add response samples. Response interpolation is complex, whereas limit interpolation is in dB. Manual markers between source samples use complex interpolation for display only and do not affect pass/fail. A sampled/interpolated verdict is not a guarantee of continuous-frequency compliance; sparse measured grids can miss narrow notches.
+
+Worst Value is the largest evaluated signed dB for RL/NEXT/FEXT and the smallest for IL. Worst Margin is the minimum available evaluated margin and may occur at a different frequency. A finite dB margin within 8 * double machine epsilon * max(1, |D|, |L|) of zero is normalized to zero for comparison only; displayed rounding does not determine the verdict. Exactly zero magnitude gives negative infinity dB: it satisfies a finite RL/NEXT/FEXT upper limit and violates a finite IL lower limit at that point. It is not missing data. Invalid trace inputs are rejected; a failed per-path computation is N/A with its error note. For an enabled limit, NG takes precedence over unknown samples or incomplete requested coverage; with no violation, missing required coverage or unavailable margins prevent OK. A partial requested band may still show its evaluated margin, which must not be interpreted as a whole-band PASS.
+
+Implementation: [analysis.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/analysis.cpp), [limit interpolation](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/termination.cpp).
 
 ### 24.4 Quick TDR: from reflection to impedance
 
@@ -650,47 +692,57 @@ $$S_{\rm eff}=S_{NN}+S_{NL}(I-\Gamma_L S_{LL})^{-1}\Gamma_L S_{LN}.$$
 
 For a single resistive port $\Gamma_L=(R-Z_0)/(R+Z_0)$. Open and short give +1 and -1 respectively. A floating differential P–N 100 Ω load and two 50 Ω-to-ground loads have different common-mode boundaries; the code solves the physical load feedback rather than substituting identical scalar terminations. Nonunique or inconsistent solutions fail closed.
 
-Implementation: [tdr.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/tdr.cpp), [termination.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/termination.cpp).
+Implementation: [tdr.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/tdr.cpp), [termination.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/termination.cpp).
 
 ### 24.5 ILD — Insertion Loss Deviation
 
-Open **Analysis → ILD**, select the verified source, victim and direction, and use Auto Analysis for the measured fit band or Run Manual to set the band and model. The graph shows positive loss and fitted loss, then their signed deviation. Inspect the actual fitted band, RMS, peak absolute deviation and its frequency. Smaller residuals are preferable for a comparable fit band/model, but do not guarantee low total insertion loss.
+Open **Analysis → ILD**, select the source revision, confirmed mapped Victim (one transmission channel) and Direction (Forward or Reverse). The worker verifies source SHA-256 and mapping before extracting the complex transmission trace $H(f)$: S21/S12 for single-ended or Sdd21/Sdd12 for differential (logical channel labels, not fixed physical port numbers). No aggressor is needed. The engine uses the extracted S-parameter magnitude, not separately impedance-renormalized voltage gain.
 
-![v1.4.3 ILD analysis](images/04_ILD.png)
+![Candidate ILD analysis](images/04_ILD.png)
 
-Unlike the Quick IL plot, the ILD engine uses positive loss $A(f)=-20\log_{10}|H(f)|$. Set $x=f/F$, where $F$ is the last included measured frequency. Available models are:
+**Loss and model.** Unlike signed Quick IL, ILD uses the loss convention $A(f)=-20\log_{10}|H(f)|$ in dB. Magnitude 0.5 gives +6.0206 dB and magnitude 2 gives -6.0206 dB (gain is not clipped). Set $x=f/F$, where $F>0$ is the last included measured frequency in Hz; $x$ is dimensionless and the coefficients are in dB. Fit model choices are Linear, Root + linear, and Root + linear + quadratic:
 
 $$\widehat A=a_0+a_1x,\qquad \widehat A=a_0+a_1\sqrt{x}+a_2x,\qquad \widehat A=a_0+a_1\sqrt{x}+a_2x+a_3x^2.$$
 
-The root-linear model is the default. These flexible smooth curves are engineering fitting bases; the coefficients are not direct dielectric or copper material measurements. The fit minimizes $\sum_i w_i[A_i-\widehat A_i]^2$ with normalized trapezoidal cell weights $w_i=(\Delta f_{\rm left}+\Delta f_{\rm right})/(2B)$, where $B=f_{\rm last}-f_{\rm first}$, and missing endpoint intervals are zero. A twice-reorthogonalized modified Gram–Schmidt QR solve avoids direct inversion of normal equations.
+The root-linear model is the default. These flexible smooth curves are engineering fitting bases; the coefficients are not direct dielectric or copper material measurements. The fit minimizes $\sum_i w_i[A_i-\widehat A_i]^2$ with normalized trapezoidal cell weights $w_i=(\Delta f_{\rm left}+\Delta f_{\rm right})/(2B)$, where $B=f_{\rm last}-f_{\rm first}$ is the actual measured span in Hz, and missing endpoint intervals are zero. Weights sum to one and account for nonuniform spacing. A twice-reorthogonalized modified Gram–Schmidt QR solve avoids direct inversion of normal equations. Only measured bins inside the inclusive requested range are used; no interpolated boundary bins, uniform resampling or extrapolation.
 
-Residual $e_i=A_i-\widehat A_i$; peak deviation is $\max_i|e_i|$. The reported RMS uses the exact integral of the squared piecewise-linear residual:
+**Peak and RMS.** Residual $e_i=A_i-\widehat A_i$ is signed in dB; peak absolute deviation is $\max_i|e_i|$, not peak-to-peak or maximum positive residual. The first bin attaining the absolute maximum supplies its frequency; all exactly zero residuals select the first bin. The reported RMS uses the exact integral of the squared piecewise-linear residual:
 
 $$e_{\rm RMS}=\sqrt{\frac1B\sum_i\frac{f_{i+1}-f_i}{3}(e_i^2+e_ie_{i+1}+e_{i+1}^2)}.$$
 
-Example: a +0.5 dB residual means measured positive loss is 0.5 dB higher than the fitted loss; a -0.5 dB residual means it is lower. A residual changing linearly from -1 to +1 dB over one interval has interval RMS $1/\sqrt3\approx0.577$ dB, not 1 dB. The implementation uses only measured bins within the selected band and rejects zero transfer or insufficient/rank-deficient fits. Automatic ILD may raise the start to at least ten times an observed AC-like pole frequency. It does not extrapolate missing loss data. Compare with the same model and frequency band; this is generic ILD, not IEEE weighted FOM_ILD.
+Example: +0.5 dB residual means the loss is 0.5 dB higher than the fit; -0.5 dB means it is lower. A residual changing linearly from -1 to +1 dB over one interval has interval RMS $1/\sqrt3\approx0.577$ dB, not 1 dB. RMS is a band integral, not sample RMS or the square root of trapezoidal integration of squared endpoint values.
 
-Implementation: [ild.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/ild.cpp), [ILD numerical contract](Channel_Analysis_ILD_012_05.md).
+**Auto and Manual.** Auto Analysis selects Root + linear and the measured start/stop. If the observed-model heuristic detects an AC-like pole, the requested start becomes the greater of the measured start and ten times the pole frequency; excluded frequencies are not evaluated. This does not guarantee circuit identification. A successful Auto Analysis seeds Manual with the resolved requested start/stop (not necessarily the first/last included bins) and model. Run Manual uses these or edited settings. Frequency controls are in GHz; initial Manual values are 0 and 30 GHz. Input changes invalidate the result; rerun before export.
+
+**Read results.** Upper plot: raw loss (blue) and fitted loss (orange); lower plot: signed ILD, zero reference and dotted peak indicator. X is GHz, Y is dB. Summary shows band RMS, peak absolute deviation and its frequency, sample count and actual measured band. Detail Y range changes only the view. CSV records requested/actual ranges, normalization, coefficients, weighting, RMS definition, peak frequency, source identity and per-bin values (frequency column GHz, range metadata Hz); PNG exports the plot. Compare the same model and actual band. Smaller residuals suggest smoother loss relative to the trend, not necessarily lower absolute IL.
+
+**Validity and limits.** Frequencies must be finite, nonnegative and strictly increasing, complex data finite, and reference impedances finite and positive. More bins than coefficients are required (at least 3, 4 or 5, up to 1,048,576). Invalid range/weights, zero magnitude within the fit, rank-deficient or ill-conditioned fit and nonfinite coefficients/residuals/RMS are rejected. DC is not required. Failed or invalidated analysis does not retain an exportable prior result. Generic ILD is not IEEE weighted FOM_ILD or IEEE/MIPI compliance; VALID is calculation status, not standard PASS/FAIL. The illustration is an actual candidate QA capture using a synthetic ILD fixture; VALID is calculation status, not compliance.
+
+Implementation: [ild.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/ild.cpp), [ILD numerical contract (012_44 amendment; original 012_05 unweighted/default-model descriptions are historical)](Channel_Analysis_ILD_012_05.md).
 
 ### 24.6 ICN — Integrated Crosstalk Noise
 
-Open **Analysis → ICN**, choose the mapped victim, direction and distinct NEXT/FEXT aggressor paths (1–32). Auto Analysis uses exploratory assumptions; use Run Manual for known baud, TX Vpp, 10–90% rise time, receiver bandwidth and integration band. Multiple paths require the independent/RSS assumption to be enabled. Select **All three graphs** to compare power sum, weighted noise PSD and cumulative RMS; cumulative RMS including total is the initial view.
+Open **Analysis → ICN**, select one SHA-verified source revision and confirmed victim mapping. Choose direction and 1–32 distinct (aggressor ID, NEXT/FEXT type) paths in the same group and single-ended/differential mode. Forward drives Near, reverse drives Far; NEXT observes the victim at the stimulus end, FEXT at the opposite end. Auto selects both types for each compatible other channel and rejects zero or more than 32 paths instead of truncating. Auto Analysis uses exploratory assumptions; use Run Manual for known baud, TX Vpp, 10–90% rise time, receiver bandwidth and integration band. Multiple paths require the Independent-path RSS checkbox (initially checked); independence is assumed, not measured, even for two paths from the same aggressor. Select **All three graphs** to compare power sum, weighted noise PSD and cumulative RMS; cumulative RMS including total is the initial view.
 
-![v1.4.3 ICN analysis window](images/05_ICN.png)
+![Candidate ICN Cumulative RMS view](images/05_ICN.png)
 
-For equiprobable independent zero-mean NRZ symbols, let $T=1/R_s$, $\sigma_V=V_{pp}/2$, $\sigma_t=t_{10-90}/2.5631031310892007$, and $\mathrm{sinc}(x)=\sin(x)/x$. The implemented one-sided weighted PSD in V²/Hz is
+Actual candidate synthetic QA capture in Cumulative RMS view; the screenshot does not show all three graph modes simultaneously.
+
+For equiprobable independent zero-mean NRZ symbols, let $T=1/R_s$, $\sigma_V=V_{pp}/2$, $\sigma_t=t_{10-90}/2.5631031310892007$, and $\mathrm{sinc}(x)=\sin(x)/x$. Here $R_s$ is symbol rate in baud (binary NRZ bit rate), $V_{pp}$ is absolute peak-to-peak voltage across the selected mode, $t_{10-90}$ is the Gaussian rise time in seconds, and $f_{\rm RX}$ is the one-pole RX voltage −3 dB bandwidth in Hz. The implemented one-sided weighted PSD in V²/Hz is
 
 $$P(f)=2\sigma_V^2 T\mathrm{sinc}^2(\pi fT)\exp[-(2\pi f\sigma_t)^2]\frac1{1+(f/f_{\rm RX})^2}.$$
 
-For each measured path $H_k(f)$, its weighted output PSD is $P_k(f)=|H_k(f)|^2P(f)$. The unweighted power-sum graph uses $10\log_{10}\sum_k|H_k|^2$; the -300 dB floor applies only to display. The PSD graph uses mV²/GHz ($1$ V²/Hz = $10^{15}$ mV²/GHz). Cumulative noise power uses the trapezoidal integral over the measured overlap:
+The NRZ PSD, Gaussian edge power weighting and RX power response are multiplied; integrate nonnegative frequencies only, with no second factor of 2. For each measured path $H_k(f)$, its weighted output PSD is $P_k(f)=|H_k(f)|^2P(f)$. The unweighted power-sum graph uses $10\log_{10}\sum_k|H_k|^2$; the −300 dB floor applies to the plotted and CSV power dB curves only, not noise power. The PSD graph uses mV²/GHz ($1$ V²/Hz = $10^{15}$ mV²/GHz). The current candidate replaces historical endpoint trapezoidal integration with adaptive Gauss–Legendre integration of continuous weighted PSD: interpolate real and imaginary components of H linearly before squaring magnitude. Initial subdivisions resolve symbol rate, RX and nonzero Gaussian edge scales. Accept a panel when $|q_8-q_4|\le 2\times10^{-11}\max(q_8,q_4)$; otherwise bisect to depth 20, within a global budget of 4,194,304 panels. Multi-path PSD sample reuse (up to 65,536 intervals) preserves per-path transfer and refinement decisions. Nonconvergence or budget exhaustion is an error; the local criterion is not a global physical error bound and cannot reconstruct unmeasured response.
 
-$$V_k(f_j)=\sqrt{\sum_{i<j}\tfrac12[P_k(f_i)+P_k(f_{i+1})]\cdot(f_{i+1}-f_i)},\quad V_{\rm total}=\sqrt{V_{\rm NEXT}^2+V_{\rm FEXT}^2}.$$
+$V_k(f_j)=\sqrt{\int_{f_{\rm start}}^{f_j}|H_k(f)|^2P(f)\,df},\quad V_{\rm total}=\sqrt{V_{\rm NEXT}^2+V_{\rm FEXT}^2}.$
 
-Contribution percent is $100(V_k/V_{\rm total})^2$ when total is nonzero. Example: independent NEXT 3 mV RMS and FEXT 4 mV RMS give 5 mV total, not 7 mV. Contributions are 36% and 64%. Correlated aggressors cannot generally be combined this way.
+Each group's RMS is the square root of summed path variances. Contribution percent is $100(V_k/V_{\rm total})^2$ when total is nonzero, otherwise 0. Example: independent NEXT 3 mV RMS and FEXT 4 mV RMS give 5 mV total, not 7 mV. Contributions are 36% and 64%. Correlated aggressors cannot generally be combined this way.
 
-Auto settings: cap = min(10 GHz, measured maximum); symbol rate = min(4.5 GBd, cap/1.5); TX 400 mVpp, rise time 30 ps, RX bandwidth = cap. These are assumptions, not values inferred from the actual transmitter. The integral is restricted to the measured band; missing DC/out-of-band noise is not extrapolated. Unequal references or mismatched grids are rejected. A lower result is generally preferable under identical assumptions, but no universal ICN pass limit or IEEE/SNIA compliance is asserted.
+Auto settings: requested start = 0 Hz; cap = min(10 GHz, measured maximum); symbol rate = min(4.5 GBd, cap/1.5); TX 400 mVpp, rise time 30 ps, RX bandwidth = cap. These are assumptions, not values inferred from the actual transmitter. Successful Auto seeds Manual with resolved settings and paths; unedited numerical settings retain calculation precision. Manual controls use GBd, mVpp, ps, and GHz for frequency/RX. Integrate the intersection of requested and measured bands, interpolating endpoints; clipping or actual start >0 Hz gives WARNING / band-limited. Missing DC/out-of-band noise is not extrapolated. Reject no positive-width overlap, duplicate or incompatible paths, nonfinite inputs, mismatched grids and unequal stimulus/response reference (relative difference >1e-9). Baud, Vpp and RX bandwidth must be positive; rise time may be zero. Limits: 262,144 source points and 2,097,152 path-bin products. Input changes invalidate prior results and exports; rerun. A lower result is generally preferable under identical assumptions, but no universal ICN pass limit or IEEE/SNIA compliance is asserted.
 
-Implementation: [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/icn.cpp), [ICN technical contract](Channel_Analysis_ICN_012_06.md).
+**Reading and export.** Frequency axis: GHz. Power Sum displays separate unweighted NEXT/FEXT groups; Weighted PSD displays groups and paths in mV²/GHz; Cumulative RMS displays groups, total and paths in mV, zero at actual start, nondecreasing, and final value equal to reported RMS. Steep growth identifies contributing bands. Compare identical mapping, direction, references, actual band, TX/RX and path sets. VALID/WARNING results only: CSV records SHA, revision, mapping/settings identity, algorithm/version, mode, direction, requested/actual bounds and electrical settings (Hz, baud, V, s), path ID/type/parameter/RMS/contribution. CSV data uses Frequency_GHz, NEXT/FEXT_Power_dB, NEXT/FEXT_PSD_V2_per_Hz, NEXT/FEXT/Total_Cumulative_RMS_mV and per-path PSD V²/Hz / RMS mV; PSD units differ from the plot. PNG captures the displayed plot with selected metadata, not full numerical evidence. Both use protected save. Generic IID NRZ/RSS does not model coherent correlated paths, PAM4, actual PHY-specific filters/equalization, COM or measured BER. The v1.4.4 appendix's ADV-01 open status is historical; the current candidate has corrected quadrature with synthetic qualification only.
+
+Implementation: [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/icn.cpp), [ICN technical contract](Channel_Analysis_ICN_012_06.md).
 
 ### 24.7 Eye Diagram — simulated NRZ waveform
 
@@ -701,20 +753,22 @@ Open **Analysis → Eye Diagram**. Confirm source mapping and direction. Use Aut
 - **Impulse / Unit pulse:** normalized channel impulse and response to a one-UI unit-height pulse; tails illustrate how previous symbols can influence later symbols.
 - **All three graphs:** the above plots use a single immutable numerical result; no recalculation on selection. Wide logical layouts place auxiliary panels side by side and narrow layouts stack them. Scroll if necessary; zoom and pan are independent. Mouse wheel zoom, drag pan, and double click reset. Export PNG captures the selected view (including combined view); CSV preserves original numerical samples.
 
-![v1.4.3 Eye Diagram Multi View](images/06_Eye_Multi_View.png)
+![Candidate Eye Diagram Multi View](images/06_Eye_Multi_View.png)
 
-![v1.4.2 exported combined Eye plot](images/07_Eye_Multi_Plot.png)
+![Candidate actual combined Eye PNG export](images/07_Eye_Multi_Plot.png)
 
 
 For NRZ bit rate $R_b$, samples/UI $M$, and FFT length $N$:
 
 $$UI=1/R_b,\quad f_{\rm ref}=R_b/2,\quad f_s=MR_b,\quad \Delta t=1/f_s,\quad \Delta f=f_s/N.$$
 
-The selected analysis cap is independent of $f_{\rm ref}$ and must be supported by measured data and sampling Nyquist. The engine uses complex linear interpolation, qualified DC conditioning, a Hermitian spectrum and zero above the cap (an ideal band-limited **simulation assumption**, not measured transfer). With $H[k]$ the constructed complex transfer,
+Forward/reverse use the confirmed mapped S21/S12 (single-ended) or Sdd21/Sdd12 (differential) complex transfer, not its dB magnitude. TX low/high are incident-wave voltages at the reference plane, not an unmatched driver output. The engine requires equal real stimulus/response reference impedances and matched TX/RX. Manual TX high must exceed low; RX minimum < threshold < maximum; nonfinite inputs and a waveform outside the declared RX linear range are rejected.
+
+The FFT length must be a power of two from 1024 to 65536; samples/UI a power of two from 8 to 128; N/M must be an integer of at least 32. The cap must be at least the reference frequency and the first positive measured frequency and at most both the measured maximum and simulated Nyquist (inclusive). The selected analysis cap is independent of $f_{\rm ref}$ and must be supported by measured data and sampling Nyquist. The engine uses complex linear interpolation, qualified DC conditioning, a Hermitian spectrum and zero above the cap (an ideal band-limited **simulation assumption**, not measured transfer). The cap bin itself is retained when it lies on the FFT grid. The forward FFT is unscaled and inverse FFT divides by N. With $H[k]$ the constructed complex transfer,
 
 $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k])\}.$$
 
-The input $x$ repeats a finite deterministic NRZ frame of $N/M$ bits. The unit pulse is 1 for the first $M$ samples and 0 thereafter, passed through the same transfer. The delay index $d$ is the largest impulse-energy sample; estimated delay is $d\Delta t$. Unresolved/circular delay or invalid input blocks the result. This is a periodic convolution, not a long random data stream or measured jitter distribution.
+The input $x$ repeats a finite deterministic NRZ frame of $N/M$ bits. Alternating starts with 0; PRBS7 starts with register 0x7f (127-bit sequence) and is truncated to the frame; CustomBits repeats a binary pattern of 16 to N/M symbols. Every resulting frame must contain at least eight high and eight low symbols. The frame repeats circularly even if its length is not a multiple of the pattern period. The unit pulse is 1 for the first $M$ samples and 0 thereafter, passed through the same transfer. The delay index $d$ gives circular frame alignment $d\Delta t$, not absolute propagation delay. The current candidate additionally reports a conditional phase-slope delay only when at least nine measured samples within the cap satisfy the magnitude and approximately linear principal-phase-increment checks (increments no larger than 0.8 pi); absolute propagation delay is not qualified. Unmeasured DC and below-band poles remain unknown. Identifiable linear-phase delay exceeding one quarter of the frame is rejected. An unidentifiable absolute delay due to between-sample phase wraps is not certified. This is a periodic convolution, not a long random data stream or measured jitter distribution.
 
 For each sampled phase $p=0,\ldots,M-1$, define $H_{\min}(p)=\min_{b_i=1}y[(iM+d+p)\bmod N]$ and $L_{\max}(p)=\max_{b_i=0}y[(iM+d+p)\bmod N]$. The implemented metrics are
 
@@ -723,13 +777,15 @@ $$\text{Eye Height}=\max_p[H_{\min}(p)-L_{\max}(p)],$$
 $$O(p)=[H_{\min}(p)>V_{\rm th}\ \text{and}\ L_{\max}(p)<V_{\rm th}],\qquad
 \text{Eye Width}_{UI}=\frac{\text{longest circular run of true }O(p)}{M}.$$
 
-Eye Width in seconds is Eye Width in UI multiplied by UI. The maximum-height phase need not satisfy the specified threshold; the program warns separately. Overlay renders up to 64 actual segments selected across the full periodic frame, including each present adjacent-bit class and the two traces defining the maximum-height phase. Metrics still use the full finite frame; the overlay is not an exhaustive eye envelope. Width is a sampled-time estimate, not interpolated BER contours.
+Eye Width in seconds is Eye Width in UI multiplied by UI. Height is signed; ties select the first sampled phase. Minimum High and Maximum Low are the extrema at that phase, not whole-frame extrema. Threshold equality is closed. The maximum-height phase need not satisfy the specified threshold; the program warns separately when some other phase is open, and flags a closed eye for nonpositive height or zero width. A usable result remains SIMULATED_ONLY / Warning, not a compliance PASS. Overlay renders up to 64 actual segments selected across the full periodic frame, including each present adjacent-bit class (00/01/10/11) and the two traces defining the maximum-height phase, and longest same-bit-run transition representatives. Metrics still use the full finite frame; the overlay is not an exhaustive eye envelope. Width is a sampled-time estimate, not interpolated BER contours.
 
 Worked example: 4.5 Gbps gives UI 222.22 ps and reference 2.25 GHz. With $M=32$ and $N=8192$, sample spacing is 6.944 ps, sample rate 144 GHz, bin spacing 17.578125 MHz and frame length 256 bits (56.889 ns). If a hypothetical valid phase has minimum high +120 mV and maximum low -80 mV, separation is 200 mV. If the longest run of open phases at threshold zero is 24 samples, width is 0.75 UI (166.67 ps). These are examples, not guaranteed channel results.
 
-Auto Preview assumes PRBS7, TX -200/+200 mV (400 mVpp incident wave), matched equal real reference impedances, threshold 0 mV, RX linear range -1000/+1000 mV; cap and bit rate follow min(10 GHz, measured maximum) and min(4.5 Gbps, cap/1.5). Manual mode needs explicit low/high voltages, matched TX/RX reference and RX linear range/threshold. Unequal references are not renormalized by this engine. No PHY profile is required or inferred; this is not a PHY conformance test. Auto Preview populates the manual fields with the actual resolved settings. Unchanged Run Manual reuses those exact settings. The Eye overlay includes the incident TX voltage range as a comparison reference.
+Auto Preview uses the mapped mode, FFT length 8192 and 32 samples/UI by default. It assumes PRBS7, TX -200/+200 mV (400 mVpp incident wave), matched equal real reference impedances, threshold 0 mV, RX linear range -1000/+1000 mV; cap and bit rate follow min(10 GHz, measured maximum) and min(4.5 Gbps, cap/1.5). Manual mode needs explicit low/high voltages, matched TX/RX reference and RX linear range/threshold. Unequal references are not renormalized by this engine. No PHY profile is required or inferred; this is not a PHY conformance test. Auto Preview populates the manual fields with the actual resolved settings. Unchanged Run Manual reuses those exact numerical settings; if limited DC requires acknowledgement it is requested again. Editing numerical inputs, mapping or source invalidates the old result and disables stale exports. The Eye overlay includes the incident TX voltage levels in its vertical-axis range as a comparison reference; those levels do not add RX traces.
 
-Implementation: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/eye.cpp), [Eye plot and export](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/gui/analysis/analysis_windows.cpp).
+CSV includes source SHA/revision, mapping, resolved settings, warnings/qualification metadata, full-frame Time_ps, TX_mV, RX_mV, Impulse_Unit, Unit_Pulse and selected Overlay_Index, Phase_UI, Received_mV. Impulse and unit-pulse are dimensionless. PNG renders the selected view independently of viewport dimensions (1200 pixels wide, 420 pixels per panel plus gaps and a provenance footer); this is not raw waveform data. Switching views does not recalculate metrics but resets the view navigation. The images above are actual candidate QA captures: the window uses a scrollable lower panel; the combined PNG includes all three panels and the provenance footer. They are simulated results, not physical measurements.
+
+Implementation: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/eye.cpp), [Eye plot and export](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/gui/analysis/analysis_windows.cpp).
 
 ### 24.8 DC extrapolation and AC coupling in Eye Diagram
 
@@ -741,17 +797,17 @@ For a source missing DC, the implemented frequency policy is:
 | greater than 10 kHz and below 100 kHz | Explicit acknowledgement of limited extrapolation required |
 | 100 kHz or greater | Block the simulation |
 
-A supplied 0 Hz point is not automatically trustworthy: DC consistency and local coverage are checked, with sparse DC cases treated separately. A qualified local even-real fit and alternate/constant comparisons condition DC; a supported observed AC-like pole may instead use $H_{\rm RC}(f)=G(jf/f_p)/(1+jf/f_p)$ anchored to the first measured point. The code retains measured complex samples. This fit is not proof of a coupling-capacitor topology.
+A supplied 0 Hz point is not automatically trustworthy: DC consistency and local coverage are checked, with sparse DC cases treated separately. A qualified local even-real fit and alternate/constant comparisons condition DC; a supported observed AC-like pole may instead use $H_{\rm RC}(f)=G(jf/f_p)/(1+jf/f_p)$ anchored to the first measured point. The code retains the original measured complex samples; conditioning is Eye-only and does not rewrite Touchstone or TDR. A nonreal original DC may be corrected only when the local model qualifies; a conflicting real DC is not silently overwritten. A real sparse original DC may be retained with limited quality if its checks pass, even with first positive frequency >=100 kHz; the missing-DC cutoff is not a universal cutoff for files containing DC. Local model spread compares constant, linear and alternate even-real estimates plus imaginary intercept (stable threshold 0.001); it is not a physical error bound. The AC fit uses alternating-sample estimation and checks measured coverage, pole consistency and residual (absolute <=0.001 and relative <=2%); its residual is distinct from the local model spread. This fit is not proof of a coupling-capacitor topology.
 
-For the ideal fitted pole, $\tau=1/(2\pi f_p)$ and the fractional decay of a step over duration $t$ is $1-e^{-t/\tau}$. For a run of $n$ bits, use $t=n\,UI$. The separately reported long-step model checks two numerical grids; it does not establish physical long-pattern baseline wander. An open short-frame eye is therefore not sufficient to accept an AC-coupled link. A source starting at 1 kHz is eligible for the first policy band, but eligibility is not an accuracy guarantee.
+For the ideal fitted pole, $\tau=1/(2\pi f_p)$ and the fractional decay of a step over duration $t$ is $1-e^{-t/\tau}$. For a run of $n$ bits, use $t=n\,UI$. The longest same-bit run includes the frame boundary; the five-tau run is rounded up to an integer number of bits. The separately reported isolated step model evaluates 1, 3 and 5 tau, splitting the slow pole analytically from the band-limited residual. Two FFT grids (N and 2N, or N/2 at maximum N) must agree within 0.001 V/V for GRID_AGREEMENT; it does not establish physical long-pattern baseline wander. An open short-frame eye is therefore not sufficient to accept an AC-coupled link. A source starting at 1 kHz is eligible for the first policy band, but eligibility is not an accuracy guarantee.
 
-Implementation: [DC and long-run model in eye.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/eye.cpp), [DC qualification](qualification/012_52_Eye_DC_Qualification.md), [AC/Auto qualification](qualification/012_54_AC_Auto_Analysis.md).
+Implementation: [DC and long-run model in eye.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/eye.cpp), [DC qualification](qualification/012_52_Eye_DC_Qualification.md), [AC/Auto qualification](qualification/012_54_AC_Auto_Analysis.md).
 
 ### 24.9 Engineering checklist and validation boundary
 
 - Use the same source, reference, mapping, direction, bands, fit, TX/RX and limits when comparing results. Correct phase and reference data are essential for time-domain analysis.
 - A larger eye, smaller residual ILD or smaller integrated ICN is only meaningful under comparable assumptions. Check absolute IL, RL and TDR as well. Do not use any generic metric as a substitute for a protocol's mask, receiver model, calibrated BER, or standard-specific compliance.
-- Export full numerical CSV or Excel where supported and keep source hashes/settings with the report. PNG is a visual record, not full numerical evidence. Source/mapping changes invalidate dependent analysis results.
+- Export full numerical CSV or Excel where supported and keep source SHA-256 hashes/settings with the report. PNG is a visual record, not full numerical evidence. Source/mapping changes invalidate dependent analysis results.
 - COM research is retained but production COM is deferred and not exposed. Do not infer COM from ILD, ICN or Eye metrics.
 - The tagged v1.4.2 passed the [three-platform release CI](https://github.com/july-rust/SParamView-Public/actions/runs/46093773220) and [CodeQL](https://github.com/july-rust/SParamView-Public/actions/runs/46093773213). These automated tests do not certify every physical DPI/monitor, actual board, long-pattern accuracy or instrument equivalence.
 
@@ -787,6 +843,7 @@ The v1.2.0 source partitioning is an internal code-structure change and requires
 - Each GUI process creates a private cache directory holding imported `.sicache`, in-progress `.sicache.tmp`, and Excel report staging files. On normal exit, it waits for workers to finish, closes cache handles, and removes its own directory.
 - Other active GUI instances are protected by lock leases. A subsequent launch reclaims only abandoned SParamView-owned session directories verified by ownership markers and locks.
 - CLI commands without an explicit cache path clean their command-private cache at exit. An explicitly supplied CLI cache directory remains user-managed.
+- In the unreleased 022 candidate, CLI port arguments must be complete decimal integers: positive one-based physical ports, or `0` only for absent optional `channel` endpoints (NearN/FarP/FarN). Fractional values, trailing text, signed/overflowed values and unexpected arguments fail with a nonzero exit code; existing CSV files are preserved on these invalid inputs.
 - Original Touchstone files, saved `.siproject` projects, exported XLSX/CSV/PNG reports, mapping presets, and application/UI settings are preserved. **Unleased shared caches from earlier releases are not removed** to avoid disrupting older running applications.
 - Reopening a source after exit entails a new import and may increase first-load time.
 
@@ -827,7 +884,7 @@ See [Temporary Cache Cleanup](Temporary_Cache_Cleanup.md) and [v1.2.5 Release No
 - **Standard representations:** Hz/kHz/MHz/GHz, RI/MA/DB, supported Full/Lower/Upper matrices, physical-port references, two-port ordering, and declared mixed-mode data. Correct P/N and Near/Far mapping still require verified physical evidence.
 - **Port-name comments:** `! Port 1 = J1-A1 NET_P` and vendor `! Port1_J1_A1::NET_P` are both recognized. A `!.DiffChannels` comment block is a vendor extension, **not** the standardized Touchstone `[Mixed-Mode Order]` keyword. Invalid, incomplete or conflicting endpoint/NET/polarity evidence is not silently trusted; confirm mapping manually.
 - **Cache lifecycle:** binary cache metadata schema changed in v1.3.0 to avoid reusing older missing port labels. The v1.2.5 owned-session temporary-file cleanup policy continues unchanged.
-- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. For the official v1.4.3 release, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
+- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. As described for the official v1.4.4 release in section 2, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
 
 Official specification: [IBIS Touchstone v2.1](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). Release verification: [GitHub Actions v1.3.0](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
 
@@ -837,8 +894,8 @@ Official specification: [IBIS Touchstone v2.1](https://ibis.org/touchstone_ver2.
 - Every explicit import/project restore verifies the full source SHA-256, even if size and mtime are unchanged. An already opened revision remains a snapshot; reopen the changed source and review mapping to analyze its new contents.
 - SICACH8 checks header, metadata and full payload on open and individual slices before consumption. Legacy or damaged caches rebuild from the verified original; a missing/unreadable original blocks import. Checksums detect accidental corruption, not intentional modification with recomputed checksums. Existing project schema and cache ownership remain compatible.
 - For RL/NEXT/FEXT the margin is $M=L-D$; for IL it is $M=D-L$, where $D=20\log_{10}|S|$ and $L$ is the limit. The finite dB roundoff window is $8\epsilon\max(1,|D|,|L|)$, with double-precision machine epsilon. Only within this window is margin normalized to zero. Exact -1 dB RL or -6 dB IL at its limit passes; a real 0.00000001 dB violation fails. Raw dB values are not display-rounded. Zero magnitude (-infinity dB) still fails an IL lower limit and can satisfy an RL/coupling upper limit.
-- New recalculations retire previous quick-analysis results. Advanced invalid/error/stale/cancelled states clear prior outputs. Settings changes without running still refer to the last completed settings; do not interpret them as a new result. N/A is not PASS. CLI analysis errors exit nonzero.
-- Unsafe output aliases are rejected; Raw and Mapping CSV use private staging on the destination filesystem. Failed saves preserve prior outputs and unrelated .tmp files.
-- Explicit source/cache verification increases import/reopen work. See [021 qualification](021_Source_Cache_Integrity.md) for synthetic timing results. ADV-01 sparse ICN integration, EYE-01 aliasing, and other 019 follow-ups remain unresolved. No PHY compliance, measured BER, private product S36P correlation, or exhaustive fault coverage is certified.
+- New quick-analysis requests retire previous results before recalculation (identical completed requests may reuse results). Advanced invalid/error/stale/cancelled states clear prior outputs and disable normal export. Settings changes without running still refer to the last completed settings in the main window; do not interpret them as a new result. N/A is not PASS; a file-read/save error is an operation failure, not an electrical limit verdict. CLI errors exit nonzero.
+- CLI `channel` requires a separate `.csv` output; a same-path input/output request exits with an error and leaves the original Touchstone unchanged. Protected-output checks reject final-component symlinks (including dangling links), nonregular destinations, canonical path matches and existing equivalent files (including hard links); Windows also performs case-insensitive path comparison. Raw and Mapping CSV use private staging on the destination filesystem. Project and preset saves use protected QSaveFile without direct-write fallback. Prior files and unrelated `.tmp` files are preserved in the verified cancellation, short-write and replacement-failure cases. These checks are not a guarantee against all concurrent filesystem changes, hardware failure or power loss.
+- Explicit source/cache verification increases import/reopen work. GUI caches belong to a private leased session; a confirmed workspace transition or normal exit retires owned caches after worker handles are released, and cleanup can be deferred to a later launch. Keep original sources, saved projects, presets and exports outside the temporary session. Explicit CLI cache directories are user-managed and are not deleted by command cleanup. See [021 qualification](021_Source_Cache_Integrity.md) for synthetic timing results. The unresolved ADV-01 sparse ICN integration and EYE-01 aliasing statements describe the historical v1.4.4 release, not the later candidate's scoped remediation. No PHY compliance, measured BER, private product S36P correlation, or exhaustive fault coverage is certified; final v1.4.5 release qualification remains open.
 
 [Release notes](Release_1.4.4.md) · [Cache policy](Temporary_Cache_Cleanup.md).

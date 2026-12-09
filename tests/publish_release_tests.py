@@ -1,5 +1,6 @@
 """Release safety gates must stop before any package or remote mutation."""
 import importlib.util
+import json
 import os
 import tempfile
 import zipfile
@@ -12,6 +13,42 @@ publisher=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
 
 class ReleaseSafety(unittest.TestCase):
+    def test_022_missing_receipt_blocks_new_version_before_remote_write(self):
+        with tempfile.TemporaryDirectory() as folder:
+            missing = str(Path(folder)/'absent-receipt.json')
+            with patch.object(publisher,'AUDIT_022_RECEIPT',missing):
+                self.stopped([], '022 final qualification receipt missing',
+                             {'SPARAMVIEW_VERSION':'1.4.5'})
+
+    def test_022_qualification_requires_exact_ids_verdicts_and_tree(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'receipt.json'
+            def entries(ids,status):
+                return {i:dict(status=status,evidence='test-only receipt') for i in ids}
+            receipt=dict(schema=1,version='1.4.5',status='QUALIFIED',source_tree_sha256='a'*64,
+                         defects=entries(publisher.AUDIT_022_DEFECTS,'PASS'),
+                         physical_limitations=entries(publisher.AUDIT_022_LIMITS,'LIMITATION_QUALIFIED'),
+                         gates=entries(publisher.AUDIT_022_GATES,'PASS'))
+            with patch.object(publisher,'qualification_tree_fingerprint',return_value='a'*64):
+                path.write_text(json.dumps(receipt))
+                publisher.require_022_release_qualification('1.4.5',path)
+                for key in ('private_s36p_replay','full_source_audit'):
+                    receipt['gates'][key]['status']='BLOCKED'
+                    path.write_text(json.dumps(receipt))
+                    with self.assertRaisesRegex(RuntimeError,key):
+                        publisher.require_022_release_qualification('1.4.5',path)
+                    receipt['gates'][key]['status']='PASS'
+                receipt['defects']['ADV-01']['evidence']=''
+                path.write_text(json.dumps(receipt))
+                with self.assertRaisesRegex(RuntimeError,'ADV-01'):
+                    publisher.require_022_release_qualification('1.4.5',path)
+                receipt['defects']['ADV-01']['evidence']='test-only receipt'
+                receipt['source_tree_sha256']='b'*64
+                path.write_text(json.dumps(receipt))
+                with self.assertRaisesRegex(RuntimeError,'source tree differs'):
+                    publisher.require_022_release_qualification('1.4.5',path)
+                publisher.require_022_release_qualification('1.4.4',path)
+
     def test_021_ci_only_existing_release(self):
         official = dict(draft=False, prerelease=False, tag_name='v1.4.3',
                         target_commitish='a'*40)

@@ -1,4 +1,6 @@
-# SParamView v1.4.4
+# SParamView v1.4.5 — 릴리즈 후보 (미배포)
+
+[공식 v1.4.4 릴리즈](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4) · [v1.4.5 후보 릴리즈 노트](docs/Release_1.4.5.md) · [v1.4.5 배포 예정 링크 (아직 미공개)](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)
 
 SParamView는 Touchstone S-parameter 데이터를 열고 채널 기준으로 분석하는 C++20 / Qt 6 데스크톱 프로그램입니다.
 
@@ -51,7 +53,7 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 - ILD는 측정 삽입 손실·적합 곡선·편차를 표시합니다. ICN은 매핑된 NEXT/FEXT 경로, 신호/필터 및 독립 경로 RSS 가정에 따른 누화 적분입니다. Eye Diagram은 대역 제한 NRZ 시뮬레이션이며 측정 BER이 아닙니다. 자동 설정은 실제 PHY 설정의 보증이 아닌 참고용 가정입니다.
 - Eye Diagram의 DC 누락 시 시작 주파수 10 kHz 이하는 주파수 기준 확인 없이, 10 kHz 초과~100 kHz 미만은 확인 후 실행하며 100 kHz 이상은 차단합니다. 다른 품질 조건은 계속 적용합니다. AC-like 단일 Pole 외삽은 실제 토폴로지나 장시간 패턴을 보증하지 않습니다.
 - Language 메뉴에서 English/Korean/Japanese를 재시작 없이 전환합니다. New는 미저장 변경을 확인하고 작업 공간을 초기화합니다. 복수 Touchstone 파일은 개별 매핑과 순차 처리, 마지막 폴더 및 메인 창 상태 복원을 지원합니다. 분석 창은 화면에 적응하며 설명은 스크롤하고 그래프 영역을 유지합니다. 테이블·Overlay·렌더링을 최적화했습니다.
-- 기본 Limit: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR -10%; 기본 체크 해제. 규격이 아닌 변경 가능한 예시입니다.
+- 기본 Limit: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR ±10%; 기본 체크 해제. 규격이 아닌 변경 가능한 예시입니다.
 - Windows 사용자 ZIP과 검증용 전체 QA ZIP을 분리했습니다.
 
 **적용 범위:** 엔지니어링 참고용입니다. COM은 개발 보류되어 메뉴에 없으며 IEEE/SNIA/MIPI 적합성, 측정 BER, 모든 물리 장치/HiDPI 검증을 보증하지 않습니다.
@@ -99,6 +101,8 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 - Windows x64
 - Windows ARM64
 - macOS Apple Silicon (arm64)
+
+v1.4.5 후보부터 macOS는 릴리스 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-08 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리스 검증 결과에 별도로 기록합니다. 기존 v1.4.4 배포 파일은 변경하지 않습니다.
 
 릴리스 CI는 빌드 전에 Core header, CMake metadata, Windows VERSIONINFO의 버전 일치를 확인합니다. Windows ARM64는 cross-build 후 native ARM64 runner에서 실행 검증하고, macOS는 Apple Silicon runner에서 빌드와 테스트를 수행합니다.
 

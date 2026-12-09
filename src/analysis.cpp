@@ -70,7 +70,7 @@ static double severity(Metric metric, double value, double target) {
 static std::vector<Peak> detectPeaks(const std::vector<double> &x,
                                      const std::vector<double> &y, Metric m,
                                      double target, int count,
-                                     double prominence, size_t global) {
+                                     double prominence, size_t global, Control *control) {
   std::vector<Peak> peaks;
   if (count <= 0 || x.empty())
     return peaks;
@@ -80,24 +80,45 @@ static std::vector<Peak> detectPeaks(const std::vector<double> &x,
   std::vector<size_t> candidates;
   size_t radius = std::max<size_t>(2, y.size() / 250),
          separation = std::max<size_t>(1, y.size() / 40);
+  // Sliding minima of the original left/right prominence neighborhoods.
+  // Each sample enters/leaves each monotone queue at most once. Keep NaN
+  // gaps ignored, as in the former std::min(current, sample) loops; retain
+  // infinities (e.g. a zero-magnitude dB sample) and all selection criteria.
+  using Minimum = std::pair<size_t, double>;
+  std::deque<Minimum> leftMin, rightMin;
+  auto add = [&](auto &queue, size_t index) {
+    const double value = severity(m, y[index], target);
+    if (std::isnan(value)) return;
+    while (!queue.empty() && queue.back().second >= value) queue.pop_back();
+    queue.emplace_back(index, value);
+  };
+  size_t nextRight = 2;
   for (size_t i = 1; i + 1 < y.size(); ++i) {
-    double v = severity(m, y[i], target);
+    if ((i & 4095u) == 0u) check(control);
+    add(leftMin, i-1);
+    const size_t first = i > radius ? i-radius : 0;
+    while (!leftMin.empty() && leftMin.front().first < first) leftMin.pop_front();
+    while (!rightMin.empty() && rightMin.front().first <= i) rightMin.pop_front();
+    const size_t last = i + std::min(radius, y.size()-1-i);
+    while (nextRight <= last) add(rightMin, nextRight++);
+    const double v = severity(m, y[i], target);
     if (!std::isfinite(v) || v <= severity(m, y[i - 1], target) ||
         v < severity(m, y[i + 1], target))
       continue;
-    double left = v, right = v;
-    for (size_t j = i > radius ? i - radius : 0; j < i; ++j)
-      left = std::min(left, severity(m, y[j], target));
-    for (size_t j = i + 1; j < std::min(y.size(), i + radius + 1); ++j)
-      right = std::min(right, severity(m, y[j], target));
+    const double left = leftMin.empty() ? v : std::min(v, leftMin.front().second);
+    const double right = rightMin.empty() ? v : std::min(v, rightMin.front().second);
     if (v - std::max(left, right) >= prominence)
       candidates.push_back(i);
   }
+  check(control);
   std::sort(candidates.begin(), candidates.end(), [&](size_t a, size_t b) {
     return severity(m, y[a], target) > severity(m, y[b], target);
   });
+  check(control);
   std::vector<size_t> selected{global};
+  size_t scanned = 0;
   for (size_t i : candidates) {
+    if ((scanned++ & 4095u) == 0u) check(control);
     bool far = true;
     for (size_t j : selected)
       if (std::max(i, j) - std::min(i, j) < separation)
@@ -238,7 +259,7 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
           const auto b = limit.points[i];
           const auto c = limit.points[i + 1];
           const double alpha = (b.first - a.first) / (c.first - a.first);
-          const double expected = a.second + (c.second - a.second) * alpha;
+          const double expected = std::lerp(a.second, c.second, alpha);
           const double tolerance = 1e-12 * std::max(
               {1.0, std::abs(a.second), std::abs(b.second), std::abs(c.second)});
           if (std::abs(b.second - expected) > tolerance)
@@ -291,6 +312,16 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
   bool hasLimit = metric == Metric::TDR
                       ? set.tdrLimitEnabled && !r.reflection
                       : limit.enabled;
+  double tdrLimit = NaN;
+  if (metric == Metric::TDR && hasLimit) {
+    // Divide the larger factor first to avoid intermediate overflow or
+    // needless underflow in the percentage conversion.
+    const double p = set.tolerancePercent;
+    tdrLimit = r.targetOhm >= p ? (r.targetOhm / 100.0) * p
+                                : r.targetOhm * (p / 100.0);
+    if (!std::isfinite(tdrLimit))
+      throw Error("TDR tolerance exceeds numerical range");
+  }
   for (size_t i = 0; i < y.size(); ++i) {
     if (i % 8192 == 0)
       check(control);
@@ -308,7 +339,7 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
     r.maximum = std::max(r.maximum, y[i]);
     if (hasLimit) {
       double l = metric == Metric::TDR
-                     ? r.targetOhm * set.tolerancePercent / 100
+                     ? tdrLimit
                      : limit.at(x[i]);
       double margin = metric == Metric::TDR
                           ? l - std::abs(y[i] - r.targetOhm)
@@ -331,7 +362,7 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
     r.worst = y[worst];
     r.worstX = x[worst];
     r.peaks = detectPeaks(x, y, metric, r.targetOhm, set.markers,
-                          set.prominence, worst);
+                          set.prominence, worst, control);
   } else {
     r.note += " No finite impedance samples.";
     return r;
@@ -413,7 +444,7 @@ Result analyze(const Trace &input, Metric metric, const Settings &set,
     std::vector<bool> seen(bins);
     for (size_t i = 0; i < bins; ++i)
       r.heatX[i] =
-          x.front() + (x.back() - x.front()) * (double(i) + 0.5) / double(bins);
+          std::lerp(x.front(), x.back(), (double(i) + 0.5) / double(bins));
     for (size_t i = 0; i < x.size(); ++i) {
       size_t b = x.back() == x.front()
                      ? 0

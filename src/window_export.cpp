@@ -121,7 +121,7 @@ void MainWindow::compareRevisions() {
       return;
     }
   if (displayed == si::Metric::TDR) {
-    error("Compare TDR using plot overlays. Use dB deltas for RL/IL/NEXT/FEXT.");
+    error("TDR: The main Plot shows only the active Revision. Switch Revisions to compare traces. Simultaneous multi-Revision overlays are not supported. Use dB deltas for RL/IL/NEXT/FEXT.");
     return;
   }
   auto selected = selectedChannels();
@@ -231,6 +231,8 @@ void MainWindow::loadDemo() {
     return;
   QString base =
       QCoreApplication::applicationDirPath() + "/examples/demo.siproject";
+  if (!QFileInfo::exists(base))
+    base = QCoreApplication::applicationDirPath() + "/../Resources/examples/demo.siproject";
   if (!QFileInfo::exists(base))
     base = QDir::currentPath() + "/examples/demo.siproject";
   if (!QFileInfo::exists(base)) {

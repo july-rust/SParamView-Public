@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "version": "1.4.5",
+  "status": "QUALIFIED",
+  "source_tree_sha256": "3c3fe5e8a2cb12408beb19745ada85af0207cc2426085f5830c5aa896359e3e8",
+  "candidate_commit": "aa8e0d3a9000219ee9f281a731a9ed3fea3addba",
+  "candidate_tree": "dd9e44f232629b317853ca4401298aa628023cac",
+  "qualified_date_kst": "2026-12-09",
+  "criteria": "https://github.com/july-rust/SParamView-Public/blob/ebe94ab7208770c6e11c20e6db35ec2031f33ba6/docs/qualification/024_39_PRACTICAL_RELEASE_CRITERIA.md",
+  "authorization": "https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045",
+  "defects": {
+    "CLI-01": {
+      "status": "PASS",
+      "evidence": "Protected input/output and strict CLI regression; https://github.com/july-rust/SParamView-Public/actions/runs/48169713087; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "CLI-02": {
+      "status": "PASS",
+      "evidence": "Strict port parsing and sanitizer regressions; https://github.com/july-rust/SParamView-Public/blob/69d2c757202588af03a69e20b92d794f1a729b74/docs/qualification/024_40_CRITICAL_SOURCE_AUDIT_REPORT.md; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806"
+    },
+    "NET-06": {
+      "status": "PASS",
+      "evidence": "Mapping integer and impedance boundary regressions; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806"
+    },
+    "NET-07": {
+      "status": "PASS",
+      "evidence": "Finite verdict overflow regressions; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806"
+    },
+    "NET-08": {
+      "status": "PASS",
+      "evidence": "Representable TDR grid and float-cast-overflow regression; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806"
+    },
+    "PERF-01": {
+      "status": "PASS",
+      "evidence": "Peak marker equivalence and scalability; representative native paired evidence, no universal/private interactive SLA; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221"
+    },
+    "REL-04": {
+      "status": "PASS",
+      "evidence": "Single-pass deployment script regression and final packages; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806"
+    },
+    "REL-05": {
+      "status": "PASS",
+      "evidence": "Target-native ARM64 direct build/deployment qualified scope; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7436665013; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221"
+    },
+    "SEC-01": {
+      "status": "PASS",
+      "evidence": "Scoped patched Qt 6.8.5 native/source/deployment, sanitizer and CodeQL evidence; no universal vulnerability-free certification; https://github.com/july-rust/SParamView-Public/actions/runs/48169712955; https://github.com/july-rust/SParamView-Public/actions/runs/48169712750; https://github.com/july-rust/SParamView-Public/actions/runs/48169712999; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221"
+    },
+    "APP-01": {
+      "status": "PASS",
+      "evidence": "Protected file preservation regression; https://github.com/july-rust/SParamView-Public/actions/runs/48169713087; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "APP-02": {
+      "status": "PASS",
+      "evidence": "Protected file preservation regression; https://github.com/july-rust/SParamView-Public/actions/runs/48169713087; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "APP-03": {
+      "status": "PASS",
+      "evidence": "Project replacement and failure-path safety; https://github.com/july-rust/SParamView-Public/actions/runs/48169713087; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "APP-04": {
+      "status": "PASS",
+      "evidence": "Workspace lifecycle/cancellation regression; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221"
+    },
+    "NET-01": {
+      "status": "PASS",
+      "evidence": "Original scoped network regression and unchanged final numerical implementation; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7514552038; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "NET-02": {
+      "status": "PASS",
+      "evidence": "Original scoped network regression and unchanged final numerical implementation; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7514552038; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "NET-03": {
+      "status": "PASS",
+      "evidence": "Original scoped network regression and unchanged final numerical implementation; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7514552038; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "NET-04": {
+      "status": "PASS",
+      "evidence": "Original scoped network regression and unchanged final numerical implementation; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7514552038; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "NET-05": {
+      "status": "PASS",
+      "evidence": "Original scoped network regression and unchanged final numerical implementation; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7514552038; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "ADV-01": {
+      "status": "PASS",
+      "evidence": "Advanced analysis provenance and numerical scoped regression; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806"
+    },
+    "EYE-01": {
+      "status": "PASS",
+      "evidence": "Revised fail-closed delay alias criterion, not absolute physical delay; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7514552038; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "GUI-01": {
+      "status": "PASS",
+      "evidence": "Compact workspace/native GUI regression; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806"
+    },
+    "GUI-02": {
+      "status": "PASS",
+      "evidence": "Native independent Eye PNG export and GUI regressions; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221"
+    },
+    "REL-01": {
+      "status": "PASS",
+      "evidence": "Final versioned native ZIP and DMG receipts; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221"
+    },
+    "REL-02": {
+      "status": "PASS",
+      "evidence": "Final versioned native architecture/package receipts; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221"
+    },
+    "REL-03": {
+      "status": "PASS",
+      "evidence": "Final package and documentation/runtime inventories; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221"
+    },
+    "DOC-01": {
+      "status": "PASS",
+      "evidence": "Guide source/terminology/visual and external reference reviews, approved offline formula scope (live GitHub rendering NOT VERIFIED); historical screenshots labeled; final version/doc package check; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7431481043; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7433935583; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7434693465; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221"
+    },
+    "DOC-02": {
+      "status": "PASS",
+      "evidence": "Final actual Windows/macOS runtime, notice/license inclusion and Qt corresponding source hash/readability; not legal certification; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221; https://github.com/july-rust/SParamView-Public/actions/runs/48169712955"
+    }
+  },
+  "physical_limitations": {
+    "EYE-02": {
+      "status": "LIMITATION_QUALIFIED",
+      "evidence": "Representative deterministic NRZ overlay, not exhaustive bit patterns or physical compliance; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "EYE-03": {
+      "status": "LIMITATION_QUALIFIED",
+      "evidence": "Unobserved physical poles/absolute physical delay not identifiable; documented warning, not physical certification; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    }
+  },
+  "gates": {
+    "original_019_full_replay": {
+      "status": "PASS",
+      "evidence": "570/570 scoped original/revised Eye IDs including 76 private rows; final numerical code unchanged; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7514552038; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "private_s36p_replay": {
+      "status": "PASS",
+      "evidence": "76/76 direct original oracle replay, user-approved numerical alternate, formal automatic wrapper NOT RUN; https://github.com/july-rust/SParamView-Public/blob/ebe94ab7208770c6e11c20e6db35ec2031f33ba6/docs/qualification/024_39_PRACTICAL_RELEASE_CRITERIA.md; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7514552038; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "full_source_audit": {
+      "status": "PASS",
+      "evidence": "Approved risk-based audit (historical ID retained): 99 Tier1 dispositions, 279 Tier2 applicability, 159 Tier3 inventory, applicable critical paths; COM deferred, not blanket full semantic coverage; https://github.com/july-rust/SParamView-Public/blob/ebe94ab7208770c6e11c20e6db35ec2031f33ba6/docs/qualification/024_39_PRACTICAL_RELEASE_CRITERIA.md; https://github.com/july-rust/SParamView-Public/blob/69d2c757202588af03a69e20b92d794f1a729b74/docs/qualification/024_40_CRITICAL_SOURCE_AUDIT_REPORT.md; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "paired_performance": {
+      "status": "PASS",
+      "evidence": "Approved representative paired native navigation and prior paired workload evidence; no invented cutoff or private interactive claim; https://github.com/july-rust/SParamView-Public/blob/ebe94ab7208770c6e11c20e6db35ec2031f33ba6/docs/qualification/024_39_PRACTICAL_RELEASE_CRITERIA.md; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/docs/qualification/022_Master_Issue_Closure_Register.csv; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221"
+    },
+    "native_three_platforms": {
+      "status": "PASS",
+      "evidence": "Final x64, native ARM64 and macOS package/lifecycle and scoped inherited MEM-05R quantitative + impact evidence; physical GPU/display/DPI/multimonitor deferred; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045"
+    },
+    "package_contents_and_runtime_inventory": {
+      "status": "PASS",
+      "evidence": "Final six package hashes, executable version/architecture, native extracted/mounted smoke receipts, license/source archive; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221; https://github.com/july-rust/SParamView-Public/actions/runs/48169712955"
+    },
+    "documentation_and_images": {
+      "status": "PASS",
+      "evidence": "Approved scoped guide review, visual capture and offline formula integrity, final doc version/package; live GitHub rendering not verified; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7431481043; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7433935583; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7434693465; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221"
+    },
+    "predecessor_asset_integrity": {
+      "status": "PASS",
+      "evidence": "Exact candidate read-only predecessor byte verification SUCCESS; https://github.com/july-rust/SParamView-Public/actions/runs/48169712750; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806"
+    },
+    "existing_release_ci_only_route": {
+      "status": "PASS",
+      "evidence": "Actual API-backed publication_needed(v1.4.3/v1.4.4) false check in predecessor script on exact candidate successful version job; no predecessor writes; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806; https://github.com/july-rust/SParamView-Public/blob/aa8e0d3a9000219ee9f281a731a9ed3fea3addba/scripts/verify_release_predecessors.py"
+    },
+    "security_and_sanitizers": {
+      "status": "PASS",
+      "evidence": "Core 78/78 normal and expanded sanitizer, CodeQL, patched Qt 6.8.5 scoped native and source/deployment, CLI permission regression; https://github.com/july-rust/SParamView-Public/actions/runs/48169712806; https://github.com/july-rust/SParamView-Public/actions/runs/48169712999; https://github.com/july-rust/SParamView-Public/actions/runs/48169712955; https://github.com/july-rust/SParamView-Public/actions/runs/48169712750; https://github.com/july-rust/SParamView-Public/blob/69d2c757202588af03a69e20b92d794f1a729b74/docs/qualification/024_40_CRITICAL_SOURCE_AUDIT_REPORT.md"
+    },
+    "final_independent_review": {
+      "status": "PASS",
+      "evidence": "025 actual report GO on frozen tree, Critical/High 0, explicit release request and final live CI review recorded; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045; https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221"
+    }
+  },
+  "scope_notes": [
+    "PASS refers to the approved 024_39 practical release criteria, not universal proof or historical full coverage.",
+    "Historical MEM-05 NOT QUALIFIED/NQ-06 FAIL preserved; MEM-05R accepted by inherited numeric and current applicability evidence.",
+    "Original 76 private replay direct alternate; formal wrapper NOT RUN. No private raw data disclosed.",
+    "Physical GPU/OpenGL/display/DPI/multi-monitor user validation deferred. COM not released. Live GitHub formula rendering not verified.",
+    "Publisher must still enforce exact fingerprint, main-push CI, package provenance and SHA256; no publication claimed by this receipt."
+  ]
+}
