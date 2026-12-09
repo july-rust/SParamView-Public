@@ -1,14 +1,14 @@
 # SParamView documentation / 문서 색인
 
-**Unreleased candidate / 미배포 후보:** [v1.4.5](Release_1.4.5.md).
+**v1.4.5 official release notes / 정식 릴리즈 노트:** [v1.4.5](Release_1.4.5.md).
 
-**Current official release / 현재 공식 릴리즈:** [v1.4.4](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4) after successful publication. The tagged source and release assets are immutable. This index and post-release clarifications on main do not replace those assets.
+**Current official release / 현재 공식 릴리즈:** [v1.4.5](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5), published 2026-12-09. The tagged source and original release assets remain immutable. These corrected main-branch guides supersede stale pre-publication wording in the original documents.
 
 ## Current user documentation / 현재 사용자 문서
 
 - [English User Guide](USER_GUIDE_EN.md) · [한국어 사용자 설명서](USER_GUIDE_KO.md)
 - [English README](../README_EN.md) · [한국어 README](../README_KO.md)
-- [v1.4.4 release notes](Release_1.4.4.md) · [021 qualification](021_Source_Cache_Integrity.md) · [Revision History](Revision_History.md)
+- [v1.4.5 release notes](Release_1.4.5.md) · [v1.4.4 historical notes](Release_1.4.4.md) · [021 qualification](021_Source_Cache_Integrity.md) · [Revision History](Revision_History.md)
 - [v1.4.3 final record](Final_Release_1.4.3.md) (historical)
 - [Temporary cache policy](Temporary_Cache_Cleanup.md) · [Screenshot provenance](images/README.md)
 - [Examples and synthetic fixture provenance](../examples/README.txt)
@@ -16,6 +16,7 @@
 
 ## Qualification and implementation reference / 구현·검증 근거
 
+- [Final v1.4.5 release CI](https://github.com/july-rust/SParamView-Public/actions/runs/48199002037) · [CodeQL](https://github.com/july-rust/SParamView-Public/actions/runs/48199002053) · [Published evidence](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5) · [Qualification receipt](qualification/022_Final_Release_Receipt.json).
 - [Final v1.4.3 release CI](https://github.com/july-rust/SParamView-Public/actions/runs/46145949787) · [CodeQL](https://github.com/july-rust/SParamView-Public/actions/runs/46145949874) · [Published validation evidence](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.3) (all release gates passed; tagged commit `36494ea64edd60e4541fc7194ca0ec6e46e3ac7e`).
 - [016 pre-release candidate CI](https://github.com/july-rust/SParamView-Public/actions/runs/46120571235) (earlier candidate; not final v1.4.3 evidence)
 

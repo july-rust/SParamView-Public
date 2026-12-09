@@ -1,13 +1,13 @@
 # SParamView User Guide
 
-**Applies to:** SParamView **v1.4.5 release candidate (unreleased)**
-**Development notes:** Current official release remains v1.4.4. Candidate-only behavior is not a promise about v1.4.4 binaries. The package names below identify the intended v1.4.5 outputs, not available downloads; tagged historical links and screenshot capture versions remain unchanged. [Candidate notes](Release_1.4.5.md).
+**Applies to:** SParamView **v1.4.5 official release**
+**Release notes:** v1.4.5 was published 2026-12-09. [Official packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5). This corrected main-branch guide supersedes pre-publication wording in the original guide asset; the original tagged files and screenshot capture identities remain unchanged. [Release notes](Release_1.4.5.md).
 **Supported platforms:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
-Starting with the unreleased v1.4.5 candidate, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-08). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
-**Documentation updated:** 2026-11-30 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
+For v1.4.5, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-09). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
+**Documentation updated:** 2026-12-09 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
 
-[한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.4.4 Release Notes](Release_1.4.4.md) | [Documentation index](README.md)
+[한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.4.5 Release Notes](Release_1.4.5.md) | [Documentation index](README.md)
 
 ---
 
@@ -51,7 +51,7 @@ SHA-256 files are also provided with the release. To verify download integrity, 
 
 ### 2.2 Windows
 
-Extract the ZIP package and run the root-level `SParamView.exe`; the command-line tool is in `tools/`. Test executables and the verification command are in the separate full QA ZIP for the official v1.4.4 release. Windows reputation or security warnings may appear. Confirm that the file came from the official GitHub release, verify the SHA-256 value, and follow your organization’s security policy before running it.
+Extract the ZIP package and run the root-level `SParamView.exe`; the command-line tool is in `tools/`. Test executables and the verification command are in the separate full QA ZIP for the official v1.4.5 release. Windows reputation or security warnings may appear. Confirm that the file came from the official GitHub release, verify the SHA-256 value, and follow your organization’s security policy before running it.
 
 ### 2.3 macOS Apple Silicon
 
@@ -79,13 +79,13 @@ The status guidance at the bottom of the main window follows the same basic sequ
 
 ## 4. Main Window
 
-> **v1.4.5 candidate validation images (not a published release)** — Main window, mapping, RL, ILD, ICN, Eye and TDR use actual native Windows ARM64 offscreen QA captures; IL/NEXT/FEXT use actual Linux offscreen export replay. The candidate binaries still display version 1.4.4. All fixtures are synthetic; layout can differ with OS, DPI and window size. [Image provenance](images/README.md).
+> **Historical v1.4.5 pre-release validation images (not final-package evidence)** — Main window, mapping, RL, ILD, ICN, Eye and TDR use actual native Windows ARM64 offscreen QA captures; IL/NEXT/FEXT use actual Linux offscreen export replay. The candidate binaries still display version 1.4.4. All fixtures are synthetic; layout can differ with OS, DPI and window size. [Image provenance](images/README.md).
 
 ![SParamView candidate main window (displayed version 1.4.4)](images/01_Main_Window.png)
 
 ### 4.1 Header shortcuts
 
-The v1.4.5 candidate source retains the following header shortcuts; the image above is a candidate QA capture, and placement can vary with OS, DPI and window size:
+The v1.4.5 release retains the following header shortcuts; the image above is a candidate QA capture, and placement can vary with OS, DPI and window size:
 
 - **+ Open Touchstone**: open one or more Touchstone files
 - **Open Project**: open an SParamView `.siproject`
@@ -436,7 +436,7 @@ Use the header **Open Project** button or **File > Open Project...**. SParamView
 
 Each source is verified and imported into a staged workspace before the active project is replaced. Cancelling source relocation or failing source import does not publish that staged project; an unsaved-change confirmation may still save the previous project if you choose Save. If a stored SHA-256 differs from the current source, or stored ports fail validation, the saved mapping is discarded, detection is run again, and confirmation/review are cleared. Review and reconfirm before analysis. A legacy project without a saved hash is verified against the current source, but equality with the historical source cannot be established.
 
-### 14.3 Project and limit-preset size (v1.4.5 candidate)
+### 14.3 Project and limit-preset size (v1.4.5)
 
 Both project JSON and limit-preset JSON (Rules > Save Preset... / Load Preset...) have a 16 MiB (16,777,216 bytes) file-size budget for reading and saving. Exactly the budget is permitted by the size check, but valid JSON and the applicable format/schema are still required. Oversized output is rejected before opening the destination; an existing readable file is retained and a new oversized destination is not created. The reader checks size and reads at most the budget plus one byte, rejecting oversized, unreadable or malformed/non-object input before applying settings. A preset stores limits, target impedance, TDR limit and tolerance, not a complete project. Reduce the saved settings/mapping size rather than expecting truncation.
 
@@ -453,7 +453,7 @@ Use **Export XLSX** or **File > Export Excel Workbook...**. Available content op
 - Graphs
 - Raw trace data (large)
 
-Raw trace data can significantly increase workbook size. Summary, Detailed results and Graphs are initially checked; Raw trace data is initially unchecked. Export uses the last completed analysis results/settings and the current plot snapshot, not a fresh analysis of newly edited settings. XLSX generation and automated export checks do not by themselves establish compatibility with every Microsoft Excel or LibreOffice version; current final-candidate interactive spreadsheet qualification remains incomplete.
+Raw trace data can significantly increase workbook size. Summary, Detailed results and Graphs are initially checked; Raw trace data is initially unchecked. Export uses the last completed analysis results/settings and the current plot snapshot, not a fresh analysis of newly edited settings. XLSX generation and automated export checks do not by themselves establish compatibility with every Microsoft Excel or LibreOffice version; interactive spreadsheet compatibility is not exhaustively qualified.
 
 ### 15.2 Plot PNG
 
@@ -565,7 +565,7 @@ Contact: **sparamview@gmail.com**
 
 ## 22. Documentation verification sources
 
-Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Release_1.2.1.md) and the source links below. For the current release, see the [v1.4.4 release notes](Release_1.4.4.md), [temporary-cache policy](Temporary_Cache_Cleanup.md), [revision history](Revision_History.md), and [tagged source](https://github.com/july-rust/SParamView-Public/tree/v1.4.4). Previous v1.2.4a validation is retained in the [historical release notes](Release_1.2.4a.md).
+Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Release_1.2.1.md) and the source links below. For the current release, see the [v1.4.5 release notes](Release_1.4.5.md), [temporary-cache policy](Temporary_Cache_Cleanup.md), [revision history](Revision_History.md), and [tagged source](https://github.com/july-rust/SParamView-Public/tree/v1.4.5). Previous v1.2.4a validation is retained in the [historical release notes](Release_1.2.4a.md).
 
 - [Initial TDR axes and automatic scaling](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/plot.cpp)
 - [Plot interaction and viewport restoration](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/navigation.cpp)
@@ -612,7 +612,7 @@ High-DPI displays use logical rather than physical pixels; very small work areas
 
 ## 24. Numerical reference and analysis workflow (v1.4.3)
 
-This chapter retains the v1.4.3 numerical reference and documents the scoped v1.4.5 candidate corrections where stated (including ICN integration and Eye validation). It explains implemented C++ behavior, not an IEEE compliance procedure. The candidate has not been released. All worked examples are illustrative calculations, not measured values or results extracted from the screenshots. The screenshots use synthetic QA fixtures; see [capture provenance](images/README.md). Historical tagged code references identify their published versions (including v1.4.4); historical screenshots retain their actual capture versions. Section 25 documents the maintenance changes. SI units are used internally (Hz, s, V, Ω); the GUI converts to GHz, ns/ps, mV and dB where appropriate.
+This chapter retains the v1.4.3 numerical reference and documents the scoped v1.4.5 corrections where stated (including ICN integration and Eye validation). It explains implemented C++ behavior, not an IEEE compliance procedure. All worked examples are illustrative calculations, not measured values or results extracted from the screenshots. The screenshots use synthetic QA fixtures; see [capture provenance](images/README.md). Historical tagged code references identify their published versions (including v1.4.4); historical screenshots retain their actual capture versions. Section 25 documents the maintenance changes. SI units are used internally (Hz, s, V, Ω); the GUI converts to GHz, ns/ps, mV and dB where appropriate.
 
 ### 24.1 From Touchstone to a physical channel
 
@@ -732,7 +732,7 @@ For equiprobable independent zero-mean NRZ symbols, let $T=1/R_s$, $\sigma_V=V_{
 
 $$P(f)=2\sigma_V^2 T\mathrm{sinc}^2(\pi fT)\exp[-(2\pi f\sigma_t)^2]\frac1{1+(f/f_{\rm RX})^2}.$$
 
-The NRZ PSD, Gaussian edge power weighting and RX power response are multiplied; integrate nonnegative frequencies only, with no second factor of 2. For each measured path $H_k(f)$, its weighted output PSD is $P_k(f)=|H_k(f)|^2P(f)$. The unweighted power-sum graph uses $10\log_{10}\sum_k|H_k|^2$; the −300 dB floor applies to the plotted and CSV power dB curves only, not noise power. The PSD graph uses mV²/GHz ($1$ V²/Hz = $10^{15}$ mV²/GHz). The current candidate replaces historical endpoint trapezoidal integration with adaptive Gauss–Legendre integration of continuous weighted PSD: interpolate real and imaginary components of H linearly before squaring magnitude. Initial subdivisions resolve symbol rate, RX and nonzero Gaussian edge scales. Accept a panel when $|q_8-q_4|\le 2\times10^{-11}\max(q_8,q_4)$; otherwise bisect to depth 20, within a global budget of 4,194,304 panels. Multi-path PSD sample reuse (up to 65,536 intervals) preserves per-path transfer and refinement decisions. Nonconvergence or budget exhaustion is an error; the local criterion is not a global physical error bound and cannot reconstruct unmeasured response.
+The NRZ PSD, Gaussian edge power weighting and RX power response are multiplied; integrate nonnegative frequencies only, with no second factor of 2. For each measured path $H_k(f)$, its weighted output PSD is $P_k(f)=|H_k(f)|^2P(f)$. The unweighted power-sum graph uses $10\log_{10}\sum_k|H_k|^2$; the −300 dB floor applies to the plotted and CSV power dB curves only, not noise power. The PSD graph uses mV²/GHz ($1$ V²/Hz = $10^{15}$ mV²/GHz). The v1.4.5 release replaces historical endpoint trapezoidal integration with adaptive Gauss–Legendre integration of continuous weighted PSD: interpolate real and imaginary components of H linearly before squaring magnitude. Initial subdivisions resolve symbol rate, RX and nonzero Gaussian edge scales. Accept a panel when $|q_8-q_4|\le 2\times10^{-11}\max(q_8,q_4)$; otherwise bisect to depth 20, within a global budget of 4,194,304 panels. Multi-path PSD sample reuse (up to 65,536 intervals) preserves per-path transfer and refinement decisions. Nonconvergence or budget exhaustion is an error; the local criterion is not a global physical error bound and cannot reconstruct unmeasured response.
 
 $V_k(f_j)=\sqrt{\int_{f_{\rm start}}^{f_j}|H_k(f)|^2P(f)\,df},\quad V_{\rm total}=\sqrt{V_{\rm NEXT}^2+V_{\rm FEXT}^2}.$
 
@@ -740,7 +740,7 @@ Each group's RMS is the square root of summed path variances. Contribution perce
 
 Auto settings: requested start = 0 Hz; cap = min(10 GHz, measured maximum); symbol rate = min(4.5 GBd, cap/1.5); TX 400 mVpp, rise time 30 ps, RX bandwidth = cap. These are assumptions, not values inferred from the actual transmitter. Successful Auto seeds Manual with resolved settings and paths; unedited numerical settings retain calculation precision. Manual controls use GBd, mVpp, ps, and GHz for frequency/RX. Integrate the intersection of requested and measured bands, interpolating endpoints; clipping or actual start >0 Hz gives WARNING / band-limited. Missing DC/out-of-band noise is not extrapolated. Reject no positive-width overlap, duplicate or incompatible paths, nonfinite inputs, mismatched grids and unequal stimulus/response reference (relative difference >1e-9). Baud, Vpp and RX bandwidth must be positive; rise time may be zero. Limits: 262,144 source points and 2,097,152 path-bin products. Input changes invalidate prior results and exports; rerun. A lower result is generally preferable under identical assumptions, but no universal ICN pass limit or IEEE/SNIA compliance is asserted.
 
-**Reading and export.** Frequency axis: GHz. Power Sum displays separate unweighted NEXT/FEXT groups; Weighted PSD displays groups and paths in mV²/GHz; Cumulative RMS displays groups, total and paths in mV, zero at actual start, nondecreasing, and final value equal to reported RMS. Steep growth identifies contributing bands. Compare identical mapping, direction, references, actual band, TX/RX and path sets. VALID/WARNING results only: CSV records SHA, revision, mapping/settings identity, algorithm/version, mode, direction, requested/actual bounds and electrical settings (Hz, baud, V, s), path ID/type/parameter/RMS/contribution. CSV data uses Frequency_GHz, NEXT/FEXT_Power_dB, NEXT/FEXT_PSD_V2_per_Hz, NEXT/FEXT/Total_Cumulative_RMS_mV and per-path PSD V²/Hz / RMS mV; PSD units differ from the plot. PNG captures the displayed plot with selected metadata, not full numerical evidence. Both use protected save. Generic IID NRZ/RSS does not model coherent correlated paths, PAM4, actual PHY-specific filters/equalization, COM or measured BER. The v1.4.4 appendix's ADV-01 open status is historical; the current candidate has corrected quadrature with synthetic qualification only.
+**Reading and export.** Frequency axis: GHz. Power Sum displays separate unweighted NEXT/FEXT groups; Weighted PSD displays groups and paths in mV²/GHz; Cumulative RMS displays groups, total and paths in mV, zero at actual start, nondecreasing, and final value equal to reported RMS. Steep growth identifies contributing bands. Compare identical mapping, direction, references, actual band, TX/RX and path sets. VALID/WARNING results only: CSV records SHA, revision, mapping/settings identity, algorithm/version, mode, direction, requested/actual bounds and electrical settings (Hz, baud, V, s), path ID/type/parameter/RMS/contribution. CSV data uses Frequency_GHz, NEXT/FEXT_Power_dB, NEXT/FEXT_PSD_V2_per_Hz, NEXT/FEXT/Total_Cumulative_RMS_mV and per-path PSD V²/Hz / RMS mV; PSD units differ from the plot. PNG captures the displayed plot with selected metadata, not full numerical evidence. Both use protected save. Generic IID NRZ/RSS does not model coherent correlated paths, PAM4, actual PHY-specific filters/equalization, COM or measured BER. The v1.4.4 appendix's ADV-01 open status is historical; v1.4.5 has corrected quadrature with synthetic qualification only.
 
 Implementation: [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/icn.cpp), [ICN technical contract](Channel_Analysis_ICN_012_06.md).
 
@@ -768,7 +768,7 @@ The FFT length must be a power of two from 1024 to 65536; samples/UI a power of 
 
 $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k])\}.$$
 
-The input $x$ repeats a finite deterministic NRZ frame of $N/M$ bits. Alternating starts with 0; PRBS7 starts with register 0x7f (127-bit sequence) and is truncated to the frame; CustomBits repeats a binary pattern of 16 to N/M symbols. Every resulting frame must contain at least eight high and eight low symbols. The frame repeats circularly even if its length is not a multiple of the pattern period. The unit pulse is 1 for the first $M$ samples and 0 thereafter, passed through the same transfer. The delay index $d$ gives circular frame alignment $d\Delta t$, not absolute propagation delay. The current candidate additionally reports a conditional phase-slope delay only when at least nine measured samples within the cap satisfy the magnitude and approximately linear principal-phase-increment checks (increments no larger than 0.8 pi); absolute propagation delay is not qualified. Unmeasured DC and below-band poles remain unknown. Identifiable linear-phase delay exceeding one quarter of the frame is rejected. An unidentifiable absolute delay due to between-sample phase wraps is not certified. This is a periodic convolution, not a long random data stream or measured jitter distribution.
+The input $x$ repeats a finite deterministic NRZ frame of $N/M$ bits. Alternating starts with 0; PRBS7 starts with register 0x7f (127-bit sequence) and is truncated to the frame; CustomBits repeats a binary pattern of 16 to N/M symbols. Every resulting frame must contain at least eight high and eight low symbols. The frame repeats circularly even if its length is not a multiple of the pattern period. The unit pulse is 1 for the first $M$ samples and 0 thereafter, passed through the same transfer. The delay index $d$ gives circular frame alignment $d\Delta t$, not absolute propagation delay. The v1.4.5 release additionally reports a conditional phase-slope delay only when at least nine measured samples within the cap satisfy the magnitude and approximately linear principal-phase-increment checks (increments no larger than 0.8 pi); absolute propagation delay is not qualified. Unmeasured DC and below-band poles remain unknown. Identifiable linear-phase delay exceeding one quarter of the frame is rejected. An unidentifiable absolute delay due to between-sample phase wraps is not certified. This is a periodic convolution, not a long random data stream or measured jitter distribution.
 
 For each sampled phase $p=0,\ldots,M-1$, define $H_{\min}(p)=\min_{b_i=1}y[(iM+d+p)\bmod N]$ and $L_{\max}(p)=\max_{b_i=0}y[(iM+d+p)\bmod N]$. The implemented metrics are
 
@@ -843,7 +843,7 @@ The v1.2.0 source partitioning is an internal code-structure change and requires
 - Each GUI process creates a private cache directory holding imported `.sicache`, in-progress `.sicache.tmp`, and Excel report staging files. On normal exit, it waits for workers to finish, closes cache handles, and removes its own directory.
 - Other active GUI instances are protected by lock leases. A subsequent launch reclaims only abandoned SParamView-owned session directories verified by ownership markers and locks.
 - CLI commands without an explicit cache path clean their command-private cache at exit. An explicitly supplied CLI cache directory remains user-managed.
-- In the unreleased 022 candidate, CLI port arguments must be complete decimal integers: positive one-based physical ports, or `0` only for absent optional `channel` endpoints (NearN/FarP/FarN). Fractional values, trailing text, signed/overflowed values and unexpected arguments fail with a nonzero exit code; existing CSV files are preserved on these invalid inputs.
+- In v1.4.5, CLI port arguments must be complete decimal integers: positive one-based physical ports, or `0` only for absent optional `channel` endpoints (NearN/FarP/FarN). Fractional values, trailing text, signed/overflowed values and unexpected arguments fail with a nonzero exit code; existing CSV files are preserved on these invalid inputs.
 - Original Touchstone files, saved `.siproject` projects, exported XLSX/CSV/PNG reports, mapping presets, and application/UI settings are preserved. **Unleased shared caches from earlier releases are not removed** to avoid disrupting older running applications.
 - Reopening a source after exit entails a new import and may increase first-load time.
 
@@ -884,18 +884,18 @@ See [Temporary Cache Cleanup](Temporary_Cache_Cleanup.md) and [v1.2.5 Release No
 - **Standard representations:** Hz/kHz/MHz/GHz, RI/MA/DB, supported Full/Lower/Upper matrices, physical-port references, two-port ordering, and declared mixed-mode data. Correct P/N and Near/Far mapping still require verified physical evidence.
 - **Port-name comments:** `! Port 1 = J1-A1 NET_P` and vendor `! Port1_J1_A1::NET_P` are both recognized. A `!.DiffChannels` comment block is a vendor extension, **not** the standardized Touchstone `[Mixed-Mode Order]` keyword. Invalid, incomplete or conflicting endpoint/NET/polarity evidence is not silently trusted; confirm mapping manually.
 - **Cache lifecycle:** binary cache metadata schema changed in v1.3.0 to avoid reusing older missing port labels. The v1.2.5 owned-session temporary-file cleanup policy continues unchanged.
-- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. As described for the official v1.4.4 release in section 2, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
+- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. As described for the official v1.4.5 release in section 2, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
 
 Official specification: [IBIS Touchstone v2.1](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). Release verification: [GitHub Actions v1.3.0](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
 
 
-## 25. v1.4.4 — file integrity, inclusive limits and fail-closed operation
+## 25. v1.4.4 / v1.4.5 — file integrity, inclusive limits and fail-closed operation
 
 - Every explicit import/project restore verifies the full source SHA-256, even if size and mtime are unchanged. An already opened revision remains a snapshot; reopen the changed source and review mapping to analyze its new contents.
 - SICACH8 checks header, metadata and full payload on open and individual slices before consumption. Legacy or damaged caches rebuild from the verified original; a missing/unreadable original blocks import. Checksums detect accidental corruption, not intentional modification with recomputed checksums. Existing project schema and cache ownership remain compatible.
 - For RL/NEXT/FEXT the margin is $M=L-D$; for IL it is $M=D-L$, where $D=20\log_{10}|S|$ and $L$ is the limit. The finite dB roundoff window is $8\epsilon\max(1,|D|,|L|)$, with double-precision machine epsilon. Only within this window is margin normalized to zero. Exact -1 dB RL or -6 dB IL at its limit passes; a real 0.00000001 dB violation fails. Raw dB values are not display-rounded. Zero magnitude (-infinity dB) still fails an IL lower limit and can satisfy an RL/coupling upper limit.
 - New quick-analysis requests retire previous results before recalculation (identical completed requests may reuse results). Advanced invalid/error/stale/cancelled states clear prior outputs and disable normal export. Settings changes without running still refer to the last completed settings in the main window; do not interpret them as a new result. N/A is not PASS; a file-read/save error is an operation failure, not an electrical limit verdict. CLI errors exit nonzero.
 - CLI `channel` requires a separate `.csv` output; a same-path input/output request exits with an error and leaves the original Touchstone unchanged. Protected-output checks reject final-component symlinks (including dangling links), nonregular destinations, canonical path matches and existing equivalent files (including hard links); Windows also performs case-insensitive path comparison. Raw and Mapping CSV use private staging on the destination filesystem. Project and preset saves use protected QSaveFile without direct-write fallback. Prior files and unrelated `.tmp` files are preserved in the verified cancellation, short-write and replacement-failure cases. These checks are not a guarantee against all concurrent filesystem changes, hardware failure or power loss.
-- Explicit source/cache verification increases import/reopen work. GUI caches belong to a private leased session; a confirmed workspace transition or normal exit retires owned caches after worker handles are released, and cleanup can be deferred to a later launch. Keep original sources, saved projects, presets and exports outside the temporary session. Explicit CLI cache directories are user-managed and are not deleted by command cleanup. See [021 qualification](021_Source_Cache_Integrity.md) for synthetic timing results. The unresolved ADV-01 sparse ICN integration and EYE-01 aliasing statements describe the historical v1.4.4 release, not the later candidate's scoped remediation. No PHY compliance, measured BER, private product S36P correlation, or exhaustive fault coverage is certified; final v1.4.5 release qualification remains open.
+- Explicit source/cache verification increases import/reopen work. GUI caches belong to a private leased session; a confirmed workspace transition or normal exit retires owned caches after worker handles are released, and cleanup can be deferred to a later launch. Keep original sources, saved projects, presets and exports outside the temporary session. Explicit CLI cache directories are user-managed and are not deleted by command cleanup. See [021 qualification](021_Source_Cache_Integrity.md) for synthetic timing results. The unresolved ADV-01 sparse ICN integration and EYE-01 aliasing statements describe the historical v1.4.4 release, not v1.4.5's scoped remediation. No PHY compliance, measured BER, private product S36P correlation, or exhaustive fault coverage is certified; the official release is qualified within the approved scope described in the [v1.4.5 release notes](Release_1.4.5.md).
 
-[Release notes](Release_1.4.4.md) · [Cache policy](Temporary_Cache_Cleanup.md).
+[Release notes](Release_1.4.5.md) · [Cache policy](Temporary_Cache_Cleanup.md).

@@ -1,6 +1,6 @@
-# SParamView v1.4.5 — 릴리즈 후보 (미배포)
+# SParamView v1.4.5 — 정식 릴리즈
 
-[공식 v1.4.4 릴리즈](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4) · [v1.4.5 후보 릴리즈 노트](docs/Release_1.4.5.md) · [v1.4.5 배포 예정 링크 (아직 미공개)](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)
+[공식 v1.4.5 릴리즈](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5) · [v1.4.5 릴리즈 노트](docs/Release_1.4.5.md) · [전체 문서](docs/README.md)
 
 SParamView는 Touchstone S-parameter 데이터를 열고 채널 기준으로 분석하는 C++20 / Qt 6 데스크톱 프로그램입니다.
 
@@ -27,6 +27,12 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 - [전체 변경 이력](docs/Revision_History.md)
 - [개발 이력 (COM 보류)](docs/Channel_Analysis_Development_Plan.md)
 - [v1.4.0 개발 이력 및 012_62 마무리](docs/Development_Plan_012_v1.4.0.md)
+
+### v1.4.5 변경 사항
+
+- 파일 및 Export 보호, 프로젝트/Preset 크기 제한, Cache 소유권과 무결성 강화, Touchstone/Mapping·ICN 적분·Eye 검증 범위별 수정.
+- 보안 Backport를 적용한 Qt 6.8.5 Runtime 및 Windows x64/ARM64, Apple Silicon macOS 15 이상 배포. COM은 개발 보류.
+- [정식 릴리즈 노트](docs/Release_1.4.5.md) · [최종 검증](https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221) · [Release CI](https://github.com/july-rust/SParamView-Public/actions/runs/48199002037).
 
 ### v1.4.4 변경 사항 — 020 / 021
 
@@ -58,9 +64,9 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 
 **적용 범위:** 엔지니어링 참고용입니다. COM은 개발 보류되어 메뉴에 없으며 IEEE/SNIA/MIPI 적합성, 측정 BER, 모든 물리 장치/HiDPI 검증을 보증하지 않습니다.
 
-## 공식 최신 릴리스 — v1.4.4
+## 공식 최신 릴리즈 — v1.4.5
 
-[**v1.4.4 다운로드**](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4) · [릴리스 노트](docs/Release_1.4.4.md) · [공식 CI](https://github.com/july-rust/SParamView-Public/actions)
+[**v1.4.5 다운로드**](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5) · [릴리즈 노트](docs/Release_1.4.5.md) · [공식 CI](https://github.com/july-rust/SParamView-Public/actions/runs/48199002037)
 
 - **v1.3.5:** Mapping CSV v3로 스프레드시트 재저장 시 텍스트 손실을 수정하고 가져오기 성공 안내를 갱신합니다. 별도 프로세스의 시작 오류·치명적 종료·캐시 복구 및 네이티브 GUI 시험을 추가했습니다. v1.3.4의 시작·캐시 보호는 유지합니다.
 - **v1.3.3:** PowerSI 포트 인덱스와 Mixed-Mode 포트 번호를 엄격히 정수 검증하고, Touchstone 포트명과 채널 레이블의 정규식 기반 처리를 선형 파싱으로 변경했습니다. 기존 정상 포트명과 차동 매핑 정책을 유지합니다.
@@ -102,7 +108,7 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
-v1.4.5 후보부터 macOS는 릴리스 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-08 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리스 검증 결과에 별도로 기록합니다. 기존 v1.4.4 배포 파일은 변경하지 않습니다.
+v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-09 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리즈 검증 결과에 별도로 기록합니다. 기존 v1.4.4 배포 파일은 변경하지 않습니다.
 
 릴리스 CI는 빌드 전에 Core header, CMake metadata, Windows VERSIONINFO의 버전 일치를 확인합니다. Windows ARM64는 cross-build 후 native ARM64 runner에서 실행 검증하고, macOS는 Apple Silicon runner에서 빌드와 테스트를 수행합니다.
 
@@ -116,7 +122,7 @@ v1.4.5 후보부터 macOS는 릴리스 시점 기준 최근 3년 이내 최초 �
 - CMake
 - Qt 6 개발 패키지: Core, Gui, Widgets, Concurrent
 
-공식 릴리스 CI는 현재 Qt 6.8.3을 사용합니다.
+v1.4.5 공식 릴리즈 CI는 보안 Backport를 적용한 Qt 6.8.5를 사용합니다.
 
 일반적인 CMake 빌드 흐름:
 

@@ -1,14 +1,16 @@
 # SParamView Revision History
 
-**Current official release: [v1.4.4](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4)**. [Release notes](Release_1.4.4.md).
+**Current official release: [v1.4.5](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)**. [Release notes](Release_1.4.5.md).
 
-**Publication target (unreleased):** Current official release: [v1.4.5](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5) only after verified publication. [Candidate notes](Release_1.4.5.md).
+Published 2026-12-09 10:48:58 KST (01:48:58 UTC); tagged commit `50d21443f5c4b52b04e3662f5761fd7eec6f9afc`. Post-publication documentation correction preserves the tagged release and original assets.
 
 The sections below record the state at each historical development stage. Earlier labels such as unreleased, pending and previous release are historical, not the current product status. See the [documentation index](README.md) for the current scope.
 
-## v1.4.5 — candidate (unreleased)
+## v1.4.5 — Official Release
 
-See [candidate release notes](Release_1.4.5.md) for scoped maintenance and remaining qualification. Earlier release evidence is retained unchanged.
+- Protected file/export writes, bounded project/preset reads, cache ownership/integrity and scoped Touchstone/mapping, ICN/Eye remediation.
+- Patched Qt 6.8.5; Windows x64/ARM64 and Apple Silicon macOS 15+; COM deferred.
+- [Release CI](https://github.com/july-rust/SParamView-Public/actions/runs/48199002037) and [CodeQL](https://github.com/july-rust/SParamView-Public/actions/runs/48199002053) succeeded. [Final qualification](https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221) and [independent review](https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7535013045) retain scoped evidence and limitations. [Official release notes](Release_1.4.5.md).
 
 ## v1.4.4 — 020 / 021
 

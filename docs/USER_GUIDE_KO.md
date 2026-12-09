@@ -1,13 +1,13 @@
 # SParamView 사용자 설명서
 
-**적용 기준:** SParamView **v1.4.5 릴리즈 후보 (미배포)**
-**개발 후보 안내:** 현재 공식 릴리즈는 v1.4.4입니다. 후보 전용 동작은 v1.4.4 실행 파일에서의 동작을 보증하지 않습니다. 아래 패키지 이름은 v1.4.5 예정 산출물이며 아직 다운로드할 수 없습니다. 과거 Tag 및 Screenshot은 실제 버전을 유지합니다. [후보 릴리즈 노트](Release_1.4.5.md).
+**적용 기준:** SParamView **v1.4.5 정식 릴리즈**
+**릴리즈 안내:** v1.4.5는 2026-12-09 정식 배포되었습니다. [공식 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5). main의 이 정정본은 기존 배포 설명서의 미배포 안내를 대체합니다. 기존 Tag 및 Screenshot의 실제 버전은 보존합니다. [릴리즈 노트](Release_1.4.5.md).
 **지원 플랫폼:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
-v1.4.5 후보부터 macOS는 릴리스 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-08 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리스 검증 결과에 별도로 기록합니다. 기존 v1.4.4 배포 파일은 변경하지 않습니다.
-**문서 갱신:** 2026-11-30 (KST). 버전별 출처가 명시된 화면, 상세 사용법, 구현 수식 및 계산 예시·해석 한계 반영.
+v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-09 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리즈 검증 결과에 별도로 기록합니다. 기존 v1.4.4 배포 파일은 변경하지 않습니다.
+**문서 갱신:** 2026-12-09 (KST). 버전별 출처가 명시된 화면, 상세 사용법, 구현 수식 및 계산 예시·해석 한계 반영.
 
-[English User Guide](USER_GUIDE_EN.md) | [한국어 README](../README_KO.md) | [v1.4.4 Release Notes](Release_1.4.4.md) | [전체 문서 색인](README.md)
+[English User Guide](USER_GUIDE_EN.md) | [한국어 README](../README_KO.md) | [v1.4.5 Release Notes](Release_1.4.5.md) | [전체 문서 색인](README.md)
 
 ---
 
@@ -51,7 +51,7 @@ GitHub Releases에서 사용 중인 시스템에 맞는 패키지를 선택합�
 
 ### 2.2 Windows
 
-ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니다. CLI는 `tools/`에 있습니다. v1.4.4 정식 릴리스의 테스트 EXE와 검증 명령은 별도 전체 QA ZIP에 포함됩니다. 운영체제의 평판 또는 보안 경고가 표시될 수 있으므로, 다운로드 위치와 파일의 SHA-256을 확인한 뒤 조직의 보안 정책에 따라 실행 여부를 결정하십시오.
+ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니다. CLI는 `tools/`에 있습니다. v1.4.5 정식 릴리즈의 테스트 EXE와 검증 명령은 별도 전체 QA ZIP에 포함됩니다. 운영체제의 평판 또는 보안 경고가 표시될 수 있으므로, 다운로드 위치와 파일의 SHA-256을 확인한 뒤 조직의 보안 정책에 따라 실행 여부를 결정하십시오.
 
 ### 2.3 macOS Apple Silicon
 
@@ -79,13 +79,13 @@ ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니
 
 ## 4. 메인 화면 구성
 
-> **v1.4.5 후보 자동 검증 화면(정식 릴리즈 아님)** — 메인 화면, Mapping, RL, ILD, ICN, Eye 및 TDR은 실제 Windows ARM64 Native offscreen QA 캡처이며 IL/NEXT/FEXT는 실제 Linux offscreen Export 검증 자료입니다. 후보 실행 파일의 버전 표시는 아직 1.4.4입니다. 모든 입력은 합성 데이터이며 OS, DPI와 창 크기에 따라 배치가 다를 수 있습니다. [이미지 출처](images/README.md).
+> **v1.4.5 배포 전 자동 검증 화면(최종 배포 패키지 검증 자료 아님)** — 메인 화면, Mapping, RL, ILD, ICN, Eye 및 TDR은 실제 Windows ARM64 Native offscreen QA 캡처이며 IL/NEXT/FEXT는 실제 Linux offscreen Export 검증 자료입니다. 후보 실행 파일의 버전 표시는 아직 1.4.4입니다. 모든 입력은 합성 데이터이며 OS, DPI와 창 크기에 따라 배치가 다를 수 있습니다. [이미지 출처](images/README.md).
 
 ![SParamView 후보 메인 화면 (표시 버전 1.4.4)](images/01_Main_Window.png)
 
 ### 4.1 상단 바로가기
 
-v1.4.5 후보 소스에는 다음 상단 버튼이 유지됩니다. 위 이미지는 후보 QA 캡처이며, OS, DPI 및 창 크기에 따라 배치가 달라질 수 있습니다.
+v1.4.5에는 다음 상단 버튼이 유지됩니다. 위 이미지는 후보 QA 캡처이며, OS, DPI 및 창 크기에 따라 배치가 달라질 수 있습니다.
 
 - **+ Open Touchstone**: Touchstone 파일 열기
 - **Open Project**: `.siproject` 프로젝트 열기
@@ -438,7 +438,7 @@ Schema 1의 `.siproject` JSON 파일에는 분석 설정, Revision 이름, Chann
 
 모든 원본을 검증하고 임시 Workspace에 Import한 뒤 활성 프로젝트를 교체합니다. 원본 위치 지정 취소 또는 Import 실패 시 임시 프로젝트가 활성화되지 않습니다. 단, 저장되지 않은 변경 사항 확인에서 Save를 선택하면 이전 프로젝트가 저장될 수 있습니다. 저장된 SHA-256과 현재 원본이 다르거나 저장된 포트가 유효하지 않으면 기존 Mapping을 폐기하고 자동 검출을 다시 수행하며 확인/검토 상태를 해제합니다. 분석 전 Mapping을 다시 검토하고 확인하십시오. 저장된 해시가 없는 이전 프로젝트는 현재 원본을 검증하지만 과거 원본과 동일한지는 확인할 수 없습니다.
 
-### 14.3 프로젝트 및 Limit Preset 크기 (v1.4.5 후보)
+### 14.3 프로젝트 및 Limit Preset 크기 (v1.4.5)
 
 프로젝트 JSON과 Limit Preset JSON(Rules > Save Preset... / Load Preset...)은 읽기와 저장에 16 MiB(16,777,216 bytes) 파일 크기 제한을 적용합니다. 정확히 제한 크기인 파일은 크기 검사에서 허용되지만 유효한 JSON 및 해당 형식/Schema 조건을 충족해야 합니다. 크기 초과 출력은 대상 파일을 열기 전에 거부하므로 기존 정상 파일은 보존되고 새로운 초과 크기 파일도 생성되지 않습니다. 읽기 시 크기를 확인하고 최대 제한 크기보다 1 byte 많은 양까지만 읽으며, 크기 초과·읽기 실패·잘못된 JSON 또는 객체가 아닌 JSON은 설정 적용 전에 거부합니다. Preset은 Limit, 목표 임피던스, TDR Limit 및 허용 오차를 저장하며 전체 프로젝트는 저장하지 않습니다. 자동 잘림을 기대하지 말고 저장할 설정/Mapping의 크기를 줄이십시오.
 
@@ -455,7 +455,7 @@ Schema 1의 `.siproject` JSON 파일에는 분석 설정, Revision 이름, Chann
 - Graphs
 - Raw trace data (large)
 
-Raw trace data는 파일 크기가 크게 증가할 수 있습니다. Summary, Detailed results, Graphs는 초기 선택 상태이며 Raw trace data는 초기 미선택 상태입니다. 내보내기는 마지막 완료 분석의 결과/설정과 현재 Plot Snapshot을 사용하며 수정된 설정으로 새 분석을 수행하지 않습니다. XLSX 생성 및 자동 출력 시험만으로 모든 Microsoft Excel 또는 LibreOffice 버전의 호환성이 입증되지는 않습니다. 현재 최종 후보의 실제 스프레드시트 실행 검증은 미완료 상태입니다.
+Raw trace data는 파일 크기가 크게 증가할 수 있습니다. Summary, Detailed results, Graphs는 초기 선택 상태이며 Raw trace data는 초기 미선택 상태입니다. 내보내기는 마지막 완료 분석의 결과/설정과 현재 Plot Snapshot을 사용하며 수정된 설정으로 새 분석을 수행하지 않습니다. XLSX 생성 및 자동 출력 시험만으로 모든 Microsoft Excel 또는 LibreOffice 버전의 호환성이 입증되지는 않습니다. 실제 스프레드시트 호환성은 전수 검증되지 않았습니다.
 
 ### 15.2 Plot PNG
 
@@ -567,7 +567,7 @@ SParamView 소스는 MIT License로 배포됩니다. Third-party component와 fo
 
 ## 22. 문서 검증 근거
 
-v1.2.1에서 도입된 과거 기능은 [v1.2.1 릴리스 노트](Release_1.2.1.md)와 다음 소스 자료를 참고했습니다. 현재 버전은 [v1.4.4 릴리스 노트](Release_1.4.4.md), [임시 캐시 정리](Temporary_Cache_Cleanup.md), [변경 이력](Revision_History.md) 및 [v1.4.4 소스](https://github.com/july-rust/SParamView-Public/tree/v1.4.4)를 참고하십시오. 이전 v1.2.4a 검증 기록은 [이전 릴리스 노트](Release_1.2.4a.md)에 보존되어 있습니다.
+v1.2.1에서 도입된 과거 기능은 [v1.2.1 릴리스 노트](Release_1.2.1.md)와 다음 소스 자료를 참고했습니다. 현재 버전은 [v1.4.5 릴리즈 노트](Release_1.4.5.md), [임시 캐시 정리](Temporary_Cache_Cleanup.md), [변경 이력](Revision_History.md) 및 [v1.4.5 소스](https://github.com/july-rust/SParamView-Public/tree/v1.4.5)를 참고하십시오. 이전 v1.2.4a 검증 기록은 [이전 릴리스 노트](Release_1.2.4a.md)에 보존되어 있습니다.
 
 - [TDR 초기 축 범위 및 자동 스케일](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/plot.cpp)
 - [그래프 조작 및 초기 화면 복귀](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/navigation.cpp)
@@ -614,7 +614,7 @@ Eye Diagram에 기존 개별 표시와 함께 **그래프 3개 모두** 옵션�
 
 ## 24. 분석 기능별 계산 원리 및 실무 사용법 (v1.4.3)
 
-이 장은 v1.4.3 수치 계산 설명을 유지하면서 명시된 범위의 v1.4.5 후보 수정 사항(ICN 적분, Eye 검증 등)을 설명합니다. 실제 구현된 C++ 동작에 대한 설명이며 IEEE 적합성 시험 방법이 아닙니다. 후보 버전은 아직 릴리즈되지 않았습니다. 계산 예시는 수식 이해를 위한 가상 수치이며 아래 화면의 측정 결과가 아닙니다. 화면은 합성 QA 데이터로 생성하며 [이미지 출처](images/README.md)를 참고하십시오. 과거 Tag 소스 링크는 v1.4.4를 포함하여 해당 공식 배포 버전을 가리킵니다. 실제 화면 캡처 버전은 별도로 명시합니다. 25장에 유지보수 변경 사항을 설명합니다. 내부 연산은 Hz, s, V, Ω를 사용하고 GUI에서는 GHz, ns/ps, mV, dB 등으로 표시합니다.
+이 장은 v1.4.3 수치 계산 설명을 유지하면서 명시된 범위의 v1.4.5 수정 사항(ICN 적분, Eye 검증 등)을 설명합니다. 실제 구현된 C++ 동작에 대한 설명이며 IEEE 적합성 시험 방법이 아닙니다. 계산 예시는 수식 이해를 위한 가상 수치이며 아래 화면의 측정 결과가 아닙니다. 화면은 합성 QA 데이터로 생성하며 [이미지 출처](images/README.md)를 참고하십시오. 과거 Tag 소스 링크는 v1.4.4를 포함하여 해당 공식 배포 버전을 가리킵니다. 실제 화면 캡처 버전은 별도로 명시합니다. 25장에 유지보수 변경 사항을 설명합니다. 내부 연산은 Hz, s, V, Ω를 사용하고 GUI에서는 GHz, ns/ps, mV, dB 등으로 표시합니다.
 
 ### 24.1 Touchstone 데이터와 Channel Mapping
 
@@ -734,7 +734,7 @@ $$e_{\rm RMS}=\sqrt{\frac1B\sum_i\frac{f_{i+1}-f_i}{3}(e_i^2+e_ie_{i+1}+e_{i+1}^
 
 $$P(f)=2\sigma_V^2 T\mathrm{sinc}^2(\pi fT)\exp[-(2\pi f\sigma_t)^2]\frac1{1+(f/f_{\rm RX})^2}.$$
 
-NRZ PSD, Gaussian Edge Power Weighting 및 RX Power Response를 곱하며 0 Hz 이상의 주파수만 적분하고 계수 2를 중복 적용하지 않습니다. 각 경로의 전달 응답 $H_k(f)$에 대해 출력 PSD는 $P_k(f)=|H_k(f)|^2P(f)$입니다. Power Sum은 가중 전의 $10\log_{10}\sum_k|H_k|^2$이며 −300 dB는 화면과 CSV Power dB Curve의 하한일 뿐 Noise에 더하는 값이 아닙니다. PSD 그래프는 mV²/GHz 단위이며 1 V²/Hz = $10^{15}$ mV²/GHz입니다. 현재 후보는 과거 끝점 사다리꼴 적분 대신 연속 Weighted PSD를 적응형 Gauss–Legendre 적분합니다. H의 실수부와 허수부를 각각 선형 보간한 뒤 크기를 제곱합니다. Symbol Rate, RX 및 0이 아닌 Gaussian Edge 스케일로 초기 분할하고 $|q_8-q_4|\le 2\times10^{-11}\max(q_8,q_4)$이면 수용, 아니면 이분합니다. 최대 깊이 20, 전체 Panel 4,194,304개 제한을 적용합니다. 다중 경로 PSD Sample 공유(최대 65,536 구간)는 경로별 전달함수와 Refinement 판정을 유지합니다. 수렴 실패 또는 계산량 초과는 오류이며 국소 수렴 기준은 전체 물리 오차 한계가 아니고 관측되지 않은 응답은 복원하지 않습니다.
+NRZ PSD, Gaussian Edge Power Weighting 및 RX Power Response를 곱하며 0 Hz 이상의 주파수만 적분하고 계수 2를 중복 적용하지 않습니다. 각 경로의 전달 응답 $H_k(f)$에 대해 출력 PSD는 $P_k(f)=|H_k(f)|^2P(f)$입니다. Power Sum은 가중 전의 $10\log_{10}\sum_k|H_k|^2$이며 −300 dB는 화면과 CSV Power dB Curve의 하한일 뿐 Noise에 더하는 값이 아닙니다. PSD 그래프는 mV²/GHz 단위이며 1 V²/Hz = $10^{15}$ mV²/GHz입니다. v1.4.5는 과거 끝점 사다리꼴 적분 대신 연속 Weighted PSD를 적응형 Gauss–Legendre 적분합니다. H의 실수부와 허수부를 각각 선형 보간한 뒤 크기를 제곱합니다. Symbol Rate, RX 및 0이 아닌 Gaussian Edge 스케일로 초기 분할하고 $|q_8-q_4|\le 2\times10^{-11}\max(q_8,q_4)$이면 수용, 아니면 이분합니다. 최대 깊이 20, 전체 Panel 4,194,304개 제한을 적용합니다. 다중 경로 PSD Sample 공유(최대 65,536 구간)는 경로별 전달함수와 Refinement 판정을 유지합니다. 수렴 실패 또는 계산량 초과는 오류이며 국소 수렴 기준은 전체 물리 오차 한계가 아니고 관측되지 않은 응답은 복원하지 않습니다.
 
 $V_k(f_j)=\sqrt{\int_{f_{\rm start}}^{f_j}|H_k(f)|^2P(f)\,df},\quad V_{\rm total}=\sqrt{V_{\rm NEXT}^2+V_{\rm FEXT}^2}.$
 
@@ -742,7 +742,7 @@ $V_k(f_j)=\sqrt{\int_{f_{\rm start}}^{f_j}|H_k(f)|^2P(f)\,df},\quad V_{\rm total
 
 Auto 조건은 요청 시작 = 0 Hz; Cap=min(10 GHz, 측정 최대 주파수), Symbol Rate=min(4.5 GBd, Cap/1.5), TX 400 mVpp, Rise Time 30 ps, RX Bandwidth=Cap입니다. 실제 회로의 TX 조건을 자동 추출한 값이 아닙니다. Auto 성공 시 실제 설정 및 경로를 Manual 영역에 반영하며 수정하지 않은 수치의 계산 정밀도를 유지합니다. Manual 입력 단위는 GBd, mVpp, ps, 주파수/RX GHz입니다. 요청/측정 대역 교집합을 적분하고 경계점을 보간합니다. 대역이 잘리거나 실제 시작 >0 Hz이면 WARNING / Band-limited이며 누락 DC 및 대역 밖 Noise는 외삽하지 않습니다. 양의 폭 교집합 부재, 중복/비호환 경로, 비유한 입력, Grid 불일치, Stimulus/Response Reference 불일치(상대 차이 >1e-9)는 거부합니다. Baud, Vpp, RX Bandwidth는 양수, Rise Time은 0 이상입니다. Source 262,144개 주파수 및 경로×Bin 2,097,152개 제한입니다. 입력 변경 시 기존 결과와 Export는 무효화되므로 재실행합니다. 같은 조건에서는 결과가 낮을수록 유리하지만 보편적인 ICN 합격 Limit 또는 IEEE/SNIA 적합성을 의미하지 않습니다.
 
-**그래프 및 Export.** 주파수 축은 GHz입니다. Power Sum은 가중 전 NEXT/FEXT Group, Weighted PSD는 Group과 경로별 mV²/GHz, Cumulative RMS는 Group/Total/경로별 mV입니다. Cumulative RMS는 실제 시작에서 0, 감소하지 않으며 마지막 점은 보고 RMS와 동일합니다. 급증 대역의 기여를 확인합니다. Mapping, 방향, Reference, 실제 대역, TX/RX, 경로 집합을 동일하게 비교합니다. VALID/WARNING 결과만 Export 가능하며 CSV에는 SHA, Revision, Mapping/Settings Identity, Algorithm/Version, Mode, 방향, 요청/실제 대역과 전기 조건(Hz, baud, V, s), 경로 ID/유형/Parameter/RMS/기여율이 포함됩니다. 데이터 열은 Frequency_GHz, NEXT/FEXT_Power_dB, NEXT/FEXT_PSD_V2_per_Hz, NEXT/FEXT/Total_Cumulative_RMS_mV 및 경로별 PSD V²/Hz / RMS mV입니다. 그래프와 CSV의 PSD 단위가 다릅니다. PNG는 선택된 Metadata와 현재 그래프 기록이며 전체 수치 자료가 아닙니다. 두 형식은 Protected Save를 사용합니다. Generic IID NRZ/RSS는 상관된 Coherent Crosstalk, PAM4, 실제 PHY별 Filter/Equalization, COM 및 측정 BER을 모델링하지 않습니다. v1.4.4 부록의 ADV-01 미해결 상태는 과거 기록이며 현재 후보는 수정 적분을 적용하고 합성 검증 범위만 보증합니다.
+**그래프 및 Export.** 주파수 축은 GHz입니다. Power Sum은 가중 전 NEXT/FEXT Group, Weighted PSD는 Group과 경로별 mV²/GHz, Cumulative RMS는 Group/Total/경로별 mV입니다. Cumulative RMS는 실제 시작에서 0, 감소하지 않으며 마지막 점은 보고 RMS와 동일합니다. 급증 대역의 기여를 확인합니다. Mapping, 방향, Reference, 실제 대역, TX/RX, 경로 집합을 동일하게 비교합니다. VALID/WARNING 결과만 Export 가능하며 CSV에는 SHA, Revision, Mapping/Settings Identity, Algorithm/Version, Mode, 방향, 요청/실제 대역과 전기 조건(Hz, baud, V, s), 경로 ID/유형/Parameter/RMS/기여율이 포함됩니다. 데이터 열은 Frequency_GHz, NEXT/FEXT_Power_dB, NEXT/FEXT_PSD_V2_per_Hz, NEXT/FEXT/Total_Cumulative_RMS_mV 및 경로별 PSD V²/Hz / RMS mV입니다. 그래프와 CSV의 PSD 단위가 다릅니다. PNG는 선택된 Metadata와 현재 그래프 기록이며 전체 수치 자료가 아닙니다. 두 형식은 Protected Save를 사용합니다. Generic IID NRZ/RSS는 상관된 Coherent Crosstalk, PAM4, 실제 PHY별 Filter/Equalization, COM 및 측정 BER을 모델링하지 않습니다. v1.4.4 부록의 ADV-01 미해결 상태는 과거 기록이며 v1.4.5는 수정 적분을 적용하고 합성 검증 범위만 보증합니다.
 
 구현 근거: [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/icn.cpp), [ICN 수치 검증 기록](Channel_Analysis_ICN_012_06.md).
 
@@ -770,7 +770,7 @@ FFT Length는 1024~65536의 2의 거듭제곱, Samples/UI는 8~128의 2의 거�
 
 $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k])\}.$$
 
-입력 $x$는 $N/M$ Bit의 유한 NRZ Frame을 반복합니다. Alternating은 0부터 시작하고 PRBS7은 0x7f Register에서 시작한 127 Bit 수열을 Frame 길이에서 절단합니다. CustomBits는 16~N/M개의 0/1 Bit를 반복합니다. 최종 Frame에 High/Low가 각각 8개 이상 있어야 합니다. Frame 길이가 Pattern 주기의 정수배가 아니어도 Frame 자체를 원형 반복합니다. Unit Pulse는 첫 $M$개 샘플이 1, 이후가 0인 신호를 동일 전달 함수에 통과시킵니다. Impulse 에너지 최대 샘플 Index $d$에 대한 $d\Delta t$는 원형 Frame 정렬 지연입니다. 현재 후보는 Cap 이내의 원본 측정 샘플이 9개 이상이며 크기 및 근사 선형 주 위상 증분 조건(증분 절댓값 0.8 pi 이하)을 만족할 때만 별도의 조건부 위상 기울기 지연을 표시하되 절대 전파 지연을 인증하지 않습니다. 미측정 DC 및 저주파 Pole은 확인할 수 없습니다. 식별 가능한 선형 위상 지연이 Frame 길이의 1/4을 초과하면 차단합니다. 표본 사이 위상 랩으로 절대 지연을 식별할 수 없는 경우에는 인증하지 않습니다. 이는 유한 주기 Convolution이며 긴 무작위 패턴이나 측정 Jitter 분포가 아닙니다.
+입력 $x$는 $N/M$ Bit의 유한 NRZ Frame을 반복합니다. Alternating은 0부터 시작하고 PRBS7은 0x7f Register에서 시작한 127 Bit 수열을 Frame 길이에서 절단합니다. CustomBits는 16~N/M개의 0/1 Bit를 반복합니다. 최종 Frame에 High/Low가 각각 8개 이상 있어야 합니다. Frame 길이가 Pattern 주기의 정수배가 아니어도 Frame 자체를 원형 반복합니다. Unit Pulse는 첫 $M$개 샘플이 1, 이후가 0인 신호를 동일 전달 함수에 통과시킵니다. Impulse 에너지 최대 샘플 Index $d$에 대한 $d\Delta t$는 원형 Frame 정렬 지연입니다. v1.4.5는 Cap 이내의 원본 측정 샘플이 9개 이상이며 크기 및 근사 선형 주 위상 증분 조건(증분 절댓값 0.8 pi 이하)을 만족할 때만 별도의 조건부 위상 기울기 지연을 표시하되 절대 전파 지연을 인증하지 않습니다. 미측정 DC 및 저주파 Pole은 확인할 수 없습니다. 식별 가능한 선형 위상 지연이 Frame 길이의 1/4을 초과하면 차단합니다. 표본 사이 위상 랩으로 절대 지연을 식별할 수 없는 경우에는 인증하지 않습니다. 이는 유한 주기 Convolution이며 긴 무작위 패턴이나 측정 Jitter 분포가 아닙니다.
 
 각 위상 $p=0,\ldots,M-1$에서 High Bit의 최소 수신값 $H_{\min}(p)=\min_{b_i=1}y[(iM+d+p)\bmod N]$, Low Bit의 최대 수신값 $L_{\max}(p)=\max_{b_i=0}y[(iM+d+p)\bmod N]$를 계산합니다.
 
@@ -886,18 +886,18 @@ v1.2.0의 기능별 소스 분할은 내부 코드 구조 변경입니다. 사�
 - **수치 데이터 형식:** Hz/kHz/MHz/GHz, RI/MA/DB, Full/Lower/Upper 행렬, 포트 기준 임피던스, 2포트 순서 및 Mixed-Mode 순서 중 구현된 S-파라미터 범위를 지원합니다. P/N 및 Near/Far의 물리적 연결은 원본과 비교해 확인해야 합니다.
 - **포트 이름:** `! Port 1 = J1-A1 NET_P` 및 제조사 확장 `! Port1_J1_A1::NET_P` 주석을 읽습니다. `!.DiffChannels`는 공식 Touchstone 키워드가 아닌 제조사 주석으로, `[Mixed-Mode Order]`와 구별합니다. 포트 인덱스·NET·컴포넌트/핀·극성이 불일치하면 자동 확정하지 않고 수동 확인을 요구합니다.
 - **캐시:** v1.3.0에서 캐시 메타데이터 형식을 변경하여 이전 버전의 빈 포트 이름이 재사용되지 않도록 했습니다. 종료 시 임시 캐시를 안전하게 정리하는 v1.2.5 정책은 유지합니다.
-- **Windows 압축 배포본:** 최상위 EXE는 `SParamView.exe` 하나이며 Qt와 필수 MSVC DLL은 실행파일 옆에 둡니다. CLI는 `tools/si_cli.exe`에 유지합니다. 2장에서 설명한 v1.4.4 정식 릴리스의 테스트 실행파일(`tests/si_*.exe`)과 `Run_Windows_Verification.cmd`는 별도 전체 QA ZIP에 포함하며 일반 사용자 ZIP에는 포함하지 않습니다.
+- **Windows 압축 배포본:** 최상위 EXE는 `SParamView.exe` 하나이며 Qt와 필수 MSVC DLL은 실행파일 옆에 둡니다. CLI는 `tools/si_cli.exe`에 유지합니다. 2장에서 설명한 v1.4.5 정식 릴리즈의 테스트 실행파일(`tests/si_*.exe`)과 `Run_Windows_Verification.cmd`는 별도 전체 QA ZIP에 포함하며 일반 사용자 ZIP에는 포함하지 않습니다.
 
 규격 출처: [IBIS Touchstone v2.1 공식 문서](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). [v1.3.0 CI 검증](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
 
 
-## 25. v1.4.4 — 파일 무결성, 포함 경계 및 Fail-Closed 동작
+## 25. v1.4.4 / v1.4.5 — 파일 무결성, 포함 경계 및 Fail-Closed 동작
 
 - **원본 검증:** 파일 크기와 수정 시각이 같아도 모든 명시적 Import 및 프로젝트 복원에서 전체 SHA-256을 확인합니다. 이전에 열린 Revision은 기존 데이터 Snapshot입니다. 변경분을 분석하려면 원본을 다시 열고 Mapping을 확인하십시오.
 - **Cache v8:** 열기 시 헤더·메타데이터·전체 Payload를 검증하고 사용 직전 Trace Slice를 확인합니다. 기존 버전 또는 손상 캐시는 검증된 원본으로 재생성하며 원본이 없거나 읽을 수 없으면 Import를 차단합니다. 체크섬은 우발적 손상 검출용이며 체크섬을 다시 계산하는 고의적 변조의 인증 수단은 아닙니다. 프로젝트 형식 및 캐시 소유권은 유지합니다.
 - **Margin:** RL/NEXT/FEXT는 $M=L-D$, IL은 $M=D-L$입니다. $D=20\log_{10}|S|$, $L$은 Limit입니다. 유한 dB의 반올림 허용 범위는 $8\epsilon\max(1,|D|,|L|)$로 double Machine Epsilon을 이용합니다. 이 범위 안의 Margin만 0으로 정규화합니다. RL -1 dB 및 IL -6 dB가 각각 Limit과 같으면 OK, 0.00000001 dB의 실제 위반은 NG입니다. 화면 표시 자릿수로 반올림한 값을 판정에 사용하지 않습니다. 0 Transfer의 -무한대 dB는 IL에서 NG, RL/Coupling 상한 조건에서는 OK가 될 수 있습니다.
 - **실패한 요청:** 새 Quick Analysis 재계산 전에 이전 결과를 제거합니다(동일한 완료 요청은 결과 재사용 가능). 고급 분석의 Invalid/Error/Stale/Cancelled 상태는 이전 결과를 제거하고 정상 Export를 비활성화합니다. 메인 창에서 설정만 바꾼 경우 마지막 완료 분석 조건을 참조하므로 새 분석 결과로 해석하지 마십시오. N/A는 PASS가 아니며 파일 읽기/저장 오류는 작업 실패로 전기적 Limit 판정과 다릅니다. CLI 오류는 0이 아닌 종료 코드를 반환합니다.
 - **파일 보호:** CLI `channel`은 별도의 `.csv` 출력이 필요하며 입력/출력 경로가 같으면 오류 종료하고 원본 Touchstone을 보존합니다. 보호 경로 검사는 최종 경로 구성 요소가 Symbolic Link인 경우(끊어진 링크 포함), 일반 파일이 아닌 대상, 정규화된 동일 경로 및 기존 동일 파일(Hard Link 포함)을 차단합니다. Windows는 대소문자를 무시한 경로 비교도 수행합니다. Raw/Mapping CSV는 대상 파일시스템의 전용 Staging을 사용합니다. 프로젝트 및 Preset 저장은 직접 쓰기 Fallback을 사용하지 않는 보호된 QSaveFile을 사용합니다. 검증된 취소, Short Write 및 최종 교체 실패 시 이전 파일과 별도의 `.tmp` 파일을 보존합니다. 모든 동시 파일시스템 변경, 하드웨어 장애 또는 전원 손실까지 보장하는 것은 아닙니다.
-- **성능 및 한계:** 전체 원본·Cache 검증에 따른 Import/Reopen 시간이 증가할 수 있습니다. GUI Cache는 독립 잠금으로 보호되는 전용 Session에 속합니다. 확인된 Workspace 전환 또는 정상 종료 시 Worker Handle을 해제한 뒤 소유 Cache를 정리하며 다음 실행으로 정리가 지연될 수 있습니다. 원본, 저장 프로젝트, Preset 및 출력은 임시 Session 외부에 보관하십시오. 명시적으로 지정한 CLI Cache 디렉터리는 사용자 관리 대상으로 명령 종료 시 삭제하지 않습니다. [021 검증 기록](021_Source_Cache_Integrity.md)을 참조하십시오. ADV-01(ICN 희소 적분), EYE-01(Aliasing) 미해결 설명은 과거 v1.4.4 릴리즈의 상태이며 이후 후보의 범위별 수정 상태를 뜻하지 않습니다. PHY 적합성, 계측 BER, 실제 제품 S36P 계측 상관성 및 모든 장애 검증을 인증하지 않으며 v1.4.5 최종 릴리즈 검증은 미완료 상태입니다.
+- **성능 및 한계:** 전체 원본·Cache 검증에 따른 Import/Reopen 시간이 증가할 수 있습니다. GUI Cache는 독립 잠금으로 보호되는 전용 Session에 속합니다. 확인된 Workspace 전환 또는 정상 종료 시 Worker Handle을 해제한 뒤 소유 Cache를 정리하며 다음 실행으로 정리가 지연될 수 있습니다. 원본, 저장 프로젝트, Preset 및 출력은 임시 Session 외부에 보관하십시오. 명시적으로 지정한 CLI Cache 디렉터리는 사용자 관리 대상으로 명령 종료 시 삭제하지 않습니다. [021 검증 기록](021_Source_Cache_Integrity.md)을 참조하십시오. ADV-01(ICN 희소 적분), EYE-01(Aliasing) 미해결 설명은 과거 v1.4.4 릴리즈의 상태이며 v1.4.5의 범위별 수정 상태를 뜻하지 않습니다. PHY 적합성, 계측 BER, 실제 제품 S36P 계측 상관성 및 모든 장애 검증을 인증하지 않으며 [v1.4.5 릴리즈 노트](Release_1.4.5.md)에 명시된 승인 범위에서 정식 릴리즈 검증을 완료했습니다.
 
-[릴리스 노트](Release_1.4.4.md) · [캐시 정책](Temporary_Cache_Cleanup.md).
+[릴리즈 노트](Release_1.4.5.md) · [캐시 정책](Temporary_Cache_Cleanup.md).
