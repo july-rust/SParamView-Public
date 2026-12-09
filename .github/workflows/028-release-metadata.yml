@@ -1,0 +1,79 @@
+name: 028 v1.4.5 release description correction (one-time)
+on:
+  push:
+    branches: [docs/028-release-metadata]
+    paths:
+      - '.github/workflows/028-release-metadata.yml'
+permissions:
+  contents: read
+concurrency:
+  group: sparamview-v145-description-correction
+  cancel-in-progress: false
+jobs:
+  description:
+    if: github.repository == 'july-rust/SParamView-Public' && github.ref == 'refs/heads/docs/028-release-metadata'
+    name: Correct existing release description only
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: '25d2a699ddcc8c5a8e8c4e208cb8032501810f49'
+          persist-credentials: false
+      - name: Verify identity, update body, verify preserved assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, subprocess
+
+          repo = 'july-rust/SParamView-Public'
+          endpoint = 'repos/' + repo
+          release_id = 474568922
+          release_sha = '50d21443f5c4b52b04e3662f5761fd7eec6f9afc'
+          expected_assets = [[853208315,"README_FIRST_v1.4.5.txt",4059,"sha256:de0e18c3715a916ef1b103a9325962d744f06acb9125800216ea42175a191cd8"],[853208374,"README_FIRST_v1.4.5.txt.sha256",90,"sha256:74b18dca1ea3135bc877b654a4d9d903656d896bce65cc604ffd505be286ed11"],[853208427,"SParamView_Qt_6.8.5_Corresponding_Source.tar.gz",67376502,"sha256:89ddf2743fa19238123ef513957c4e1f92b2a247f0ba2a93e3ab5a1cc334621b"],[853208640,"SParamView_Qt_6.8.5_Corresponding_Source.tar.gz.json",452,"sha256:a343d3a05dac3c572ebfb945690c663b6113c18e8d7c39a0e232c4443ac460d1"],[853208698,"SParamView_Qt_6.8.5_Corresponding_Source.tar.gz.json.sha256",119,"sha256:e4d63c8a1cf1d94f25df2cd602cbce17786603b8f644371974f90de6fa1d1f17"],[853208761,"SParamView_Qt_6.8.5_Corresponding_Source.tar.gz.sha256",114,"sha256:95e21d1aeac729d72028cb72c53dc8fdb7cf77a0867af375b30b0e1196354da8"],[853208805,"SParamView_User_Guide_EN_v1.4.5.md",94029,"sha256:7a456f382abf4c838a0c52c7f35ab6d02b609c64411e6643a5bd2881101a5ca1"],[853208901,"SParamView_User_Guide_EN_v1.4.5.md.sha256",101,"sha256:75cbeb2c40dee76c3909a16d0650ecf6b7758103f98fcf00601f9aa6a59cf5c8"],[853209000,"SParamView_User_Guide_KO_v1.4.5.md",104057,"sha256:12d5edce7ce1699940dd9c787f111cda93caa6774f6d6657fcbc013f6eb3d6ac"],[853209084,"SParamView_User_Guide_KO_v1.4.5.md.sha256",101,"sha256:fe0e1fae94556b33643284e62e3dc7acecd73332dbd019d8466e83c1010027e7"],[853209157,"SParamView_Windows_ARM64_QA_v1.4.5.zip",37997942,"sha256:d6bf8f3b8c753f2bc42c0b21c210316096d7e0c296d9090a726521a2cb7a2169"],[853209248,"SParamView_Windows_ARM64_QA_v1.4.5.zip.sha256",105,"sha256:750e63eb8f1b6b56ba2aad500599ddea3b651ec3e2cc83f0af4edb2f062490ec"],[853209305,"SParamView_Windows_ARM64_v1.4.5.zip",21117892,"sha256:9290949e61a440ece7eb58eb15b690c1daf07b3f635febfda77123e32ce9f8cb"],[853209421,"SParamView_Windows_ARM64_v1.4.5.zip.sha256",102,"sha256:0c5c6416972e180d68a2591890836a87fc6035ca5a5fcbbde337b289d2f8040b"],[853209516,"SParamView_Windows_x64_QA_v1.4.5.zip",41783446,"sha256:b69b829a402fd7a0c4bcb7547254cd9fe62da5d75e072c74c93e7289db1fe947"],[853209638,"SParamView_Windows_x64_QA_v1.4.5.zip.sha256",103,"sha256:0702aa52d904fe9e2658ca8c4d958db63fac381a48dd44c75ca9c40b356a07b3"],[853209706,"SParamView_Windows_x64_v1.4.5.zip",24456254,"sha256:981866824e19e312bf440a2598dba39291d68ab2d34e39bd939ecbd0fed0bc81"],[853209852,"SParamView_Windows_x64_v1.4.5.zip.sha256",100,"sha256:3bb8d738137d5f4e2a24d0b5919cf946dd3b2fe4e34191afa3317daf4fab4c3e"],[853209929,"SParamView_macOS_AppleSilicon_arm64_v1.4.5.dmg",23734680,"sha256:97009652cb5fbe934cd70d001e1897852b877c8898d33a8968c4ee9e4f5efcce"],[853210067,"SParamView_macOS_AppleSilicon_arm64_v1.4.5.dmg.sha256",113,"sha256:97bbd58abe75cdfced49f471f9f5ad6396177e2b2374e4a04463df807245c75e"],[853210140,"SParamView_macOS_AppleSilicon_arm64_v1.4.5.zip",20357472,"sha256:bd987ae225ae03d7ea59fe5ea882d98f721f640c6c088d6549658a78a87b1ce7"],[853210318,"SParamView_macOS_AppleSilicon_arm64_v1.4.5.zip.sha256",113,"sha256:1f79ae584d4cd28499789a930dc0b7e278d74255c45b5d0b4d18b1fd67d43e0d"],[853210365,"SParamView_v1.4.5_Release_Status_FINAL.json",3695,"sha256:d10d8353373ceafe50b5183cc3fd643e25d731dee6691a40e6b4f0e4ddfc9786"],[853210439,"SParamView_v1.4.5_Release_Status_FINAL.json.sha256",110,"sha256:c10dfefb64f501088d8e66501585ea4ee37a42cc9844a85ebd55171e4ca790e7"],[853210493,"SParamView_v1.4.5_Validation_Evidence.zip",11473783,"sha256:186c94a326fd5ec7d5dc0c960126c0ca937285a4ef9681f4c82eabcdea149b66"],[853210618,"SParamView_v1.4.5_Validation_Evidence.zip.sha256",108,"sha256:85d53d914c16ea2377d5abb681e8eaeec4b85d67cbe0df889257ff661e797c1e"]]
+
+          def get(path):
+              return json.loads(subprocess.check_output(['gh', 'api', path], text=True))
+
+          def inventory(release):
+              return sorted([[a['id'], a['name'], a['size'], a.get('digest')] for a in release['assets']])
+
+          def validate(release):
+              assert release['id'] == release_id and release['tag_name'] == 'v1.4.5'
+              assert release['target_commitish'] == release_sha
+              assert not release['draft'] and not release['prerelease']
+              assert inventory(release) == expected_assets, 'asset identity changed'
+              ref = get(endpoint + '/git/ref/tags/v1.4.5')['object']
+              assert ref['type'] == 'commit' and ref['sha'] == release_sha
+              assert get(endpoint + '/releases/latest')['id'] == release_id
+
+          old = get(endpoint + '/releases/' + str(release_id))
+          validate(old)
+          body = pathlib.Path('docs/Release_1.4.5.md').read_text(encoding='utf-8')
+          assert body.startswith('# SParamView v1.4.5 — Official Release\n')
+          root = 'https://github.com/' + repo + '/blob/'
+          def absolute(match):
+              label, path = match.groups()
+              if path.startswith(('https://', 'http://', '#', 'mailto:')):
+                  return match.group(0)
+              if path == 'qualification/022_Final_Release_Receipt.json':
+                  return '[' + label + '](' + root + 'v1.4.5/docs/' + path + ')'
+              target = path.removeprefix('../') if path.startswith('../') else 'docs/' + path
+              return '[' + label + '](' + root + 'main/' + target + ')'
+          body = re.sub(r'\[([^\]]+)\]\(([^)\n]+)\)', absolute, body)
+          if old['body'] != body:
+              assert old['body'].startswith('# SParamView v1.4.5 — release candidate (unreleased)\n'), 'unexpected intervening description edit'
+              result = subprocess.run(
+                  ['gh', 'api', '--method', 'PATCH', endpoint + '/releases/' + str(release_id), '--input', '-'],
+                  input=json.dumps({'body': body}), text=True, capture_output=True, check=True)
+              assert json.loads(result.stdout)['body'] == body
+          new = get(endpoint + '/releases/' + str(release_id))
+          validate(new)
+          for field in ['id', 'tag_name', 'target_commitish', 'name', 'draft', 'prerelease', 'published_at', 'created_at']:
+              assert old[field] == new[field], field
+          assert new['body'] == body
+          print('PASS: release description corrected; 26 asset IDs/names/sizes/digests, tag, release status and dates unchanged.')
+          PY
