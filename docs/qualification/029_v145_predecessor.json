@@ -1,0 +1,169 @@
+{
+  "tag": "v1.4.5",
+  "release_id": 474568922,
+  "draft": false,
+  "prerelease": false,
+  "target_commitish": "50d21443f5c4b52b04e3662f5761fd7eec6f9afc",
+  "ref": {
+    "type": "commit",
+    "sha": "50d21443f5c4b52b04e3662f5761fd7eec6f9afc"
+  },
+  "assets": [
+    {
+      "name": "README_FIRST_v1.4.5.txt",
+      "id": 853208315,
+      "size": 4059,
+      "digest": "sha256:de0e18c3715a916ef1b103a9325962d744f06acb9125800216ea42175a191cd8"
+    },
+    {
+      "name": "README_FIRST_v1.4.5.txt.sha256",
+      "id": 853208374,
+      "size": 90,
+      "digest": "sha256:74b18dca1ea3135bc877b654a4d9d903656d896bce65cc604ffd505be286ed11"
+    },
+    {
+      "name": "SParamView_Qt_6.8.5_Corresponding_Source.tar.gz",
+      "id": 853208427,
+      "size": 67376502,
+      "digest": "sha256:89ddf2743fa19238123ef513957c4e1f92b2a247f0ba2a93e3ab5a1cc334621b"
+    },
+    {
+      "name": "SParamView_Qt_6.8.5_Corresponding_Source.tar.gz.json",
+      "id": 853208640,
+      "size": 452,
+      "digest": "sha256:a343d3a05dac3c572ebfb945690c663b6113c18e8d7c39a0e232c4443ac460d1"
+    },
+    {
+      "name": "SParamView_Qt_6.8.5_Corresponding_Source.tar.gz.json.sha256",
+      "id": 853208698,
+      "size": 119,
+      "digest": "sha256:e4d63c8a1cf1d94f25df2cd602cbce17786603b8f644371974f90de6fa1d1f17"
+    },
+    {
+      "name": "SParamView_Qt_6.8.5_Corresponding_Source.tar.gz.sha256",
+      "id": 853208761,
+      "size": 114,
+      "digest": "sha256:95e21d1aeac729d72028cb72c53dc8fdb7cf77a0867af375b30b0e1196354da8"
+    },
+    {
+      "name": "SParamView_User_Guide_EN_v1.4.5.md",
+      "id": 853208805,
+      "size": 94029,
+      "digest": "sha256:7a456f382abf4c838a0c52c7f35ab6d02b609c64411e6643a5bd2881101a5ca1"
+    },
+    {
+      "name": "SParamView_User_Guide_EN_v1.4.5.md.sha256",
+      "id": 853208901,
+      "size": 101,
+      "digest": "sha256:75cbeb2c40dee76c3909a16d0650ecf6b7758103f98fcf00601f9aa6a59cf5c8"
+    },
+    {
+      "name": "SParamView_User_Guide_KO_v1.4.5.md",
+      "id": 853209000,
+      "size": 104057,
+      "digest": "sha256:12d5edce7ce1699940dd9c787f111cda93caa6774f6d6657fcbc013f6eb3d6ac"
+    },
+    {
+      "name": "SParamView_User_Guide_KO_v1.4.5.md.sha256",
+      "id": 853209084,
+      "size": 101,
+      "digest": "sha256:fe0e1fae94556b33643284e62e3dc7acecd73332dbd019d8466e83c1010027e7"
+    },
+    {
+      "name": "SParamView_Windows_ARM64_QA_v1.4.5.zip",
+      "id": 853209157,
+      "size": 37997942,
+      "digest": "sha256:d6bf8f3b8c753f2bc42c0b21c210316096d7e0c296d9090a726521a2cb7a2169"
+    },
+    {
+      "name": "SParamView_Windows_ARM64_QA_v1.4.5.zip.sha256",
+      "id": 853209248,
+      "size": 105,
+      "digest": "sha256:750e63eb8f1b6b56ba2aad500599ddea3b651ec3e2cc83f0af4edb2f062490ec"
+    },
+    {
+      "name": "SParamView_Windows_ARM64_v1.4.5.zip",
+      "id": 853209305,
+      "size": 21117892,
+      "digest": "sha256:9290949e61a440ece7eb58eb15b690c1daf07b3f635febfda77123e32ce9f8cb"
+    },
+    {
+      "name": "SParamView_Windows_ARM64_v1.4.5.zip.sha256",
+      "id": 853209421,
+      "size": 102,
+      "digest": "sha256:0c5c6416972e180d68a2591890836a87fc6035ca5a5fcbbde337b289d2f8040b"
+    },
+    {
+      "name": "SParamView_Windows_x64_QA_v1.4.5.zip",
+      "id": 853209516,
+      "size": 41783446,
+      "digest": "sha256:b69b829a402fd7a0c4bcb7547254cd9fe62da5d75e072c74c93e7289db1fe947"
+    },
+    {
+      "name": "SParamView_Windows_x64_QA_v1.4.5.zip.sha256",
+      "id": 853209638,
+      "size": 103,
+      "digest": "sha256:0702aa52d904fe9e2658ca8c4d958db63fac381a48dd44c75ca9c40b356a07b3"
+    },
+    {
+      "name": "SParamView_Windows_x64_v1.4.5.zip",
+      "id": 853209706,
+      "size": 24456254,
+      "digest": "sha256:981866824e19e312bf440a2598dba39291d68ab2d34e39bd939ecbd0fed0bc81"
+    },
+    {
+      "name": "SParamView_Windows_x64_v1.4.5.zip.sha256",
+      "id": 853209852,
+      "size": 100,
+      "digest": "sha256:3bb8d738137d5f4e2a24d0b5919cf946dd3b2fe4e34191afa3317daf4fab4c3e"
+    },
+    {
+      "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.5.dmg",
+      "id": 853209929,
+      "size": 23734680,
+      "digest": "sha256:97009652cb5fbe934cd70d001e1897852b877c8898d33a8968c4ee9e4f5efcce"
+    },
+    {
+      "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.5.dmg.sha256",
+      "id": 853210067,
+      "size": 113,
+      "digest": "sha256:97bbd58abe75cdfced49f471f9f5ad6396177e2b2374e4a04463df807245c75e"
+    },
+    {
+      "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.5.zip",
+      "id": 853210140,
+      "size": 20357472,
+      "digest": "sha256:bd987ae225ae03d7ea59fe5ea882d98f721f640c6c088d6549658a78a87b1ce7"
+    },
+    {
+      "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.5.zip.sha256",
+      "id": 853210318,
+      "size": 113,
+      "digest": "sha256:1f79ae584d4cd28499789a930dc0b7e278d74255c45b5d0b4d18b1fd67d43e0d"
+    },
+    {
+      "name": "SParamView_v1.4.5_Release_Status_FINAL.json",
+      "id": 853210365,
+      "size": 3695,
+      "digest": "sha256:d10d8353373ceafe50b5183cc3fd643e25d731dee6691a40e6b4f0e4ddfc9786"
+    },
+    {
+      "name": "SParamView_v1.4.5_Release_Status_FINAL.json.sha256",
+      "id": 853210439,
+      "size": 110,
+      "digest": "sha256:c10dfefb64f501088d8e66501585ea4ee37a42cc9844a85ebd55171e4ca790e7"
+    },
+    {
+      "name": "SParamView_v1.4.5_Validation_Evidence.zip",
+      "id": 853210493,
+      "size": 11473783,
+      "digest": "sha256:186c94a326fd5ec7d5dc0c960126c0ca937285a4ef9681f4c82eabcdea149b66"
+    },
+    {
+      "name": "SParamView_v1.4.5_Validation_Evidence.zip.sha256",
+      "id": 853210618,
+      "size": 108,
+      "digest": "sha256:85d53d914c16ea2377d5abb681e8eaeec4b85d67cbe0df889257ff661e797c1e"
+    }
+  ]
+}

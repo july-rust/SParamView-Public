@@ -156,12 +156,18 @@ def smoke_windows_candidate(folder, version, arch, evidence):
         env['USERPROFILE'] = str(Path(temp)/'profile')
         for name in ('LOCALAPPDATA','APPDATA','USERPROFILE'):
             Path(env[name]).mkdir()
+        startup = None
+        if version == '1.4.6':
+            from startup_windows import qualify
+            startup = qualify(root/'SParamView.exe', env, evidence, version, 5 if arch == 'x64' else 2)
         command = [str(root/'SParamView.exe'), '--selftest', str(root/'examples'), str(evidence/'selftest')]
         with (evidence/'user-smoke.log').open('wb') as log:
             result = subprocess.run(command, cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=180)
         receipt = dict(commit=os.environ['GITHUB_SHA'], version=version, platform=arch, machine=machine,
                        package=user.name, sha256=sha(user), exit=result.returncode,
                        test='native windows platform, extracted user ZIP, SDK paths removed')
+        if startup is not None:
+            receipt['interactive_startup'] = startup
         (evidence/'user-package-smoke.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
         if result.returncode:
             raise RuntimeError('User ZIP selftest failed')
@@ -400,7 +406,7 @@ def main():
     jobs = api(f'{endpoint}/actions/runs/{os.environ["GITHUB_RUN_ID"]}/jobs?per_page=100')['jobs']
     required = ['Version and release consistency', 'Core quality gates', 'Windows x64',
                 'Windows ARM64', 'Native Windows ARM64 packaged-binary gate', 'macOS Apple Silicon arm64']
-    if version == '1.4.5':
+    if version in ('1.4.5', '1.4.6'):
         required.append('Original 019 Linux GUI and export replay')
     gates = {}
     for name in required:
@@ -416,7 +422,7 @@ def main():
 
     output = Path('release-assets')
     output.mkdir(exist_ok=True)
-    if version == '1.4.5':
+    if version in ('1.4.5', '1.4.6'):
         from qt_release_runtime import DIFFS, SOURCE_NAME, verify_zip
         source = Path('package/macos') / SOURCE_NAME
         source_receipt = json.loads(source.with_name(SOURCE_NAME+'.json').read_text(encoding='utf-8'))
@@ -433,7 +439,7 @@ def main():
     for arch in ('x64', 'ARM64'):
         folder = Path('package/windows-' + arch.lower())
         user, qa = verify_windows_candidate(folder, version, commit, arch)
-        if version == '1.4.5':
+        if version in ('1.4.5', '1.4.6'):
             for package in (user, qa):
                 verify_zip(package, 'windows-'+arch.lower(), commit, os.environ['GITHUB_RUN_ID'])
         evidence_root = Path('package/evidence')
@@ -441,6 +447,11 @@ def main():
         matching = [r for r in receipts if r.get('platform') == arch]
         if len(matching) != 1 or matching[0].get('commit') != commit or matching[0].get('version') != version or matching[0].get('sha256') != sha(user) or matching[0].get('exit') != 0:
             raise RuntimeError('Missing exact user ZIP native execution receipt: '+arch)
+        if version == '1.4.6':
+            trials = matching[0].get('interactive_startup', [])
+            expected_trials = 5 if arch == 'x64' else 2
+            if len(trials) != expected_trials or any(r.get('visible_responsive') is not True or r.get('exit') != 0 for r in trials):
+                raise RuntimeError('Missing interactive native startup/exit qualification: '+arch)
         import shutil
         shutil.copyfile(user, output/user.name)
         shutil.copyfile(qa, output/qa.name)
@@ -461,7 +472,7 @@ def main():
         shutil.copyfile(source, output/name)
     with zipfile.ZipFile(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip') as archive:
         check_provenance(json.loads(archive.read('SParamView.app/Contents/Resources/build-provenance.json')), version, commit)
-    if version == '1.4.5':
+    if version in ('1.4.5', '1.4.6'):
         verify_zip(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip', 'macos-arm64', commit, os.environ['GITHUB_RUN_ID'])
     for language in ('EN', 'KO'):
         shutil.copyfile(f'docs/USER_GUIDE_{language}.md', output/f'SParamView_User_Guide_{language}_v{version}.md')

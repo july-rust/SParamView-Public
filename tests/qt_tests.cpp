@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "temp_directory.hpp"
+#include <QImageReader>
 #include <condition_variable>
 #include <fstream>
 #include <iostream>
@@ -231,6 +232,14 @@ int main(int argc, char **argv) {
     applyLightTheme(app);
 
     // Render the real application stylesheet, not a mock of the indicator.
+    for (const auto *name : {"unchecked", "checked", "partial", "disabled-unchecked", "disabled-checked", "disabled-partial"}) {
+      QImageReader reader(QStringLiteral(":/checkbox/") + QString::fromLatin1(name) + QStringLiteral(".svg"));
+      const auto asset = reader.read();
+      if (asset.isNull()) qWarning() << "Checkbox asset load failed:" << name << reader.errorString();
+      expect(!asset.isNull() && asset.size() == QSize(18,18), "Embedded checkbox SVG must be readable");
+    }
+    const auto checkboxEvidence = qEnvironmentVariable("SPARAMVIEW_CHECKBOX_EVIDENCE");
+    if (!checkboxEvidence.isEmpty()) expect(QDir().mkpath(checkboxEvidence), "Checkbox evidence directory");
     // Use vector resources in ordinary and high-DPI offscreen paint devices.
     for (int dpr : {1, 2}) {
       for (bool labeled : {false, true}) {
@@ -244,6 +253,7 @@ int main(int argc, char **argv) {
           QStyleOptionButton opt;
           opt.initFrom(&box);
           opt.text = box.text();
+          opt.state &= ~(QStyle::State_On | QStyle::State_Off | QStyle::State_NoChange);
           opt.state |= state == Qt::Checked ? QStyle::State_On :
                        state == Qt::PartiallyChecked ? QStyle::State_NoChange : QStyle::State_Off;
           const QRect rect = box.style()->subElementRect(QStyle::SE_CheckBoxIndicator, &opt, &box);
@@ -253,13 +263,23 @@ int main(int argc, char **argv) {
           image.setDevicePixelRatio(dpr);
           image.fill(QColor("#f1f5f9"));
           box.render(&image);
-          return image.copy(QRect(rect.topLeft()*dpr, rect.size()*dpr));
+          const auto cropped = image.copy(QRect(rect.topLeft()*dpr, rect.size()*dpr));
+          if (!checkboxEvidence.isEmpty()) {
+            const auto name = QStringLiteral("checkbox-%1x-%2-%3-%4.png").arg(dpr).arg(int(labeled)).arg(int(state)).arg(int(enabled));
+            expect(cropped.save(QDir(checkboxEvidence).filePath(name)), "Save actual checkbox rendering");
+          }
+          return cropped;
         };
         auto count = [](const QImage &img, const QColor &color, int inset) {
           int n = 0;
           for (int y=inset; y<img.height()-inset; ++y)
             for (int x=inset; x<img.width()-inset; ++x)
-              if (img.pixelColor(x,y)==color) ++n;
+              {
+                const auto actual = img.pixelColor(x,y);
+                // Allow bounded antialias rounding while requiring strong opaque color.
+                if (actual.alpha() >= 240 && qAbs(actual.red()-color.red()) <= 20 &&
+                    qAbs(actual.green()-color.green()) <= 20 && qAbs(actual.blue()-color.blue()) <= 20) ++n;
+              }
           return n;
         };
         const auto off=indicator(Qt::Unchecked,true);
@@ -268,7 +288,10 @@ int main(int argc, char **argv) {
         const auto disabledOff=indicator(Qt::Unchecked,false);
         const auto disabledOn=indicator(Qt::Checked,false);
         const auto disabledPartial=indicator(Qt::PartiallyChecked,false);
-        expect(count(off,QColor("#526579"),0)>=8*dpr,
+        qInfo() << "Checkbox render DPR" << dpr << "labeled" << labeled
+                 << "outline pixels" << count(off,QColor("#526579"),0)
+                 << "disabled outline pixels" << count(disabledOff,QColor("#8b9aab"),0);
+        expect(count(off,QColor("#526579"),0)>=24*dpr*dpr,
                "Unchecked indicator must have visible dark outline");
         expect(count(off,Qt::white,4*dpr)>16*dpr*dpr,
                "Unchecked indicator must have white interior");
@@ -279,7 +302,7 @@ int main(int argc, char **argv) {
                  "Selected indicator must have a visible white glyph");
         }
         expect(on!=partial,"Check and partial glyphs must differ");
-        expect(count(disabledOff,QColor("#8b9aab"),0)>=8*dpr,
+        expect(count(disabledOff,QColor("#8b9aab"),0)>=24*dpr*dpr,
                "Disabled indicator must retain a visible outline");
         for (const auto &img : {disabledOn,disabledPartial}) {
           expect(count(img,QColor("#d4dce5"),3*dpr)>30*dpr*dpr &&
@@ -310,14 +333,22 @@ int main(int argc, char **argv) {
         int n=0;
         for(int y=0;y<img.height();++y)
           for(int x=0;x<img.width();++x)
-            if(img.pixelColor(x,y)==color)++n;
+            {
+              const auto actual=img.pixelColor(x,y);
+              if(actual.alpha()>=240 && qAbs(actual.red()-color.red())<=20 &&
+                 qAbs(actual.green()-color.green())<=20 && qAbs(actual.blue()-color.blue())<=20) ++n;
+            }
         return n;
       };
       channels.clearSelection();
       channels.clearFocus();
       const auto off=renderItem(Qt::Unchecked);
       const auto on=renderItem(Qt::Checked);
-      expect(colorCount(off,QColor("#526579"))>=8 &&
+      if (!checkboxEvidence.isEmpty()) {
+        expect(off.save(QDir(checkboxEvidence).filePath("channel-unchecked.png")), "Save channel unchecked rendering");
+        expect(on.save(QDir(checkboxEvidence).filePath("channel-checked.png")), "Save channel checked rendering");
+      }
+      expect(colorCount(off,QColor("#526579"))>=24 &&
              colorCount(on,QColor("#006c70"))>40 && off!=on,
              "Channel-list indicators must visibly distinguish checked and unchecked");
       channels.hide();

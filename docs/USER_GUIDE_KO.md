@@ -1,13 +1,13 @@
 # SParamView 사용자 설명서
 
-**적용 기준:** SParamView **v1.4.5 정식 릴리즈**
-**릴리즈 안내:** v1.4.5는 2026-12-09 정식 배포되었습니다. [공식 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5). main의 이 정정본은 기존 배포 설명서의 미배포 안내를 대체합니다. 기존 Tag 및 Screenshot의 실제 버전은 보존합니다. [릴리즈 노트](Release_1.4.5.md).
+**적용 기준:** SParamView **v1.4.6**
+**릴리즈 안내:** [v1.4.6 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.6) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [릴리즈 노트](Release_1.4.6.md). CheckBox 대비를 개선하고 이전 실행에서 남은 Cache 정리를 대화형 창 생성 이후로 분리합니다. 계산 알고리즘, 기본 설정 및 파일 형식은 변경하지 않습니다. 기존 Screenshot의 실제 버전은 보존합니다.
 **지원 플랫폼:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
-v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-09 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리즈 검증 결과에 별도로 기록합니다. 기존 v1.4.4 배포 파일은 변경하지 않습니다.
+v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-09 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리즈 검증 결과에 별도로 기록합니다. 기존 v1.4.5 및 이전 배포 파일은 변경하지 않습니다.
 **문서 갱신:** 2026-12-09 (KST). 버전별 출처가 명시된 화면, 상세 사용법, 구현 수식 및 계산 예시·해석 한계 반영.
 
-[English User Guide](USER_GUIDE_EN.md) | [한국어 README](../README_KO.md) | [v1.4.5 Release Notes](Release_1.4.5.md) | [전체 문서 색인](README.md)
+[English User Guide](USER_GUIDE_EN.md) | [한국어 README](../README_KO.md) | [v1.4.6 Release Notes](Release_1.4.6.md) | [전체 문서 색인](README.md)
 
 ---
 
@@ -43,15 +43,15 @@ GitHub Releases에서 사용 중인 시스템에 맞는 패키지를 선택합�
 
 | 시스템 | 권장 패키지 |
 |---|---|
-| Windows x64 | `SParamView_Windows_x64_v1.4.5.zip` |
-| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.5.zip` |
-| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.5.dmg` 또는 `.zip` |
+| Windows x64 | `SParamView_Windows_x64_v1.4.6.zip` |
+| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.6.zip` |
+| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.6.dmg` 또는 `.zip` |
 
 릴리스에는 SHA-256 확인용 파일도 함께 제공됩니다. 다운로드 무결성을 확인하려면 Windows PowerShell에서 `Get-FileHash <파일명> -Algorithm SHA256`, macOS Terminal에서 `shasum -a 256 <파일명>`을 실행한 뒤 릴리스의 `.sha256` 값과 비교할 수 있습니다.
 
 ### 2.2 Windows
 
-ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니다. CLI는 `tools/`에 있습니다. v1.4.5 정식 릴리즈의 테스트 EXE와 검증 명령은 별도 전체 QA ZIP에 포함됩니다. 운영체제의 평판 또는 보안 경고가 표시될 수 있으므로, 다운로드 위치와 파일의 SHA-256을 확인한 뒤 조직의 보안 정책에 따라 실행 여부를 결정하십시오.
+ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니다. CLI는 `tools/`에 있습니다. v1.4.6 릴리즈의 테스트 EXE와 검증 명령은 별도 전체 QA ZIP에 포함됩니다. 운영체제의 평판 또는 보안 경고가 표시될 수 있으므로, 다운로드 위치와 파일의 SHA-256을 확인한 뒤 조직의 보안 정책에 따라 실행 여부를 결정하십시오.
 
 ### 2.3 macOS Apple Silicon
 
@@ -85,7 +85,7 @@ ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니
 
 ### 4.1 상단 바로가기
 
-v1.4.5에는 다음 상단 버튼이 유지됩니다. 위 이미지는 후보 QA 캡처이며, OS, DPI 및 창 크기에 따라 배치가 달라질 수 있습니다.
+v1.4.6에는 다음 상단 버튼이 유지됩니다. 위 이미지는 후보 QA 캡처이며, OS, DPI 및 창 크기에 따라 배치가 달라질 수 있습니다.
 
 - **+ Open Touchstone**: Touchstone 파일 열기
 - **Open Project**: `.siproject` 프로젝트 열기
@@ -567,7 +567,7 @@ SParamView 소스는 MIT License로 배포됩니다. Third-party component와 fo
 
 ## 22. 문서 검증 근거
 
-v1.2.1에서 도입된 과거 기능은 [v1.2.1 릴리스 노트](Release_1.2.1.md)와 다음 소스 자료를 참고했습니다. 현재 버전은 [v1.4.5 릴리즈 노트](Release_1.4.5.md), [임시 캐시 정리](Temporary_Cache_Cleanup.md), [변경 이력](Revision_History.md) 및 [v1.4.5 소스](https://github.com/july-rust/SParamView-Public/tree/v1.4.5)를 참고하십시오. 이전 v1.2.4a 검증 기록은 [이전 릴리스 노트](Release_1.2.4a.md)에 보존되어 있습니다.
+v1.2.1에서 도입된 과거 기능은 [v1.2.1 릴리스 노트](Release_1.2.1.md)와 다음 소스 자료를 참고했습니다. 이 버전은 [v1.4.6 릴리즈 노트](Release_1.4.6.md), [임시 캐시 정리](Temporary_Cache_Cleanup.md), [변경 이력](Revision_History.md) 및 [v1.4.6 소스](https://github.com/july-rust/SParamView-Public/tree/v1.4.6)를 참고하십시오. 이전 v1.2.4a 검증 기록은 [이전 릴리스 노트](Release_1.2.4a.md)에 보존되어 있습니다.
 
 - [TDR 초기 축 범위 및 자동 스케일](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/plot.cpp)
 - [그래프 조작 및 초기 화면 복귀](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/navigation.cpp)
@@ -886,7 +886,7 @@ v1.2.0의 기능별 소스 분할은 내부 코드 구조 변경입니다. 사�
 - **수치 데이터 형식:** Hz/kHz/MHz/GHz, RI/MA/DB, Full/Lower/Upper 행렬, 포트 기준 임피던스, 2포트 순서 및 Mixed-Mode 순서 중 구현된 S-파라미터 범위를 지원합니다. P/N 및 Near/Far의 물리적 연결은 원본과 비교해 확인해야 합니다.
 - **포트 이름:** `! Port 1 = J1-A1 NET_P` 및 제조사 확장 `! Port1_J1_A1::NET_P` 주석을 읽습니다. `!.DiffChannels`는 공식 Touchstone 키워드가 아닌 제조사 주석으로, `[Mixed-Mode Order]`와 구별합니다. 포트 인덱스·NET·컴포넌트/핀·극성이 불일치하면 자동 확정하지 않고 수동 확인을 요구합니다.
 - **캐시:** v1.3.0에서 캐시 메타데이터 형식을 변경하여 이전 버전의 빈 포트 이름이 재사용되지 않도록 했습니다. 종료 시 임시 캐시를 안전하게 정리하는 v1.2.5 정책은 유지합니다.
-- **Windows 압축 배포본:** 최상위 EXE는 `SParamView.exe` 하나이며 Qt와 필수 MSVC DLL은 실행파일 옆에 둡니다. CLI는 `tools/si_cli.exe`에 유지합니다. 2장에서 설명한 v1.4.5 정식 릴리즈의 테스트 실행파일(`tests/si_*.exe`)과 `Run_Windows_Verification.cmd`는 별도 전체 QA ZIP에 포함하며 일반 사용자 ZIP에는 포함하지 않습니다.
+- **Windows 압축 배포본:** 최상위 EXE는 `SParamView.exe` 하나이며 Qt와 필수 MSVC DLL은 실행파일 옆에 둡니다. CLI는 `tools/si_cli.exe`에 유지합니다. 2장에서 설명한 v1.4.6 릴리즈의 테스트 실행파일(`tests/si_*.exe`)과 `Run_Windows_Verification.cmd`는 별도 전체 QA ZIP에 포함하며 일반 사용자 ZIP에는 포함하지 않습니다.
 
 규격 출처: [IBIS Touchstone v2.1 공식 문서](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). [v1.3.0 CI 검증](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
 
@@ -901,3 +901,7 @@ v1.2.0의 기능별 소스 분할은 내부 코드 구조 변경입니다. 사�
 - **성능 및 한계:** 전체 원본·Cache 검증에 따른 Import/Reopen 시간이 증가할 수 있습니다. GUI Cache는 독립 잠금으로 보호되는 전용 Session에 속합니다. 확인된 Workspace 전환 또는 정상 종료 시 Worker Handle을 해제한 뒤 소유 Cache를 정리하며 다음 실행으로 정리가 지연될 수 있습니다. 원본, 저장 프로젝트, Preset 및 출력은 임시 Session 외부에 보관하십시오. 명시적으로 지정한 CLI Cache 디렉터리는 사용자 관리 대상으로 명령 종료 시 삭제하지 않습니다. [021 검증 기록](021_Source_Cache_Integrity.md)을 참조하십시오. ADV-01(ICN 희소 적분), EYE-01(Aliasing) 미해결 설명은 과거 v1.4.4 릴리즈의 상태이며 v1.4.5의 범위별 수정 상태를 뜻하지 않습니다. PHY 적합성, 계측 BER, 실제 제품 S36P 계측 상관성 및 모든 장애 검증을 인증하지 않으며 [v1.4.5 릴리즈 노트](Release_1.4.5.md)에 명시된 승인 범위에서 정식 릴리즈 검증을 완료했습니다.
 
 [릴리즈 노트](Release_1.4.5.md) · [캐시 정책](Temporary_Cache_Cleanup.md).
+
+## 26. v1.4.6 — UI 및 실행 안정성 개선
+
+CheckBox는 18 논리 픽셀 크기로 선택, 미선택, 부분 선택, 비활성 상태를 명확히 표시합니다. 대화형 실행은 메인 창 표시 이후 소유권을 확인하며 이전 Cache를 정리하고, 정상 종료는 Cache Worker가 끝난 뒤 자체 Session을 정리합니다. 시작 지연 가능성을 줄이는 수정이며 모든 UI 미표시 사례의 원인을 확정한 것은 아닙니다. [릴리즈 노트](Release_1.4.6.md) 및 [캐시 정책](Temporary_Cache_Cleanup.md)을 참고하십시오.
