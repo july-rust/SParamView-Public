@@ -229,6 +229,99 @@ int main(int argc, char **argv) {
     simulatedDark.setColor(QPalette::Text,Qt::white);
     app.setPalette(simulatedDark);
     applyLightTheme(app);
+
+    // Render the real application stylesheet, not a mock of the indicator.
+    // Use vector resources in ordinary and high-DPI offscreen paint devices.
+    for (int dpr : {1, 2}) {
+      for (bool labeled : {false, true}) {
+        QCheckBox box(labeled ? QStringLiteral("Heatmap") : QString());
+        box.setTristate(true);
+        box.ensurePolished();
+        box.resize(box.sizeHint().expandedTo(QSize(24, 24)));
+        auto indicator = [&](Qt::CheckState state, bool enabled) {
+          box.setEnabled(enabled);
+          box.setCheckState(state);
+          QStyleOptionButton opt;
+          opt.initFrom(&box);
+          opt.text = box.text();
+          opt.state |= state == Qt::Checked ? QStyle::State_On :
+                       state == Qt::PartiallyChecked ? QStyle::State_NoChange : QStyle::State_Off;
+          const QRect rect = box.style()->subElementRect(QStyle::SE_CheckBoxIndicator, &opt, &box);
+          expect(rect.width() >= 18 && rect.height() >= 18 &&
+                 box.rect().contains(rect), "Checkbox indicator size and visibility");
+          QImage image(box.size()*dpr, QImage::Format_ARGB32_Premultiplied);
+          image.setDevicePixelRatio(dpr);
+          image.fill(QColor("#f1f5f9"));
+          box.render(&image);
+          return image.copy(QRect(rect.topLeft()*dpr, rect.size()*dpr));
+        };
+        auto count = [](const QImage &img, const QColor &color, int inset) {
+          int n = 0;
+          for (int y=inset; y<img.height()-inset; ++y)
+            for (int x=inset; x<img.width()-inset; ++x)
+              if (img.pixelColor(x,y)==color) ++n;
+          return n;
+        };
+        const auto off=indicator(Qt::Unchecked,true);
+        const auto on=indicator(Qt::Checked,true);
+        const auto partial=indicator(Qt::PartiallyChecked,true);
+        const auto disabledOff=indicator(Qt::Unchecked,false);
+        const auto disabledOn=indicator(Qt::Checked,false);
+        const auto disabledPartial=indicator(Qt::PartiallyChecked,false);
+        expect(count(off,QColor("#526579"),0)>=8*dpr,
+               "Unchecked indicator must have visible dark outline");
+        expect(count(off,Qt::white,4*dpr)>16*dpr*dpr,
+               "Unchecked indicator must have white interior");
+        for (const auto &img : {on,partial}) {
+          expect(count(img,QColor("#006c70"),3*dpr)>30*dpr*dpr,
+                 "Selected indicator must have teal fill");
+          expect(count(img,Qt::white,4*dpr)>=3*dpr,
+                 "Selected indicator must have a visible white glyph");
+        }
+        expect(on!=partial,"Check and partial glyphs must differ");
+        expect(count(disabledOff,QColor("#8b9aab"),0)>=8*dpr,
+               "Disabled indicator must retain a visible outline");
+        for (const auto &img : {disabledOn,disabledPartial}) {
+          expect(count(img,QColor("#d4dce5"),3*dpr)>30*dpr*dpr &&
+                 count(img,QColor("#526579"),4*dpr)>=3*dpr,
+                 "Disabled selection must retain distinct fill and glyph");
+        }
+        expect(disabledOn!=disabledPartial && disabledOn!=on,
+               "Disabled and enabled checkbox states must be distinct");
+      }
+    }
+    {
+      QListWidget channels;
+      channels.resize(150,100);
+      auto *item=new QListWidgetItem(QString(),&channels);
+      item->setFlags(item->flags()|Qt::ItemIsUserCheckable);
+      channels.ensurePolished();
+      channels.show();
+      QApplication::processEvents();
+      auto renderItem=[&](Qt::CheckState state) {
+        item->setCheckState(state);
+        QApplication::processEvents();
+        QImage img(channels.viewport()->size(),QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::white);
+        channels.viewport()->render(&img);
+        return img.copy(channels.visualItemRect(item));
+      };
+      auto colorCount=[](const QImage &img,const QColor &color) {
+        int n=0;
+        for(int y=0;y<img.height();++y)
+          for(int x=0;x<img.width();++x)
+            if(img.pixelColor(x,y)==color)++n;
+        return n;
+      };
+      channels.clearSelection();
+      channels.clearFocus();
+      const auto off=renderItem(Qt::Unchecked);
+      const auto on=renderItem(Qt::Checked);
+      expect(colorCount(off,QColor("#526579"))>=8 &&
+             colorCount(on,QColor("#006c70"))>40 && off!=on,
+             "Channel-list indicators must visibly distinguish checked and unchecked");
+      channels.hide();
+    }
     for (auto group : {QPalette::Active,QPalette::Inactive,QPalette::Disabled}) {
       auto palette=app.palette();
       expect(palette.color(group,QPalette::Base)==QColor("#ffffff") &&
