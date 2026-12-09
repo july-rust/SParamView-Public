@@ -1,10 +1,15 @@
 # SParamView Revision History
 
-**Current official release: [v1.4.5](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)**. [Release notes](Release_1.4.5.md).
+**Release for this source: [v1.4.6](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.6)**. [Release notes](Release_1.4.6.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest).
 
-Published 2026-12-09 10:48:58 KST (01:48:58 UTC); tagged commit `50d21443f5c4b52b04e3662f5761fd7eec6f9afc`. Post-publication documentation correction preserves the tagged release and original assets.
+v1.4.5 was published 2026-12-09 10:48:58 KST (01:48:58 UTC); tagged commit `50d21443f5c4b52b04e3662f5761fd7eec6f9afc`. Post-publication documentation correction preserves the tagged release and original assets.
 
 The sections below record the state at each historical development stage. Earlier labels such as unreleased, pending and previous release are historical, not the current product status. See the [documentation index](README.md) for the current scope.
+
+## v1.4.6 — UI and startup maintenance
+
+- Improves checkbox contrast and moves abandoned-cache cleanup out of interactive window construction. Numerical algorithms, defaults and file formats are unchanged.
+- [Release notes](Release_1.4.6.md) · [PR #147](https://github.com/july-rust/SParamView-Public/pull/147).
 
 ## v1.4.5 — Official Release
 

@@ -144,6 +144,31 @@ int main(int argc, char **argv) {
              "Non-session folder is preserved");
     }
 
+    // Interactive startup allocates its own leased cache without waiting for
+    // abandoned files to be recursively removed. Deferred reaping preserves
+    // the live session, unmarked directories, and unrelated user data.
+    {
+      expect(QDir().mkpath(orphan), "Deferred abandoned session fixture");
+      writeFile(QDir(orphan).filePath(".sparamview-owned"),
+                "SParamView-owned-cache-session-v1\n");
+      writeFile(QDir(orphan).filePath("orphan.sicache"), "old cache");
+      CacheSession live(root, CacheSession::Fault::None, true);
+      expect(QDir(orphan).exists(), "Interactive construction must defer abandoned cleanup");
+      {
+        QLockFile held(QDir(root).filePath(".session-registry.lock"));
+        held.setStaleLockTime(0);
+        expect(held.tryLock(100), "Deferred contention fixture");
+        CacheSession::reapDeferred(root);
+        expect(QDir(orphan).exists(), "Busy registry defers cleanup without deleting files");
+      }
+      CacheSession::reapDeferred(root);
+      expect(!QDir(orphan).exists(), "Deferred abandoned cache collected");
+      expect(QDir(live.path()).exists(), "Deferred reaping preserves live session");
+      expect(QFileInfo::exists(QDir(impostor).filePath("saved.siproject")) &&
+             QFileInfo::exists(QDir(unrelated).filePath("keep.txt")) &&
+             QFileInfo::exists(project), "Deferred reaping preserves user files");
+    }
+
     // A symlink within the private directory must never delete its target.
     {
       CacheSession owned(root);

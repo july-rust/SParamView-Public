@@ -399,13 +399,13 @@ class ReleaseSafety(unittest.TestCase):
         version = version_match.group(1)
 
         headings = {
-            'README.md': f'Current official release: **[v{version}]',
+            'README.md': (f'Release for this source: **[v{version}]' if version == '1.4.6' else f'Current official release: **[v{version}]'),
             'README_EN.md': f'# SParamView v{version}',
             'README_KO.md': f'# SParamView v{version}',
             'README_FIRST.txt': f'SParamView v{version}',
             'docs/USER_GUIDE_EN.md': f'**Applies to:** SParamView **v{version}',
             'docs/USER_GUIDE_KO.md': f'**적용 기준:** SParamView **v{version}',
-            'docs/Revision_History.md': f'Current official release: [v{version}]',
+            'docs/Revision_History.md': (f'Release for this source: [v{version}]' if version == '1.4.6' else f'Current official release: [v{version}]'),
             f'docs/Release_{version}.md': f'# SParamView v{version}',
             'docs/Temporary_Cache_Cleanup.md': f'# SParamView v{version}',
             'docs/images/README.md': f'current v{version}',
@@ -423,6 +423,8 @@ class ReleaseSafety(unittest.TestCase):
                      'README_FIRST.txt'):
             text = (root/path).read_text(encoding='utf-8')
             self.assertIn(f'releases/tag/v{version}', text, path)
+            if version == '1.4.6':
+                self.assertIn('https://github.com/july-rust/SParamView-Public/releases/latest', text, path)
 
         for path in ('README.md', 'README_EN.md', 'README_KO.md',
                      'docs/USER_GUIDE_EN.md', 'docs/USER_GUIDE_KO.md',

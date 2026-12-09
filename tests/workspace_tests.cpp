@@ -1504,9 +1504,19 @@ struct WorkspaceProbe {
   {auto p=store();p.remove("workspace/v1/windowNormalSize");p.remove("workspace/v1/windowMaximized");p.sync();}
   check(readWindowState().maximized,"Missing window state must maximize");
   {
-   MainWindow w; w.showWithSavedWindowState();
-   check(w.isMaximized(),"Fresh window not maximized");
-   w.close();
+   MainWindow w(true); w.showWithSavedWindowState();
+    check(w.isMaximized(),"Fresh window not maximized");
+    w.startDeferredCacheCleanup();
+    const auto platform=QGuiApplication::platformName();
+    if(platform=="windows" || platform=="cocoa") {
+      QElapsedTimer timer; timer.start();
+      while((!w.windowHandle() || !w.windowHandle()->isExposed()) && timer.elapsed()<10000) {
+        QApplication::processEvents(QEventLoop::AllEvents,20); QThread::msleep(10);
+      }
+      check(w.windowHandle() && w.windowHandle()->isExposed(),"Native initial window was not exposed");
+    }
+    QApplication::processEvents();
+    w.close();
   }
   writeWindowState({QSize(900,600),false});
   {const auto state=readWindowState();check(!state.maximized && state.normalSize==QSize(900,600),"Normal state roundtrip");}

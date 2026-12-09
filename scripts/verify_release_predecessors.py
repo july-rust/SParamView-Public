@@ -8,6 +8,9 @@ def main():
     root = Path(__file__).resolve().parents[1]
     expected = json.loads((root/'docs/qualification/022_predecessor_releases.json').read_text(encoding='utf-8'))
     repo = os.environ['GITHUB_REPOSITORY']
+    hotfix = root/'docs/qualification/029_v145_predecessor.json'
+    if hotfix.is_file():
+        expected['releases'].append(json.loads(hotfix.read_text(encoding='utf-8')))
     seen = set()
     total = 0
     for entry in expected['releases']:
@@ -28,7 +31,7 @@ def main():
         print(f'PASS: {tag}: release identity, tag object, {len(actual)} asset metadata/digests unchanged')
     # Exercise the actual API-backed decision from the publishing workflow,
     # not a mock. The older 695 failure must now take the CI-only branch.
-    for version in ('1.4.3', '1.4.4'):
+    for version in ('1.4.3', '1.4.4') + (('1.4.5',) if hotfix.is_file() else ()):
         if publication_needed(repo, version):
             raise RuntimeError('Existing official release must not be republished: '+version)
         print('PASS: existing v'+version+' publication_needed=False (read-only)')

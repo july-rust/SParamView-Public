@@ -151,6 +151,15 @@ QPushButton:disabled,QToolButton:disabled { background:#edf2f7; color:#526579; }
 QFileDialog QToolButton { padding:3px; }
 QFileDialog QToolButton:pressed,QFileDialog QToolButton:checked { background:#d4e9e9; color:#20374f; border-color:#006c70; }
 QPushButton#primary { background:#006c70; color:#ffffff; border:none; font-weight:600; padding:12px; }
+/* Explicit vector indicators: avoid faint native/Fusion borders on light backgrounds. */
+QCheckBox { spacing:5px; }
+QCheckBox::indicator,QAbstractItemView::indicator { width:18px; height:18px; }
+QCheckBox::indicator:unchecked,QAbstractItemView::indicator:unchecked { image:url(:/checkbox/unchecked.svg); }
+QCheckBox::indicator:checked,QAbstractItemView::indicator:checked { image:url(:/checkbox/checked.svg); }
+QCheckBox::indicator:indeterminate,QAbstractItemView::indicator:indeterminate { image:url(:/checkbox/partial.svg); }
+QCheckBox::indicator:unchecked:disabled,QAbstractItemView::indicator:unchecked:disabled { image:url(:/checkbox/disabled-unchecked.svg); }
+QCheckBox::indicator:checked:disabled,QAbstractItemView::indicator:checked:disabled { image:url(:/checkbox/disabled-checked.svg); }
+QCheckBox::indicator:indeterminate:disabled,QAbstractItemView::indicator:indeterminate:disabled { image:url(:/checkbox/disabled-partial.svg); }
 QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox { background:#ffffff; color:#20374f; border:1px solid #b8c7d7; border-radius:4px; padding:5px; selection-background-color:#006c70; selection-color:#ffffff; }
 QAbstractItemView,QComboBox QAbstractItemView { background:#ffffff; alternate-background-color:#edf2f7; color:#20374f; selection-background-color:#006c70; selection-color:#ffffff; border:1px solid #b8c7d7; }
 QAbstractItemView::item:selected { background:#006c70; color:#ffffff; }

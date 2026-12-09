@@ -5,16 +5,16 @@ SParamView is a desktop tool for Touchstone-based S-parameter analysis and visua
 > **Important Notice**
 > SParamView calculates and visualizes the provided Touchstone data as a reference tool. Depending on the input data, frequency range, port/channel mapping, interpolation or approximation, and other analysis conditions, displayed graphs and calculated results may differ from the actual system or measurement results. Do not treat the output as 100% accurate or authoritative. Use it as a reference for engineering review, and independently verify important decisions against the original data and trusted measurement or analysis results.
 
-Current official release: **[v1.4.5](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)**. [Official release notes](docs/Release_1.4.5.md). COM remains deferred.
+Release for this source: **[v1.4.6](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.6)**. [Release notes](docs/Release_1.4.6.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest). COM remains deferred.
 
-The current documentation on main includes post-publication corrections; the tagged binaries and original assets are unchanged.
+The release-specific links refer to this source version; the latest published release link reflects actual publication status. Previous tagged binaries and original assets remain unchanged.
 
 Supported release targets:
 - Windows x64
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
-For v1.4.5, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-09). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
+For v1.4.6, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-09). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.5 and earlier binaries are unchanged.
 
 Documentation:
 - [Documentation index — current guides, release evidence and historical records](docs/README.md)
@@ -22,10 +22,15 @@ Documentation:
 - [한국어 README](README_KO.md)
 - [English User Guide](docs/USER_GUIDE_EN.md)
 - [한국어 사용설명서](docs/USER_GUIDE_KO.md)
-- [v1.4.5 release notes](docs/Release_1.4.5.md) · [v1.4.4 release notes](docs/Release_1.4.4.md) · [v1.4.3 final record](docs/Final_Release_1.4.3.md)
+- [v1.4.6 release notes](docs/Release_1.4.6.md) · [v1.4.5 release notes](docs/Release_1.4.5.md) · [v1.4.4 release notes](docs/Release_1.4.4.md) · [v1.4.3 final record](docs/Final_Release_1.4.3.md)
 - [Revision history](docs/Revision_History.md)
 - [Historical channel-analysis development plan (COM deferred)](docs/Channel_Analysis_Development_Plan.md)
 - [Development history and release closeout (012_62)](docs/Development_Plan_012_v1.4.0.md)
+
+### What's new in v1.4.6
+
+- Improves checkbox contrast and moves abandoned-cache cleanup out of interactive window construction. Numerical algorithms, defaults and file formats are unchanged.
+- [Release notes](docs/Release_1.4.6.md) · [Hotfix PR #147](https://github.com/july-rust/SParamView-Public/pull/147).
 
 ### What's new in v1.4.5
 

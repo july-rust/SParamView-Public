@@ -1,0 +1,10 @@
+<RCC>
+  <qresource prefix="/checkbox">
+    <file alias="unchecked.svg">checkbox/unchecked.svg</file>
+    <file alias="checked.svg">checkbox/checked.svg</file>
+    <file alias="partial.svg">checkbox/partial.svg</file>
+    <file alias="disabled-unchecked.svg">checkbox/disabled-unchecked.svg</file>
+    <file alias="disabled-checked.svg">checkbox/disabled-checked.svg</file>
+    <file alias="disabled-partial.svg">checkbox/disabled-partial.svg</file>
+  </qresource>
+</RCC>

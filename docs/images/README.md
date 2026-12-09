@@ -2,7 +2,7 @@
 
 ## Historical pre-release captures — 024_12
 
-The current v1.4.5 official guide preserves the actual historical capture identities below. These images are not final-package qualification evidence.
+The current v1.4.6 guide preserves the actual historical capture identities below. These images are not final-package qualification evidence.
 
 Exact PR head `4da190133a1c7a14551dbc3054cad0f0d48cfd6e`, checkout `916c70594f3497774c6111d92e44fbe91fecfbd5`, identical Git tree `69356f87cceedfe3a28faae4178d39cc05969f33`. Candidate binaries still identify themselves as version 1.4.4; these are not published v1.4.5 packages. All inputs are public synthetic QA fixtures, not customer measurements. No pixels altered.
 

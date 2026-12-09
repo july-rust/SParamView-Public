@@ -1,6 +1,6 @@
 # SParamView v1.4.5 — Official Release
 
-**Status:** Published, latest official release; 2026-12-09 01:48:58 UTC (10:48:58 KST).
+**Status:** Published; 2026-12-09 01:48:58 UTC (10:48:58 KST).
 
 - [Official downloads and SHA-256 checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)
 - [Tagged source](https://github.com/july-rust/SParamView-Public/tree/v1.4.5): `50d21443f5c4b52b04e3662f5761fd7eec6f9afc`

@@ -530,6 +530,7 @@ jobs:
           python tests/audit022/qt_685_native_build.py $env:TARGET $source $evidence $work "$env:GITHUB_WORKSPACE" --sdk-only
           if ($LASTEXITCODE -ne 0) { throw 'Pinned Qt SDK qualification failed' }
           $sdk = Join-Path $work 'sdk'
+          $env:SPARAMVIEW_CHECKBOX_EVIDENCE = Join-Path $PWD '${{ matrix.validation_dir }}/checkbox-render'
           ./scripts/build_windows.ps1 -QtRoot $sdk -Compiler MSVC -Architecture '${{ matrix.arch }}' -NativeNinja
           python scripts/qt_release_runtime.py record $sdk $evidence 'dist/SParamView-Windows-${{ matrix.arch }}' $env:TARGET
           if ($LASTEXITCODE -ne 0) { throw 'Actual Windows runtime identity failed' }
@@ -839,6 +840,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export SPARAMVIEW_CHECKBOX_EVIDENCE="$PWD/build-macos/package-qualification/checkbox-render"
           ctest --test-dir build-macos --output-on-failure \
             -E 'workspace_layout|navigation_responsiveness|mapping_fallback_gui|signal_type_detection_gui'
 
