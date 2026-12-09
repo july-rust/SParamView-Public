@@ -1,18 +1,18 @@
-# SParamView v1.4.5 — release candidate (unreleased)
+# SParamView v1.4.5 — Official Release
 
 SParamView is a desktop application for Touchstone-based S-parameter analysis and visualization.
 
 > **Important Notice**
 > SParamView calculates and visualizes the provided Touchstone data as a reference tool. Depending on the input data, frequency range, port/channel mapping, interpolation or approximation, and other analysis conditions, displayed graphs and calculated results may differ from the actual system or measurement results. Do not treat the output as 100% accurate or authoritative. Use it as a reference for engineering review, and independently verify important decisions against the original data and trusted measurement or analysis results.
 
-[Documentation index](docs/README.md) · [Current official v1.4.4 release](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4) · [v1.4.5 candidate notes](docs/Release_1.4.5.md) · [v1.4.5 publication target (not yet available)](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)
+[Documentation index](docs/README.md) · [Current official v1.4.5 release](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5) · [v1.4.5 release notes](docs/Release_1.4.5.md)
 
 ## Release targets
 - Windows x64
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
-Starting with the unreleased v1.4.5 candidate, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-08). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
+For v1.4.5, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-09). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
 
 ## Main analysis functions
 - Return Loss (RL / S11, Sdd11)
@@ -23,6 +23,12 @@ Starting with the unreleased v1.4.5 candidate, macOS support targets major versi
 - Project load/save (`.siproject`)
 
 Quick TDR is a band-limited estimate affected by frequency span, spacing, extrapolation, windowing, and termination. It should not be interpreted as an instrument-equivalent measurement.
+
+### What's new in v1.4.5
+
+- Protected file/export writes, bounded project/preset reads, stronger cache ownership and integrity; scoped Touchstone/mapping, ICN integration and Eye validation corrections.
+- Patched Qt 6.8.5 runtime, Windows x64/ARM64 and Apple Silicon macOS 15+ distribution; COM remains deferred.
+- [Official release notes](docs/Release_1.4.5.md) · [Final qualification](https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221) · [Release CI](https://github.com/july-rust/SParamView-Public/actions/runs/48199002037).
 
 ### What's new in v1.4.4 — 020 / 021
 
@@ -60,9 +66,9 @@ Quick TDR is a band-limited estimate affected by frequency span, spacing, extrap
 - [한국어 사용자 설명서](docs/USER_GUIDE_KO.md)
 - [Historical development plan (COM deferred)](docs/Channel_Analysis_Development_Plan.md)
 
-## Current release — v1.4.4
+## Current release — v1.4.5
 
-**[Official release and downloads](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4)** · [v1.4.4 release notes](docs/Release_1.4.4.md) · [release CI](https://github.com/july-rust/SParamView-Public/actions)
+**[Official release and downloads](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)** · [v1.4.5 release notes](docs/Release_1.4.5.md) · [release CI](https://github.com/july-rust/SParamView-Public/actions/runs/48199002037)
 
 - **v1.3.5:** Mapping CSV v3 preserves text through the qualified spreadsheet round trips; successful import refreshes guidance. Adds isolated crash/recovery and native GUI tests. v1.3.4 introduced the retained startup/cache guards.
 - **v1.3.3:** Strict integer parsing for PowerSI hints and mixed-mode port descriptors; linear-time Touchstone comment/label parsing without regular-expression recursion. Existing valid labels and differential pairing rules are retained.
@@ -91,10 +97,10 @@ Quick TDR is a band-limited estimate affected by frequency span, spacing, extrap
 
 The previous [v1.2.4a published artifacts](https://github.com/july-rust/SParamView-Public/releases/tag/v1.2.4a) remain unchanged. On 2026-10-13, a separate documentation and CI maintenance pass verified zero warning messages across the six required validation gates, native Windows ARM64 mapping fallback 10/10 passes, and native Cocoa macOS GUI tests. These changes do not replace the tagged binaries. See [Revision History](docs/Revision_History.md) and [CI evidence](https://github.com/july-rust/SParamView-Public/actions/runs/38383938009).
 
-See [Release_1.4.4.md](docs/Release_1.4.4.md) for the current release, [Final_Release_1.4.3.md](docs/Final_Release_1.4.3.md) for the predecessor, and [Release_1.3.0.md](docs/Release_1.3.0.md) for its Touchstone predecessor and [Release_1.2.5.md](docs/Release_1.2.5.md) / [Release_1.2.4a.md](docs/Release_1.2.4a.md) for historical details. Earlier changes: [v1.1.6](docs/Release_1.1.6.md), [v1.1.7](docs/Release_1.1.7.md), [v1.2.0](docs/Release_1.2.0.md).
+See [Release_1.4.5.md](docs/Release_1.4.5.md) for the current release, [Release_1.4.4.md](docs/Release_1.4.4.md) for its predecessor, [Final_Release_1.4.3.md](docs/Final_Release_1.4.3.md) for the predecessor, and [Release_1.3.0.md](docs/Release_1.3.0.md) for its Touchstone predecessor and [Release_1.2.5.md](docs/Release_1.2.5.md) / [Release_1.2.4a.md](docs/Release_1.2.4a.md) for historical details. Earlier changes: [v1.1.6](docs/Release_1.1.6.md), [v1.1.7](docs/Release_1.1.7.md), [v1.2.0](docs/Release_1.2.0.md).
 
 ## Build
-SParamView uses C++20, CMake, and Qt 6.8.3 (Core, Gui, Widgets, Concurrent).
+SParamView uses C++20, CMake, and Qt 6.8.5 with security backports (Core, Gui, Widgets, Concurrent).
 
 The GitHub Actions workflow performs version consistency checks, GCC Release core regression tests, Clang ASan/UBSan checks, Windows x64/ARM64 builds, a native Windows ARM64 packaged-binary gate (including repeated manual-mapping tests), and Apple Silicon macOS builds with Cocoa GUI tests. Release artifact retrieval uses authenticated GitHub CLI. These tests do not imply hardware measurement acceptance.
 

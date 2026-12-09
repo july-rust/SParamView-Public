@@ -5,16 +5,16 @@ SParamView is a desktop tool for Touchstone-based S-parameter analysis and visua
 > **Important Notice**
 > SParamView calculates and visualizes the provided Touchstone data as a reference tool. Depending on the input data, frequency range, port/channel mapping, interpolation or approximation, and other analysis conditions, displayed graphs and calculated results may differ from the actual system or measurement results. Do not treat the output as 100% accurate or authoritative. Use it as a reference for engineering review, and independently verify important decisions against the original data and trusted measurement or analysis results.
 
-Current official release: **[v1.4.4](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.4)**. This branch prepares the **unreleased v1.4.5 candidate**; [candidate release notes](docs/Release_1.4.5.md). COM remains deferred.
+Current official release: **[v1.4.5](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)**. [Official release notes](docs/Release_1.4.5.md). COM remains deferred.
 
-Publication target (not yet available): Current official release: **[v1.4.5](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.5)** only after verified publication.
+The current documentation on main includes post-publication corrections; the tagged binaries and original assets are unchanged.
 
 Supported release targets:
 - Windows x64
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
-Starting with the unreleased v1.4.5 candidate, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-08). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
+For v1.4.5, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-09). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.4 binaries are unchanged.
 
 Documentation:
 - [Documentation index — current guides, release evidence and historical records](docs/README.md)
@@ -22,10 +22,16 @@ Documentation:
 - [한국어 README](README_KO.md)
 - [English User Guide](docs/USER_GUIDE_EN.md)
 - [한국어 사용설명서](docs/USER_GUIDE_KO.md)
-- [Release notes](docs/Release_1.4.4.md) · [v1.4.3 final record](docs/Final_Release_1.4.3.md)
+- [v1.4.5 release notes](docs/Release_1.4.5.md) · [v1.4.4 release notes](docs/Release_1.4.4.md) · [v1.4.3 final record](docs/Final_Release_1.4.3.md)
 - [Revision history](docs/Revision_History.md)
 - [Historical channel-analysis development plan (COM deferred)](docs/Channel_Analysis_Development_Plan.md)
 - [Development history and release closeout (012_62)](docs/Development_Plan_012_v1.4.0.md)
+
+### What's new in v1.4.5
+
+- Protected file/export writes, bounded project/preset reads, stronger cache ownership and integrity; scoped Touchstone/mapping, ICN integration and Eye validation corrections.
+- Patched Qt 6.8.5 runtime, Windows x64/ARM64 and Apple Silicon macOS 15+ distribution; COM remains deferred.
+- [Official release notes](docs/Release_1.4.5.md) · [Final qualification](https://github.com/july-rust/SParamView-Public/issues/143#issuecomment-7534585221) · [Release CI](https://github.com/july-rust/SParamView-Public/actions/runs/48199002037).
 
 ### What's new in v1.4.4 — 020 / 021
 
