@@ -14,8 +14,30 @@ name: "CodeQL Advanced"
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - 'README.md'
+      - 'README_EN.md'
+      - 'README_KO.md'
+      - 'README_FIRST.txt'
+      - 'docs/**/*.md'
+      - 'docs/images/**/*.png'
+      - 'docs/images/**/*.jpg'
+      - 'docs/images/**/*.jpeg'
+      - 'docs/images/**/*.webp'
+      - 'docs/images/**/*.svg'
   pull_request:
     branches: [ "main" ]
+    paths-ignore:
+      - 'README.md'
+      - 'README_EN.md'
+      - 'README_KO.md'
+      - 'README_FIRST.txt'
+      - 'docs/**/*.md'
+      - 'docs/images/**/*.png'
+      - 'docs/images/**/*.jpg'
+      - 'docs/images/**/*.jpeg'
+      - 'docs/images/**/*.webp'
+      - 'docs/images/**/*.svg'
   schedule:
     - cron: '26 8 * * 2'
 

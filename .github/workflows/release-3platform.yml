@@ -4,30 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main, integration/v1.4.0]
-    paths:
-      - 'CMakeLists.txt'
-      - 'src/**'
-      - 'include/**'
-      - 'tests/**'
-      - 'scripts/**'
-      - 'assets/**'
-      - 'docs/Release_*.md'
-      - 'docs/Development_Plan_012_v1.4.0.md'
-      - 'docs/Channel_Analysis_*.md'
-      - '.github/workflows/release-3platform.yml'
   pull_request:
     branches: [main, integration/v1.4.0]
-    paths:
-      - 'CMakeLists.txt'
-      - 'src/**'
-      - 'include/**'
-      - 'tests/**'
-      - 'scripts/**'
-      - 'assets/**'
-      - 'docs/Release_*.md'
-      - 'docs/Development_Plan_012_v1.4.0.md'
-      - 'docs/Channel_Analysis_*.md'
-      - '.github/workflows/release-3platform.yml'
 
 permissions:
   contents: read
@@ -42,10 +20,12 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      full_ci: ${{ steps.scope.outputs.full_ci }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Verify version consistency
         id: version
@@ -80,18 +60,120 @@ jobs:
       - name: Verify release documentation and internal links
         run: python3 tests/publish_release_tests.py ReleaseSafety.test_documentation_current_release_links_and_artifacts
 
+      - name: Classify change scope (fail closed)
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPARAMVIEW_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          from scripts.publish_release import publication_needed
+
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+
+          def is_doc(path):
+              p = pathlib.PurePosixPath(path)
+              return (path in {'README.md', 'README_EN.md', 'README_KO.md', 'README_FIRST.txt'}
+                      or (path.startswith('docs/') and p.suffix == '.md')
+                      or (path.startswith('docs/images/') and p.suffix in
+                          {'.png', '.jpg', '.jpeg', '.webp', '.svg'}))
+
+          def product_jobs(text):
+              text = text[text.index('\n  quality:'):]
+              text = text.replace("    if: needs.prepare.outputs.full_ci == 'true'\n", "")
+              text = text.replace("    needs: prepare\n    if: needs.prepare.outputs.full_ci == 'true' && (github.ref == 'refs/heads/main' || github.base_ref == 'main')",
+                                  "    if: github.ref == 'refs/heads/main' || github.base_ref == 'main'")
+              return text.replace("    if: needs.prepare.outputs.full_ci == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'",
+                                  "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'")
+
+          def is_routing_migration(base, changed):
+              # Only the one-time v1.4.5 migration; later CI edits require full CI.
+              rel = '.github/workflows/release-3platform.yml'
+              cql = '.github/workflows/codeql.yml'
+              if base != '50d21443f5c4b52b04e3662f5761fd7eec6f9afc' or changed != {rel, cql}:
+                  return False
+              prior = git('show', base + ':' + rel).decode()
+              current = pathlib.Path(rel).read_text()
+              before = git('show', base + ':' + cql).decode()
+              after = pathlib.Path(cql).read_text()
+              ignored = "    paths-ignore:\n" + "\n".join(
+                  "      - '" + x + "'" for x in ["README.md","README_EN.md","README_KO.md","README_FIRST.txt","docs/**/*.md","docs/images/**/*.png","docs/images/**/*.jpg","docs/images/**/*.jpeg","docs/images/**/*.webp","docs/images/**/*.svg"]) + "\n"
+              return product_jobs(prior) == product_jobs(current) and after.replace(ignored, '') == before
+
+          assert all(is_doc(p) for p in ['docs/Release_1.4.5.md', 'docs/images/01_Main_Window.png', 'README_FIRST.txt'])
+          assert not any(is_doc(p) for p in ['src/core.cpp', 'CMakeLists.txt', 'assets/SParamView.rc',
+                                            'tests/publish_release_tests.py', 'docs/qualification/022_Final_Release_Receipt.json',
+                                            '.github/workflows/release-3platform.yml', 'third_party/NOTICE.txt'])
+          event = json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text())
+          event_name = os.environ['GITHUB_EVENT_NAME']
+          base = event.get('pull_request', {}).get('base', {}).get('sha') if event_name == 'pull_request' else event.get('before')
+          full = True
+          reason = 'manual, unknown, product, dependency or CI change'
+          try:
+              if event_name in ('push', 'pull_request') and base and set(base) != {'0'}:
+                  changed = {p.decode('utf-8') for p in git('diff', '--name-only', '--no-renames', '-z', base, 'HEAD').split(b'\0') if p}
+                  non_docs = {p for p in changed if not is_doc(p)}
+                  if changed and (not non_docs or is_routing_migration(base, non_docs)):
+                      if not publication_needed(os.environ['GITHUB_REPOSITORY'], os.environ['SPARAMVIEW_VERSION']):
+                          full = False
+                          reason = 'published-version documentation only' if not non_docs else 'verified routing-only migration plus documentation'
+                      else:
+                          reason = 'version not officially published: full release validation'
+                  print('Changed files:', sorted(changed))
+          except Exception as exc:
+              print('Scope detection failed; full CI retained:', repr(exc))
+          print('Full CI:', full, '-', reason)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write('full_ci=' + str(full).lower() + '\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
+              out.write('Validation scope: ' + reason + '\n')
+          PY
+
+      - name: Documentation links, images and bilingual display equations
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, subprocess
+          root = pathlib.Path.cwd()
+          paths = ['README.md', 'README_EN.md', 'README_KO.md', 'README_FIRST.txt',
+                   'docs/README.md', 'docs/USER_GUIDE_EN.md', 'docs/USER_GUIDE_KO.md',
+                   'docs/Revision_History.md', 'docs/Temporary_Cache_Cleanup.md', 'docs/images/README.md']
+          version = re.search(r'inline constexpr const char \*version = "([^"]+)"',
+                              (root/'include/si/core.hpp').read_text()).group(1)
+          paths.append('docs/Release_' + version + '.md')
+          tracked = set(subprocess.check_output(['git','ls-files','-z']).decode().split('\0'))
+          count = 0
+          for name in paths:
+              body = (root/name).read_text(encoding='utf-8')
+              for target in re.findall(r'\[[^\]]+\]\(([^)\n]+)\)', body):
+                  if target.startswith(('http:', 'https:', 'mailto:', '#')):
+                      continue
+                  path = (root/pathlib.Path(name).parent/target.split('#',1)[0]).resolve().relative_to(root).as_posix()
+                  assert path in tracked and (root/path).is_file(), (name, target)
+                  count += 1
+          def equations(name):
+              return re.findall(r'\$\$[\s\S]*?\$\$', (root/name).read_text(encoding='utf-8'))
+          en = equations('docs/USER_GUIDE_EN.md')
+          ko = equations('docs/USER_GUIDE_KO.md')
+          assert en and en == ko, 'EN/KO display equations differ'
+          print(f'{len(paths)} current documents; {count} tracked relative links; {len(en)} paired display equations')
+          PY
+
       - name: Verify Qt package provenance and workflow routing
+        if: steps.scope.outputs.full_ci == 'true'
         run: |
           python3 tests/qt_release_runtime_tests.py
           python3 tests/benchmark_native_navigation_tests.py
 
       - name: Verify immutable v1.4.3 release
-        if: steps.version.outputs.version == '1.4.4' || steps.version.outputs.version == '1.4.5'
+        if: steps.scope.outputs.full_ci == 'true' && (steps.version.outputs.version == '1.4.4' || steps.version.outputs.version == '1.4.5')
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/verify_release_143_preservation.py
 
       - name: Verify all 022 predecessor releases and actual publication skip decision
+        if: steps.scope.outputs.full_ci == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/verify_release_predecessors.py
@@ -101,6 +183,7 @@ jobs:
 
   quality:
     name: Core quality gates
+    if: needs.prepare.outputs.full_ci == 'true'
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -323,6 +406,7 @@ jobs:
 
   audit022-linux-gui:
     name: Original 019 Linux GUI and export replay
+    if: needs.prepare.outputs.full_ci == 'true'
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -390,6 +474,7 @@ jobs:
 
   windows:
     name: Windows ${{ matrix.arch }}
+    if: needs.prepare.outputs.full_ci == 'true'
     needs: [prepare, quality]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
@@ -548,6 +633,7 @@ jobs:
 
   windows-arm64-native:
     name: Native Windows ARM64 packaged-binary gate
+    if: needs.prepare.outputs.full_ci == 'true'
     needs: [prepare, windows]
     runs-on: windows-11-vs2026-arm
     timeout-minutes: 50
@@ -690,6 +776,7 @@ jobs:
 
   macos-arm64:
     name: macOS Apple Silicon arm64
+    if: needs.prepare.outputs.full_ci == 'true'
     needs: [prepare, quality]
     runs-on: macos-15
     timeout-minutes: 240
@@ -1118,7 +1205,8 @@ jobs:
 
   release-codeql:
     name: Release CodeQL
-    if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
+    needs: prepare
+    if: needs.prepare.outputs.full_ci == 'true' && (github.ref == 'refs/heads/main' || github.base_ref == 'main')
     permissions:
       contents: read
       actions: read
@@ -1127,7 +1215,7 @@ jobs:
 
   release:
     name: Publish three-platform release
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: needs.prepare.outputs.full_ci == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [prepare, quality, windows, windows-arm64-native, macos-arm64, release-codeql, audit022-linux-gui]
     runs-on: ubuntu-latest
     permissions:
