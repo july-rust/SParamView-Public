@@ -116,8 +116,7 @@ double independentSubSampleWidth(const std::vector<double> &samples,
     const double startPhase=double(start)-double(phases);
     const double left=startPhase-1.+leftFraction;
     const double right=startPhase+double(count)-1.+rightFraction;
-    const double midpoint=0.5*(left+right);
-    if(midpoint>=0. && midpoint<double(phases))
+    if(right>=0. && left<double(phases))
       longest=std::max(longest,right-left);
   }
   return std::clamp(longest/double(phases),0.,1.);
@@ -144,6 +143,41 @@ int main() {
       1e-10,"ideal sub-sample width oracle");
     check(std::abs(ideal.value->eyeWidthUI-1.0)<=0.01,
           "ideal Through retains a near-one-UI eye opening");
+    // A two-pole low-pass can produce an opening whose midpoint is just
+    // before phase zero while the actual valid interval overlaps the central
+    // decision-phase range. Both crossings must be retained.
+    auto shifted=exact();
+    shifted.bitRateHz=1e9;
+    shifted.referenceFrequencyHz=0.5e9;
+    shifted.analysisStopHz=10e9;
+    shifted.fftLength=2048;
+    shifted.samplesPerUI=32;
+    shifted.pattern=EyePattern::CustomBits;
+    shifted.customBits={0,1};
+    ComplexTrace twoPole;
+    twoPole.parameter="Sdd21";
+    twoPole.stimulusOhm=twoPole.responseOhm=100;
+    const double shiftedFs=shifted.bitRateHz*double(shifted.samplesPerUI);
+    constexpr double poleTau=1.5e-9;
+    for(size_t k=0;k<=shifted.fftLength/2;++k) {
+      const double f=shiftedFs*double(k)/double(shifted.fftLength);
+      const Complex denominator{1.,2.*std::numbers::pi*f*poleTau};
+      twoPole.frequencyHz.push_back(f);
+      twoPole.transfer.push_back(Complex{1.,0.}/(denominator*denominator));
+    }
+    const auto overlap=calculateEye(twoPole,shifted);
+    check(overlap.usable() && overlap.value->eyeHeightV>0 &&
+          overlap.value->samplingPhaseThresholdOpen,
+          "two-pole opening must remain threshold-open");
+    const size_t overlapDelay=size_t(std::llround(overlap.value->estimatedDelaySeconds*shiftedFs));
+    close(overlap.value->eyeWidthUI,
+      independentSubSampleWidth(overlap.value->receivedV,shifted.customBits,
+                                shifted.samplesPerUI,overlapDelay,
+                                shifted.electrical.rxThresholdV),
+      1e-10,"two-pole independent sub-sample width");
+    close(overlap.value->eyeWidthUI,1.0,0.01,
+      "opening overlapping central phase range must be retained");
+
     close(ideal.value->unitIntervalSeconds,250e-12,1e-18,"4 Gb/s UI");
     check(ideal.value->overlayV.size()==64 &&
           ideal.value->overlayPhaseUI.size()==16,"two-UI overlay layout");
