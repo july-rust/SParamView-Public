@@ -153,7 +153,7 @@ int main() {
     shifted.fftLength=2048;
     shifted.samplesPerUI=32;
     shifted.pattern=EyePattern::CustomBits;
-    shifted.customBits={0,1};
+    shifted.customBits={0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1};
     ComplexTrace twoPole;
     twoPole.parameter="Sdd21";
     twoPole.stimulusOhm=twoPole.responseOhm=100;
