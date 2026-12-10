@@ -52,14 +52,6 @@ def continuous_width_reference(samples,bits,samples_per_ui,delay_samples,factor=
     if np.all(margin>0):
         return 1.0
     best=0.0
-    if margin[0]>0:
-        end=0
-        while end<window_size and margin[end]>0: end+=1
-        if end>phase_count: best=1.0
-    if margin[-1]>0:
-        start=window_size-1
-        while start>0 and margin[start-1]>0: start-=1
-        if start<2*phase_count: best=1.0
     for start in range(1,window_size):
         if not (margin[start]>0 and margin[start-1]<=0): continue
         count=0
@@ -72,7 +64,8 @@ def continuous_width_reference(samples,bits,samples_per_ui,delay_samples,factor=
         start_phase=start-phase_count
         left=start_phase-1+left_fraction
         right=start_phase+count-1+right_fraction
-        if right>=0 and left<phase_count:
+        midpoint=0.5*(left+right)
+        if 0<=midpoint<phase_count:
             best=max(best,right-left)
     return float(min(1.0,max(0.0,best)))
 

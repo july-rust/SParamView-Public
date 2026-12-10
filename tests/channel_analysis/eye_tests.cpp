@@ -105,15 +105,6 @@ double independentSubSampleWidth(const std::vector<double> &samples,
   }
   if(std::all_of(margin.begin(),margin.end(),[](double v){return v>0.;})) return 1.;
   double longest=0.;
-  if(margin.front()>0.) {
-    size_t end=0; while(end<windowSize && margin[end]>0.) ++end;
-    if(end>phases) longest=double(phases);
-  }
-  if(margin.back()>0.) {
-    size_t start=windowSize-1;
-    while(start>0 && margin[start-1]>0.) --start;
-    if(start<2*phases) longest=double(phases);
-  }
   for(size_t start=1;start<windowSize;++start) {
     if(!(margin[start]>0. && margin[start-1]<=0.)) continue;
     size_t count=0;
@@ -125,7 +116,8 @@ double independentSubSampleWidth(const std::vector<double> &samples,
     const double startPhase=double(start)-double(phases);
     const double left=startPhase-1.+leftFraction;
     const double right=startPhase+double(count)-1.+rightFraction;
-    if(right>=0. && left<double(phases))
+    const double midpoint=0.5*(left+right);
+    if(midpoint>=0. && midpoint<double(phases))
       longest=std::max(longest,right-left);
   }
   return std::clamp(longest/double(phases),0.,1.);

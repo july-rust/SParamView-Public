@@ -729,18 +729,6 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   if(allOpen) {
     longest=double(phaseCount);
   } else {
-    // If an opening enters from either outer edge and reaches the central UI,
-    // its known span is already at least one UI.
-    if(phaseMargin.front()>0.) {
-      size_t end=0;
-      while(end<windowSize && phaseMargin[end]>0.) ++end;
-      if(end>phaseCount) longest=double(phaseCount);
-    }
-    if(phaseMargin.back()>0.) {
-      size_t start=windowSize-1;
-      while(start>0 && phaseMargin[start-1]>0.) --start;
-      if(start<2*phaseCount) longest=double(phaseCount);
-    }
     for(size_t start=1;start<windowSize;++start) {
       if(!(phaseMargin[start]>0. && phaseMargin[start-1]<=0.)) continue;
       size_t count=0;
@@ -755,7 +743,8 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
       const double startPhase=double(start)-double(phaseCount);
       const double left=startPhase-1.+leftFraction;
       const double right=startPhase+double(count)-1.+rightFraction;
-      if(right>=0. && left<double(phaseCount))
+      const double midpoint=0.5*(left+right);
+      if(midpoint>=0. && midpoint<double(phaseCount))
         longest=std::max(longest,right-left);
     }
   }
