@@ -49,8 +49,11 @@ def continuous_width_reference(samples,bits,samples_per_ui,delay_samples,factor=
         low=values[~bits].max()
         margin[q]=min(high,-low)
     window_size=len(margin)
+    margin_min=float(np.min(margin)); margin_max=float(np.max(margin))
+    positive_count=int(np.count_nonzero(margin>0))
+    intervals=[]
     if np.all(margin>0):
-        return 1.0
+        return 1.0,(margin_min,margin_max,positive_count,[])
     best=0.0
     for start in range(1,window_size):
         if not (margin[start]>0 and margin[start-1]<=0): continue
@@ -66,8 +69,12 @@ def continuous_width_reference(samples,bits,samples_per_ui,delay_samples,factor=
         right=start_phase+count-1+right_fraction
         midpoint=0.5*(left+right)
         if 0<=midpoint<phase_count:
-            best=max(best,right-left)
-    return float(min(1.0,max(0.0,best)))
+            width=right-left
+            intervals.append((float(left/phase_count),float(right/phase_count),
+                              float(width/phase_count),float(midpoint/phase_count)))
+            best=max(best,width)
+    return float(min(1.0,max(0.0,best/phase_count))),(
+        margin_min,margin_max,positive_count,intervals)
 
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('source',type=Path);ap.add_argument('probe',type=Path);ap.add_argument('--out',type=Path,required=True);a=ap.parse_args()
@@ -102,9 +109,9 @@ def main():
                 delay_samples=int(np.argmax(np.abs(impulse)))
                 cpp_delay_samples=ce[3]*RATE*S
                 assert abs(cpp_delay_samples-delay_samples)<=1e-8,(cap,cpp_delay_samples,delay_samples)
-                continuous_width=continuous_width_reference(y,b,S,delay_samples)
+                continuous_width,debug=continuous_width_reference(cy,b,S,delay_samples)
                 width_error=abs(ce[2]-continuous_width)
-                assert abs(ce[1]-e['height'])<2e-6 and width_error<=0.01 and abs(ce[3]*RATE-e['delay'])<=1/S+1e-12,(cap,ce,e,continuous_width)
+                assert abs(ce[1]-e['height'])<2e-6 and width_error<=0.01 and abs(ce[3]*RATE-e['delay'])<=1/S+1e-12,(cap,ce,e,continuous_width,debug)
                 cpp.append(dict(cap_GHz=cap/1e9,max_rx_error_v=err,eye_height_v=ce[1],eye_width_ui=ce[2],eye_width_reference_ui=continuous_width,eye_width_abs_error_ui=width_error,sampled_eye_width_reference_ui=e['width'],delay_s=ce[3],calculation_ms=ce[4],phase_aware_interpolation_used=(bool(int(ce[5])) if len(ce)>5 else None)))
     result=dict(source_blob=BLOB,source_sha256=sha,frequency_points=len(freq),dc_model_supplied=True,mapping_max_complex_error=map_err,reference_cap_GHz=40,cpp=cpp,process_peak_rss_KiB=rss,rows=rows)
     (a.out/'measured_summary.json').write_text(json.dumps(result,indent=2)); print(json.dumps(result,indent=2))
