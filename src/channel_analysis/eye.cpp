@@ -127,9 +127,16 @@ std::vector<uint8_t> sequence(const EyeSettings &s, size_t bits) {
     "Eye pattern needs at least 8 high and 8 low symbols");
   return out;
 }
+Complex rotateLinearPhase(Complex value, double frequencyHz, double delaySeconds,
+                          double sign) {
+  constexpr double twoPi=2.*std::numbers::pi;
+  const double angle=std::remainder(sign*twoPi*frequencyHz*delaySeconds,twoPi);
+  return value*std::polar(1.,angle);
+}
 std::vector<Complex> spectrum(const ComplexTrace &trace, double cap,
                               double sampleRate, size_t n, const EyeDcInfo &dc,
-                              const std::atomic_bool *flag, bool &active) {
+                              const std::atomic_bool *flag, bool &active,
+                              std::optional<double> phaseDelay = std::nullopt) {
   std::vector<Complex> h(n, Complex{0,0});
   const double df=sampleRate / double(n);
   size_t j=0;
@@ -142,7 +149,12 @@ std::vector<Complex> spectrum(const ComplexTrace &trace, double cap,
     } else if(f<=dc.firstPositiveHz) {
       const size_t first=trace.frequencyHz.front()==0?1:0;
       const double a=f/dc.firstPositiveHz;
-      if(dc.acModel) {
+      if(phaseDelay && trace.frequencyHz.front()==0 && dc.status=="ORIGINAL DC") {
+        const Complex d0{dc.value,0};
+        const Complex d1=rotateLinearPhase(trace.transfer[first],
+          dc.firstPositiveHz,*phaseDelay,+1.);
+        h[k]=rotateLinearPhase((1-a)*d0+a*d1,f,*phaseDelay,-1.);
+      } else if(dc.acModel) {
         // Anchor the model to the measured first sample, tapering only the
         // small residual to zero at DC. No modification to measured samples.
         const Complex x{0,f/dc.acPoleHz}, x0{0,dc.firstPositiveHz/dc.acPoleHz};
@@ -159,7 +171,13 @@ std::vector<Complex> spectrum(const ComplexTrace &trace, double cap,
               "Eye source spectrum does not cover cap");
       const double f0=trace.frequencyHz[j], f1=trace.frequencyHz[j+1];
       const double a=(f-f0)/(f1-f0);
-      h[k]=(1-a)*trace.transfer[j]+a*trace.transfer[j+1];
+      if(phaseDelay) {
+        const Complex d0=rotateLinearPhase(trace.transfer[j],f0,*phaseDelay,+1.);
+        const Complex d1=rotateLinearPhase(trace.transfer[j+1],f1,*phaseDelay,+1.);
+        h[k]=rotateLinearPhase((1-a)*d0+a*d1,f,*phaseDelay,-1.);
+      } else {
+        h[k]=(1-a)*trace.transfer[j]+a*trace.transfer[j+1];
+      }
     }
     require(finite(h[k]), "Invalid interpolated transfer value");
     if (std::abs(h[k]) > 1.0001) active=true;
@@ -234,6 +252,48 @@ std::vector<double> apply(const std::vector<double> &signal,
     result.push_back(x.real());
   }
   return result;
+}
+// Exact trigonometric interpolation of the sampled periodic real waveform.
+// Zero-padding preserves the measured FFT bins; the original Nyquist cosine
+// is split equally between its positive and negative frequency components.
+std::vector<Complex> upsamplePeriodic(const std::vector<double> &samples,
+                                      size_t factor,
+                                      const std::atomic_bool *flag) {
+  const size_t n=samples.size();
+  require(n>=2 && (n%2)==0 && factor>=2 &&
+          n<=std::numeric_limits<size_t>::max()/factor,
+          "Invalid periodic Eye interpolation grid");
+  const size_t m=n*factor;
+  require(m<=2097152,"Sub-sample Eye interpolation exceeds bounded memory");
+  std::vector<Complex> source(n);
+  for(size_t i=0;i<n;++i) {
+    if(!(i&4095u)) check(flag);
+    require(std::isfinite(samples[i]),"Nonfinite received Eye sample");
+    source[i]={samples[i],0};
+  }
+  check(flag);
+  fft(source,false);
+  require(closeReal(source[n/2]),"Received Eye waveform has invalid Nyquist component");
+  source[n/2]={source[n/2].real(),0};
+  std::vector<Complex> expanded(m,Complex{0,0});
+  const double scale=double(factor);
+  expanded[0]=source[0]*scale;
+  for(size_t k=1;k<n/2;++k) {
+    if(!(k&4095u)) check(flag);
+    expanded[k]=source[k]*scale;
+    expanded[m-k]=source[n-k]*scale;
+  }
+  const Complex nyquist=source[n/2]*(0.5*scale);
+  expanded[n/2]=nyquist;
+  expanded[m-n/2]=nyquist;
+  std::vector<Complex>().swap(source);
+  check(flag);
+  fft(expanded,true);
+  for(size_t i=0;i<m;++i) {
+    if(!(i&4095u)) check(flag);
+    require(finite(expanded[i]),"Nonfinite sub-sample Eye interpolation");
+  }
+  return expanded;
 }
 // A conditional delay for an approximately linear measured phase model.
 // Even a small principal increment cannot prove that the physical phase
@@ -418,6 +478,15 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   const auto dc=inspectEyeDc(trace);
   require(!dc.requiresConfirmation || s.acceptLimitedDc,
           "Eye DC extrapolation above 10 kHz requires explicit acknowledgement");
+  const auto phaseDelay=measuredLinearPhaseDelay(trace,s.analysisStopHz,cancelled);
+  require(!phaseDelay || *phaseDelay<=double(s.fftLength/4)/
+          (s.bitRateHz*double(s.samplesPerUI)),
+          "Eye measured phase delay exceeds the resolvable frame; circular delay");
+  // The discrete Nyquist bin is self-conjugate and must remain real. Do not
+  // restore a fractional propagation phase into that bin.
+  const bool nyquistIncluded=near(s.analysisStopHz,0.5*sampleRate);
+  const std::optional<double> interpolationDelay=
+      phaseDelay && !nyquistIncluded ? phaseDelay : std::nullopt;
   require(s.analysisStopHz>=dc.firstPositiveHz,
           "Eye analysis cap below first positive source frequency");
   require(trace.frequencyHz.back()>=s.analysisStopHz,
@@ -449,7 +518,8 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
           "Eye voltage swing exceeds finite mV range");
   const auto bits=sequence(s,bitCount);
   bool active=false;
-  auto h=spectrum(trace,s.analysisStopHz,sampleRate,n,dc,cancelled,active);
+  auto h=spectrum(trace,s.analysisStopHz,sampleRate,n,dc,cancelled,active,
+                  interpolationDelay);
   std::vector<Complex> impulseFft=h;
   fft(impulseFft,true);
   check(cancelled);
@@ -514,14 +584,9 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   data.unitIntervalSeconds=ui;
   data.timeStepSeconds=dt;
   data.estimatedDelaySeconds=double(delay)*dt;
-  data.phaseSlopeDelaySeconds=measuredLinearPhaseDelay(trace,s.analysisStopHz,cancelled);
-  // A dense, approximately linear measured phase can expose a known circular
-  // alias that the IFFT peak alone cannot detect. Reject outside the same
-  // quarter-frame horizon used by the existing impulse-peak guard. Sparse
-  // wrapped grids still cannot establish absolute delay; warn independently.
-  require(!data.phaseSlopeDelaySeconds ||
-          *data.phaseSlopeDelaySeconds<=double(n/4)*dt,
-          "Eye measured phase delay exceeds the resolvable frame; circular delay");
+  data.phaseSlopeDelaySeconds=phaseDelay;
+  data.phaseAwareInterpolationUsed=interpolationDelay.has_value();
+  data.interpolationDelaySeconds=interpolationDelay.value_or(0.);
   data.bandLimited=s.analysisStopHz<0.5*sampleRate;
   data.impulse.stepSeconds=dt;
   data.impulse.binStepHz=sampleRate/double(n);
@@ -585,13 +650,49 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
           std::isfinite(data.maximumReceivedV*1000) &&
           std::isfinite((data.maximumReceivedV-data.minimumReceivedV)*1000),
           "Eye result exceeds finite mV range");
-  // Largest circular interval of valid phases; sampled-time estimate only.
-  size_t run=0,longest=0;
-  for(size_t p=0;p<2*spp;++p) {
-    run=opens[p%spp]?std::min(run+1,spp):0;
-    longest=std::max(longest,run);
+  // Evaluate the complete periodic waveform on a 32x zero-padded Fourier
+  // grid, then refine both threshold crossings between adjacent fine samples.
+  // This interpolates the existing simulated waveform; it does not add a TX
+  // edge model or claim external measurement accuracy.
+  constexpr size_t widthOversampleFactor=32;
+  const auto fineReceived=upsamplePeriodic(data.receivedV,widthOversampleFactor,cancelled);
+  const size_t phaseCount=spp*widthOversampleFactor;
+  std::vector<double> phaseMargin(phaseCount,
+      std::numeric_limits<double>::infinity());
+  for(size_t p=0;p<phaseCount;++p) {
+    if(!(p&31u)) check(cancelled);
+    double margin=std::numeric_limits<double>::infinity();
+    for(size_t bit=0;bit<bitCount;++bit) {
+      const size_t index=(bit*phaseCount+delay*widthOversampleFactor+p)%fineReceived.size();
+      const double v=fineReceived[index].real();
+      margin=std::min(margin,bits[bit]?v-e.rxThresholdV:e.rxThresholdV-v);
+    }
+    require(std::isfinite(margin),"Nonfinite sub-sample Eye threshold margin");
+    phaseMargin[p]=margin;
   }
-  data.eyeWidthUI=double(longest)/double(spp);
+  double longest=0.;
+  const bool allOpen=std::all_of(phaseMargin.begin(),phaseMargin.end(),
+    [](double v){return v>0.;});
+  if(allOpen) {
+    longest=double(phaseCount);
+  } else {
+    for(size_t start=0;start<phaseCount;++start) {
+      const size_t previous=(start+phaseCount-1)%phaseCount;
+      if(!(phaseMargin[start]>0. && phaseMargin[previous]<=0.)) continue;
+      size_t count=0;
+      while(count<phaseCount && phaseMargin[(start+count)%phaseCount]>0.) ++count;
+      if(count==0 || count==phaseCount) continue;
+      const double before=phaseMargin[previous];
+      const double first=phaseMargin[start];
+      const double leftFraction=-before/(first-before);
+      const double last=phaseMargin[(start+count-1)%phaseCount];
+      const double after=phaseMargin[(start+count)%phaseCount];
+      const double rightFraction=last/(last-after);
+      const double width=double(count)+rightFraction-leftFraction;
+      longest=std::max(longest,width);
+    }
+  }
+  data.eyeWidthUI=std::clamp(longest/double(phaseCount),0.,1.);
   data.eyeWidthSeconds=data.eyeWidthUI*data.unitIntervalSeconds;
   const size_t overlayCount=std::min<size_t>(bitCount,64);
   data.overlayPhaseUI.reserve(2*spp);
@@ -661,6 +762,16 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
      "Deterministic periodic NRZ modeled waveform, not a measured eye, BER or PHY compliance"});
   result.diagnostics.push_back({Severity::Warning,"ABSOLUTE_DELAY_NOT_QUALIFIED",
     "Impulse peak is circular frame alignment only; phase-slope estimate assumes no hidden wraps, not absolute transit time"});
+  result.diagnostics.push_back({Severity::Info,"SUB_SAMPLE_EYE_WIDTH",
+    "Eye Width uses 32x Fourier zero-padding and interpolated threshold crossings"});
+  if(data.phaseAwareInterpolationUsed)
+    result.diagnostics.push_back({Severity::Info,"PHASE_AWARE_INTERPOLATION",
+      "Guarded linear-phase de-embedding/interpolation/restoration was applied"});
+  else
+    result.diagnostics.push_back({Severity::Info,"COMPLEX_LINEAR_INTERPOLATION",
+      nyquistIncluded && phaseDelay ?
+        "Phase-aware interpolation skipped because the analysis cap includes discrete Nyquist" :
+        "Existing complex-linear interpolation retained because phase qualification was unavailable"});
   if(trace.frequencyHz.front()>0)
     result.diagnostics.push_back({Severity::Warning,"UNOBSERVED_DC_NOT_QUALIFIED",
       "Unmeasured DC and below-band poles cannot be identified by local extrapolation"});

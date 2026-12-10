@@ -1,0 +1,38 @@
+name: 031_02 Eye accuracy qualification
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/channel_analysis/eye.cpp'
+      - 'include/si/channel_analysis/eye.hpp'
+      - 'CMakeLists.txt'
+      - 'tests/audit031_02/**'
+      - '.github/workflows/audit-031-02-eye.yml'
+permissions:
+  contents: read
+jobs:
+  eye-accuracy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.3.5
+      - name: Build Eye core and independent probe
+        run: |
+          cmake -S . -B build-031-02 -DSI_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-031-02 --target si_eye_tests si_eye_031_02_probe -j2
+          ctest --test-dir build-031-02 -R '^channel_eye_numerics$' --output-on-failure
+      - name: Independent high-resolution Eye width and phase interpolation reference
+        run: |
+          python tests/audit031_02/qualify.py --probe build-031-02/si_eye_031_02_probe --out build-031-02/evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eye-031-02-accuracy-evidence
+          path: build-031-02/evidence
