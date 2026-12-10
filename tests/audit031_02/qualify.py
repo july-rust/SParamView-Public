@@ -67,7 +67,7 @@ def continuous_eye_width_from_margin(margin, phase_count):
         right = start_phase + count - 1 + right_fraction
         if right >= 0 and left < phase_count:
             best = max(best, right - left)
-    return float(min(1.0, max(0.0, best)))
+    return float(min(1.0, max(0.0, best / phase_count)))
 
 
 def reference_lowpass(bits, samples_per_ui, cap_ghz):
@@ -138,7 +138,13 @@ def main():
     args = parser.parse_args()
     probe = args.probe.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
-    report = {"width_cases": [], "phase_cases": []}
+    # Self-test reference units: four open grid samples at 8 samples/UI.
+    half_ui = np.full(24, -1.0)
+    half_ui[10:14] = 1.0
+    assert abs(continuous_eye_width_from_margin(half_ui, 8) - 0.5) < 1e-12
+    assert continuous_eye_width_from_margin(np.full(24, -1.0), 8) == 0.0
+    assert continuous_eye_width_from_margin(np.ones(24), 8) == 1.0
+    report = {"width_cases": [], "phase_cases": [], "reference_unit_self_test": "PASS"}
 
     for samples_per_ui in (8, 16, 32, 64, 128):
         nyquist_ghz = RATE * samples_per_ui / 2 / 1e9

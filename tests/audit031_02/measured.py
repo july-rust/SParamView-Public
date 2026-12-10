@@ -108,7 +108,7 @@ def main():
                 delay_samples=int(np.argmax(np.abs(impulse)))
                 cpp_delay_samples=ce[3]*RATE*S
                 assert abs(cpp_delay_samples-delay_samples)<=1e-8,(cap,cpp_delay_samples,delay_samples)
-                continuous_width,debug=continuous_width_reference(cy,b,S,delay_samples)
+                continuous_width,debug=continuous_width_reference(y,b,S,delay_samples)
                 width_error=abs(ce[2]-continuous_width)
                 assert abs(ce[1]-e['height'])<2e-6 and width_error<=0.01 and abs(ce[3]*RATE-e['delay'])<=1/S+1e-12,(cap,ce,e,continuous_width,debug)
                 cpp.append(dict(cap_GHz=cap/1e9,max_rx_error_v=err,eye_height_v=ce[1],eye_width_ui=ce[2],eye_width_reference_ui=continuous_width,eye_width_abs_error_ui=width_error,sampled_eye_width_reference_ui=e['width'],delay_s=ce[3],calculation_ms=ce[4],phase_aware_interpolation_used=(bool(int(ce[5])) if len(ce)>5 else None)))
