@@ -5,7 +5,7 @@ import numpy as np
 from scipy.signal import fftconvolve
 from scipy.fft import rfft, irfft, rfftfreq
 
-MODELS = {'thru':lambda f:np.ones_like(f), 'delay':lambda f:np.exp(-2j*np.pi*f*.25),
+MODELS = {'thru':np.ones_like, 'delay':lambda f:np.exp(-2j*np.pi*f*.25),
  'lowpass':lambda f:1/(1+1j*f/.75), 'reflection':lambda f:.65+.22*np.exp(-2j*np.pi*f*.5)-.12*np.exp(-2j*np.pi*f),
  'ac':lambda f:1j*f/(.02+1j*f), 'lossy':lambda f:.7/(1+1j*f/1.5)**2}
 RATE=5e9; S=32; B=256; A=.4

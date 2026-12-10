@@ -1,14 +1,13 @@
 """Independent periodic NRZ spectrum screen; no SParamView executable involved."""
 import csv, json, numpy as np
 from pathlib import Path
-from scipy.signal import lfilter
 OUT=Path(__file__).resolve().parent
 NBIT=256; RATE=5e9; SWING=.4
 REG=127; bits=[]
 for _ in range(NBIT):
     bits.append(REG&1); REG=((REG<<1)|(((REG>>6)^(REG>>5))&1))&127
 bits=np.array(bits,dtype=bool)
-models={'thru':lambda f:np.ones_like(f), 'delay':lambda f:np.exp(-2j*np.pi*f*.25), 'lowpass':lambda f:1/(1+1j*f/.75), 'reflection':lambda f:.65+.22*np.exp(-2j*np.pi*f*.5)-.12*np.exp(-2j*np.pi*f), 'ac':lambda f:1j*f/(.02+1j*f), 'lossy':lambda f:.7/(1+1j*f/1.5)**2}
+models={'thru':np.ones_like, 'delay':lambda f:np.exp(-2j*np.pi*f*.25), 'lowpass':lambda f:1/(1+1j*f/.75), 'reflection':lambda f:.65+.22*np.exp(-2j*np.pi*f*.5)-.12*np.exp(-2j*np.pi*f), 'ac':lambda f:1j*f/(.02+1j*f), 'lossy':lambda f:.7/(1+1j*f/1.5)**2}
 # Frequency expressed in cycles/UI. Continuous zero-order-hold spectrum with
 # optional centered rectangular convolution (linear ramps, 10-90 = .8*rise).
 def continuous(spp, rise, fn):

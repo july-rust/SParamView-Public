@@ -30,6 +30,13 @@ jobs:
         run: |
           python tests/audit031/rectangular.py --probe build-031/probe --out build-031/evidence
           python -c "import json; d=json.load(open('build-031/evidence/rectangular_summary.json')); assert d['cpp_probe_count']==24; assert d['cpp_max_error_v']<1e-8"
+      - name: Validate public measured S4P (TE Connectivity)
+        run: |
+          curl --fail --location --retry 2 --silent --show-error 'https://raw.githubusercontent.com/savob/statopt-python/1cf410350d1c57b4a785bbcade99bc0e51e074a6/channels/TEC_Whisper27in_THRU_G14G15_07202016.s4p' -o "$RUNNER_TEMP/measured.s4p"
+          test "$(git hash-object "$RUNNER_TEMP/measured.s4p")" = ee8327b857fae150a91c11d6045de20b6c8d7348
+          c++ -std=c++20 -O2 -Iinclude tests/audit031/measured_probe.cpp build-031/libsi_channel_analysis.a build-031/libsi_core.a -pthread -o build-031/measured_probe
+          python tests/audit031/measured.py "$RUNNER_TEMP/measured.s4p" build-031/measured_probe --out build-031/evidence
+          rm -f "$RUNNER_TEMP/measured.s4p"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
