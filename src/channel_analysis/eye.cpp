@@ -700,18 +700,28 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   const size_t widthOversampleFactor=std::min<size_t>(32,(1u<<20)/n);
   const auto fineReceived=upsamplePeriodic(data.receivedV,widthOversampleFactor,cancelled);
   const size_t phaseCount=spp*widthOversampleFactor;
-  std::vector<double> phaseMargin(phaseCount,
+  // The margin is not UI-periodic: advancing phase by one UI also advances
+  // the sample into the next symbol while the decision label remains the
+  // original bit. Evaluate a three-UI window with fixed symbol association
+  // so both physical threshold crossings are present; never wrap phaseMargin.
+  const size_t windowSize=3*phaseCount;
+  std::vector<double> phaseMargin(windowSize,
       std::numeric_limits<double>::infinity());
-  for(size_t p=0;p<phaseCount;++p) {
-    if(!(p&31u)) check(cancelled);
+  const auto frameSize=static_cast<std::ptrdiff_t>(fineReceived.size());
+  for(size_t q=0;q<windowSize;++q) {
+    if(!(q&31u)) check(cancelled);
+    const auto phase=static_cast<std::ptrdiff_t>(q)-
+                     static_cast<std::ptrdiff_t>(phaseCount);
     double margin=std::numeric_limits<double>::infinity();
     for(size_t bit=0;bit<bitCount;++bit) {
-      const size_t index=(bit*phaseCount+delay*widthOversampleFactor+p)%fineReceived.size();
+      const auto base=static_cast<std::ptrdiff_t>(
+        (bit*phaseCount+delay*widthOversampleFactor)%fineReceived.size());
+      const size_t index=static_cast<size_t>((base+phase+frameSize)%frameSize);
       const double v=fineReceived[index].real();
       margin=std::min(margin,bits[bit]?v-e.rxThresholdV:e.rxThresholdV-v);
     }
     require(std::isfinite(margin),"Nonfinite sub-sample Eye threshold margin");
-    phaseMargin[p]=margin;
+    phaseMargin[q]=margin;
   }
   double longest=0.;
   const bool allOpen=std::all_of(phaseMargin.begin(),phaseMargin.end(),
@@ -719,20 +729,35 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   if(allOpen) {
     longest=double(phaseCount);
   } else {
-    for(size_t start=0;start<phaseCount;++start) {
-      const size_t previous=(start+phaseCount-1)%phaseCount;
-      if(!(phaseMargin[start]>0. && phaseMargin[previous]<=0.)) continue;
+    // If an opening enters from either outer edge and reaches the central UI,
+    // its known span is already at least one UI.
+    if(phaseMargin.front()>0.) {
+      size_t end=0;
+      while(end<windowSize && phaseMargin[end]>0.) ++end;
+      if(end>phaseCount) longest=double(phaseCount);
+    }
+    if(phaseMargin.back()>0.) {
+      size_t start=windowSize-1;
+      while(start>0 && phaseMargin[start-1]>0.) --start;
+      if(start<2*phaseCount) longest=double(phaseCount);
+    }
+    for(size_t start=1;start<windowSize;++start) {
+      if(!(phaseMargin[start]>0. && phaseMargin[start-1]<=0.)) continue;
       size_t count=0;
-      while(count<phaseCount && phaseMargin[(start+count)%phaseCount]>0.) ++count;
-      if(count==0 || count==phaseCount) continue;
-      const double before=phaseMargin[previous];
+      while(start+count<windowSize && phaseMargin[start+count]>0.) ++count;
+      if(count==0 || start+count>=windowSize) continue;
+      const double before=phaseMargin[start-1];
       const double first=phaseMargin[start];
       const double leftFraction=-before/(first-before);
-      const double last=phaseMargin[(start+count-1)%phaseCount];
-      const double after=phaseMargin[(start+count)%phaseCount];
+      const double last=phaseMargin[start+count-1];
+      const double after=phaseMargin[start+count];
       const double rightFraction=last/(last-after);
-      const double width=double(count)+rightFraction-leftFraction;
-      longest=std::max(longest,width);
+      const double startPhase=double(start)-double(phaseCount);
+      const double left=startPhase-1.+leftFraction;
+      const double right=startPhase+double(count)-1.+rightFraction;
+      const double midpoint=0.5*(left+right);
+      if(midpoint>=0. && midpoint<double(phaseCount))
+        longest=std::max(longest,right-left);
     }
   }
   data.eyeWidthUI=std::clamp(longest/double(phaseCount),0.,1.);
