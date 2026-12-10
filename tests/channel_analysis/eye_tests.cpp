@@ -463,7 +463,15 @@ int main() {
       const auto actual=calculateEye(t,approved);
       close(actual.value->dc.value,0.5,0.001,"analytic gain DC");
       close(actual.value->eyeHeightV,0.2,0.004,"analytic gain height");
-      close(actual.value->eyeWidthUI,1,0.01,"analytic gain width");
+      std::vector<uint8_t> gainBits(actual.value->frameBitCount);
+      for(size_t bit=0;bit<gainBits.size();++bit)
+        gainBits[bit]=uint8_t(actual.value->transmittedV[bit*s.samplesPerUI]>0);
+      const size_t gainDelay=size_t(std::llround(actual.value->estimatedDelaySeconds*
+        s.bitRateHz*double(s.samplesPerUI)));
+      close(actual.value->eyeWidthUI,
+        independentSubSampleWidth(actual.value->receivedV,gainBits,s.samplesPerUI,
+                                  gainDelay,s.electrical.rxThresholdV),
+        1e-10,"analytic gain independent sub-sample width");
       for(size_t i=0;i<actual.value->receivedV.size();++i)
         close(actual.value->receivedV[i],0.5*actual.value->transmittedV[i],1e-10,"independent gain waveform");
       close(t.frequencyHz.front(),f,0,"original frequency remains immutable");
