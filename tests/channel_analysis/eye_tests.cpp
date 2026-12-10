@@ -91,26 +91,43 @@ double independentSubSampleWidth(const std::vector<double> &samples,
   }
   for(size_t q=0;q<m;++q)
     fine[q]+=spectrum[n/2].real()*std::cos(std::numbers::pi*double(q)/double(factor))/double(n);
-  std::vector<double> margin(phases,std::numeric_limits<double>::infinity());
-  for(size_t p=0;p<phases;++p) {
-    for(size_t bit=0;bit<bits.size();++bit) {
-      const size_t index=(bit*phases+delay*factor+p)%m;
-      margin[p]=std::min(margin[p],bits[bit%bits.size()]?fine[index]-threshold:threshold-fine[index]);
+  const size_t windowSize=3*phases;
+  std::vector<double> margin(windowSize,std::numeric_limits<double>::infinity());
+  const auto frameSize=static_cast<std::ptrdiff_t>(m);
+  for(size_t q=0;q<windowSize;++q) {
+    const auto phase=static_cast<std::ptrdiff_t>(q)-static_cast<std::ptrdiff_t>(phases);
+    for(size_t bit=0;bit<n/spp;++bit) {
+      const auto base=static_cast<std::ptrdiff_t>((bit*phases+delay*factor)%m);
+      const size_t index=static_cast<size_t>((base+phase+frameSize)%frameSize);
+      margin[q]=std::min(margin[q],
+        bits[bit%bits.size()]?fine[index]-threshold:threshold-fine[index]);
     }
   }
   if(std::all_of(margin.begin(),margin.end(),[](double v){return v>0.;})) return 1.;
   double longest=0.;
-  for(size_t start=0;start<phases;++start) {
-    const size_t previous=(start+phases-1)%phases;
-    if(!(margin[start]>0. && margin[previous]<=0.)) continue;
+  if(margin.front()>0.) {
+    size_t end=0; while(end<windowSize && margin[end]>0.) ++end;
+    if(end>phases) longest=double(phases);
+  }
+  if(margin.back()>0.) {
+    size_t start=windowSize-1;
+    while(start>0 && margin[start-1]>0.) --start;
+    if(start<2*phases) longest=double(phases);
+  }
+  for(size_t start=1;start<windowSize;++start) {
+    if(!(margin[start]>0. && margin[start-1]<=0.)) continue;
     size_t count=0;
-    while(count<phases && margin[(start+count)%phases]>0.) ++count;
-    if(count==0 || count==phases) continue;
-    const double left=-margin[previous]/(margin[start]-margin[previous]);
-    const double last=margin[(start+count-1)%phases];
-    const double after=margin[(start+count)%phases];
-    const double right=last/(last-after);
-    longest=std::max(longest,double(count)+right-left);
+    while(start+count<windowSize && margin[start+count]>0.) ++count;
+    if(count==0 || start+count>=windowSize) continue;
+    const double leftFraction=-margin[start-1]/(margin[start]-margin[start-1]);
+    const double rightFraction=margin[start+count-1]/
+      (margin[start+count-1]-margin[start+count]);
+    const double startPhase=double(start)-double(phases);
+    const double left=startPhase-1.+leftFraction;
+    const double right=startPhase+double(count)-1.+rightFraction;
+    const double midpoint=0.5*(left+right);
+    if(midpoint>=0. && midpoint<double(phases))
+      longest=std::max(longest,right-left);
   }
   return std::clamp(longest/double(phases),0.,1.);
 }
@@ -134,6 +151,8 @@ int main() {
     close(ideal.value->eyeWidthUI,
       independentSubSampleWidth(ideal.value->transmittedV,idealBits,s.samplesPerUI,0,0),
       1e-10,"ideal sub-sample width oracle");
+    check(std::abs(ideal.value->eyeWidthUI-1.0)<=0.01,
+          "ideal Through retains a near-one-UI eye opening");
     close(ideal.value->unitIntervalSeconds,250e-12,1e-18,"4 Gb/s UI");
     check(ideal.value->overlayV.size()==64 &&
           ideal.value->overlayPhaseUI.size()==16,"two-UI overlay layout");

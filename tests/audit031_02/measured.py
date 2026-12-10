@@ -39,29 +39,42 @@ def continuous_width_reference(samples,bits,samples_per_ui,delay_samples,factor=
     expanded[n//2]=source[n//2]*(factor/2)
     expanded[m-n//2]=source[n//2]*(factor/2)
     fine=np.fft.ifft(expanded).real
-    aligned=np.roll(fine,-delay_samples*factor).reshape(
-        len(bits),samples_per_ui*factor)
-    high=aligned[bits].min(axis=0)
-    low=aligned[~bits].max(axis=0)
-    margin=np.minimum(high,-low)
-    period=len(margin)
+    phase_count=samples_per_ui*factor
+    symbol_base=np.arange(len(bits))*phase_count+delay_samples*factor
+    margin=np.empty(3*phase_count,dtype=np.float64)
+    for q in range(3*phase_count):
+        phase=q-phase_count
+        values=fine[(symbol_base+phase)%m]
+        high=values[bits].min()
+        low=values[~bits].max()
+        margin[q]=min(high,-low)
+    window_size=len(margin)
     if np.all(margin>0):
         return 1.0
     best=0.0
-    starts=np.flatnonzero((margin>0)&(np.roll(margin,1)<=0))
-    for start in starts:
+    if margin[0]>0:
+        end=0
+        while end<window_size and margin[end]>0: end+=1
+        if end>phase_count: best=1.0
+    if margin[-1]>0:
+        start=window_size-1
+        while start>0 and margin[start-1]>0: start-=1
+        if start<2*phase_count: best=1.0
+    for start in range(1,window_size):
+        if not (margin[start]>0 and margin[start-1]<=0): continue
         count=0
-        while count<period and margin[(start+count)%period]>0:
-            count+=1
-        if count==0 or count==period:
-            continue
-        before=margin[(start-1)%period]
-        first=margin[start]
-        left=-before/(first-before)
-        last=margin[(start+count-1)%period]
-        after=margin[(start+count)%period]
-        right=last/(last-after)
-        best=max(best,(count+right-left)/period)
+        while start+count<window_size and margin[start+count]>0: count+=1
+        if count==0 or start+count>=window_size: continue
+        before=margin[start-1]; first=margin[start]
+        left_fraction=-before/(first-before)
+        last=margin[start+count-1]; after=margin[start+count]
+        right_fraction=last/(last-after)
+        start_phase=start-phase_count
+        left=start_phase-1+left_fraction
+        right=start_phase+count-1+right_fraction
+        midpoint=0.5*(left+right)
+        if 0<=midpoint<phase_count:
+            best=max(best,right-left)
     return float(min(1.0,max(0.0,best)))
 
 def main():
