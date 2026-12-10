@@ -28,6 +28,42 @@ def read_source(path):
     assert abs(h[0].imag)<1e-9 and np.isfinite(h).all()
     return freq,h,hashlib.sha256(data).hexdigest()
 
+
+def continuous_width_reference(samples,bits,samples_per_ui,delay_samples,factor=32):
+    n=len(samples); m=n*factor
+    source=np.fft.fft(samples)
+    expanded=np.zeros(m,dtype=np.complex128)
+    expanded[0]=source[0]*factor
+    expanded[1:n//2]=source[1:n//2]*factor
+    expanded[m-n//2+1:]=source[n//2+1:]*factor
+    expanded[n//2]=source[n//2]*(factor/2)
+    expanded[m-n//2]=source[n//2]*(factor/2)
+    fine=np.fft.ifft(expanded).real
+    aligned=np.roll(fine,-delay_samples*factor).reshape(
+        len(bits),samples_per_ui*factor)
+    high=aligned[bits].min(axis=0)
+    low=aligned[~bits].max(axis=0)
+    margin=np.minimum(high,-low)
+    period=len(margin)
+    if np.all(margin>0):
+        return 1.0
+    best=0.0
+    starts=np.flatnonzero((margin>0)&(np.roll(margin,1)<=0))
+    for start in starts:
+        count=0
+        while count<period and margin[(start+count)%period]>0:
+            count+=1
+        if count==0 or count==period:
+            continue
+        before=margin[(start-1)%period]
+        first=margin[start]
+        left=-before/(first-before)
+        last=margin[(start+count-1)%period]
+        after=margin[(start+count)%period]
+        right=last/(last-after)
+        best=max(best,(count+right-left)/period)
+    return float(min(1.0,max(0.0,best)))
+
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('source',type=Path);ap.add_argument('probe',type=Path);ap.add_argument('--out',type=Path,required=True);a=ap.parse_args()
     a.out.mkdir(parents=True,exist_ok=True)
@@ -58,8 +94,13 @@ def main():
             rows.append(row)
             if taper==0:
                 err=float(max(abs(cy-y))); assert err<1e-6,(cap,err)
-                assert abs(ce[1]-e['height'])<2e-6 and abs(ce[2]-e['width'])<=1/S+1e-12 and abs(ce[3]*RATE-e['delay'])<=1/S+1e-12,(cap,ce,e)
-                cpp.append(dict(cap_GHz=cap/1e9,max_rx_error_v=err,eye_height_v=ce[1],eye_width_ui=ce[2],delay_s=ce[3],calculation_ms=ce[4],phase_aware_interpolation_used=(bool(int(ce[5])) if len(ce)>5 else None)))
+                delay_samples=int(np.argmax(np.abs(impulse)))
+                cpp_delay_samples=ce[3]*RATE*S
+                assert abs(cpp_delay_samples-delay_samples)<=1e-8,(cap,cpp_delay_samples,delay_samples)
+                continuous_width=continuous_width_reference(y,b,S,delay_samples)
+                width_error=abs(ce[2]-continuous_width)
+                assert abs(ce[1]-e['height'])<2e-6 and width_error<=0.01 and abs(ce[3]*RATE-e['delay'])<=1/S+1e-12,(cap,ce,e,continuous_width)
+                cpp.append(dict(cap_GHz=cap/1e9,max_rx_error_v=err,eye_height_v=ce[1],eye_width_ui=ce[2],eye_width_reference_ui=continuous_width,eye_width_abs_error_ui=width_error,sampled_eye_width_reference_ui=e['width'],delay_s=ce[3],calculation_ms=ce[4],phase_aware_interpolation_used=(bool(int(ce[5])) if len(ce)>5 else None)))
     result=dict(source_blob=BLOB,source_sha256=sha,frequency_points=len(freq),dc_model_supplied=True,mapping_max_complex_error=map_err,reference_cap_GHz=40,cpp=cpp,process_peak_rss_KiB=rss,rows=rows)
     (a.out/'measured_summary.json').write_text(json.dumps(result,indent=2)); print(json.dumps(result,indent=2))
     with (a.out/'measured.csv').open('w') as file:
