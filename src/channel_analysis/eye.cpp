@@ -253,6 +253,47 @@ std::vector<double> apply(const std::vector<double> &signal,
   }
   return result;
 }
+// Eye-local FFT keeps the temporary high-resolution interpolation cancellable
+// without changing the shared transform contract used by other analyzers.
+void fftEye(std::vector<Complex> &values,bool inverse,
+            const std::atomic_bool *flag) {
+  const size_t n=values.size();
+  require(n>=2 && n<=(1u<<20) && std::has_single_bit(n),
+          "Eye interpolation FFT exceeds the bounded radix-2 resource limit");
+  for(size_t i=0;i<n;++i) {
+    if(!(i&4095u)) check(flag);
+    require(finite(values[i]),"Nonfinite Eye interpolation FFT input");
+  }
+  for(size_t i=1,j=0;i<n;++i) {
+    if(!(i&4095u)) check(flag);
+    size_t bit=n>>1;
+    for(;j&bit;bit>>=1) j^=bit;
+    j^=bit;
+    if(i<j) std::swap(values[i],values[j]);
+  }
+  for(size_t length=2;length<=n;length<<=1) {
+    check(flag);
+    const double angle=(inverse?2.0:-2.0)*std::numbers::pi/double(length);
+    const Complex root=std::polar(1.0,angle);
+    for(size_t i=0;i<n;i+=length) {
+      Complex factor{1,0};
+      for(size_t j=0;j<length/2;++j) {
+        if(!(j&4095u)) check(flag);
+        const Complex u=values[i+j];
+        const Complex v=factor*values[i+j+length/2];
+        values[i+j]=u+v;
+        values[i+j+length/2]=u-v;
+        factor*=root;
+      }
+    }
+  }
+  if(inverse) {
+    for(size_t i=0;i<n;++i) {
+      if(!(i&4095u)) check(flag);
+      values[i]/=double(n);
+    }
+  }
+}
 // Exact trigonometric interpolation of the sampled periodic real waveform.
 // Zero-padding preserves the measured FFT bins; the original Nyquist cosine
 // is split equally between its positive and negative frequency components.
@@ -264,7 +305,7 @@ std::vector<Complex> upsamplePeriodic(const std::vector<double> &samples,
           n<=std::numeric_limits<size_t>::max()/factor,
           "Invalid periodic Eye interpolation grid");
   const size_t m=n*factor;
-  require(m<=2097152,"Sub-sample Eye interpolation exceeds bounded memory");
+  require(m<=(1u<<20),"Sub-sample Eye interpolation exceeds the shared FFT resource ceiling");
   std::vector<Complex> source(n);
   for(size_t i=0;i<n;++i) {
     if(!(i&4095u)) check(flag);
@@ -272,7 +313,7 @@ std::vector<Complex> upsamplePeriodic(const std::vector<double> &samples,
     source[i]={samples[i],0};
   }
   check(flag);
-  fft(source,false);
+  fftEye(source,false,flag);
   require(closeReal(source[n/2]),"Received Eye waveform has invalid Nyquist component");
   source[n/2]={source[n/2].real(),0};
   std::vector<Complex> expanded(m,Complex{0,0});
@@ -288,7 +329,7 @@ std::vector<Complex> upsamplePeriodic(const std::vector<double> &samples,
   expanded[m-n/2]=nyquist;
   std::vector<Complex>().swap(source);
   check(flag);
-  fft(expanded,true);
+  fftEye(expanded,true,flag);
   for(size_t i=0;i<m;++i) {
     if(!(i&4095u)) check(flag);
     require(finite(expanded[i]),"Nonfinite sub-sample Eye interpolation");
@@ -654,7 +695,9 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   // grid, then refine both threshold crossings between adjacent fine samples.
   // This interpolates the existing simulated waveform; it does not add a TX
   // edge model or claim external measurement accuracy.
-  constexpr size_t widthOversampleFactor=32;
+  // Keep the temporary FFT at or below the existing 2^20-sample Core limit:
+  // 32x for FFT lengths through 32768, 16x at the maximum 65536-point grid.
+  const size_t widthOversampleFactor=std::min<size_t>(32,(1u<<20)/n);
   const auto fineReceived=upsamplePeriodic(data.receivedV,widthOversampleFactor,cancelled);
   const size_t phaseCount=spp*widthOversampleFactor;
   std::vector<double> phaseMargin(phaseCount,
@@ -763,7 +806,7 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   result.diagnostics.push_back({Severity::Warning,"ABSOLUTE_DELAY_NOT_QUALIFIED",
     "Impulse peak is circular frame alignment only; phase-slope estimate assumes no hidden wraps, not absolute transit time"});
   result.diagnostics.push_back({Severity::Info,"SUB_SAMPLE_EYE_WIDTH",
-    "Eye Width uses 32x Fourier zero-padding and interpolated threshold crossings"});
+    "Eye Width uses bounded 16x/32x Fourier zero-padding and interpolated threshold crossings"});
   if(data.phaseAwareInterpolationUsed)
     result.diagnostics.push_back({Severity::Info,"PHASE_AWARE_INTERPOLATION",
       "Guarded linear-phase de-embedding/interpolation/restoration was applied"});

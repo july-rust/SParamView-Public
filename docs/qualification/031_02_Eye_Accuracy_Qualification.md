@@ -13,7 +13,7 @@ IN PROGRESS — implementation candidate created; exact-head numerical qualifica
 
 ## Implementation candidate
 
-1. Eye Width uses 32x Fourier zero-padding of the periodic received waveform. The original Nyquist cosine is split between positive and negative frequency bins to preserve real-signal trigonometric interpolation.
+1. Eye Width uses bounded Fourier zero-padding of the periodic received waveform: 32x through a 32768-point Eye FFT and 16x at the maximum 65536-point Eye FFT. The original Nyquist cosine is split between positive and negative frequency bins to preserve real-signal trigonometric interpolation. The temporary transform is capped at the existing 2^20-sample Core FFT limit and checks cancellation during its stages.
 2. The Eye opening margin is evaluated across every high and low symbol at each fine phase. Entry and exit threshold crossings are linearly refined between adjacent fine-grid points.
 3. Complex interpolation removes and restores a measured linear phase delay only when the existing strict phase qualification succeeds.
 4. Phase-aware interpolation is disabled when the analysis cap includes discrete Nyquist, because that bin is self-conjugate and must remain real.
