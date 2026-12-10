@@ -7,6 +7,7 @@ on:
       - 'include/si/channel_analysis/eye.hpp'
       - 'CMakeLists.txt'
       - 'tests/audit031_02/**'
+      - 'tests/audit031/**'
       - '.github/workflows/audit-031-02-eye.yml'
 permissions:
   contents: read
@@ -22,7 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install numpy==2.3.5
+      - run: python -m pip install numpy==2.3.5 scipy==1.17.0
       - name: Build Eye core and independent probe
         run: |
           cmake -S . -B build-031-02 -DSI_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
@@ -31,6 +32,22 @@ jobs:
       - name: Independent high-resolution Eye width and phase interpolation reference
         run: |
           python tests/audit031_02/qualify.py --probe build-031-02/si_eye_031_02_probe --out build-031-02/evidence
+      - name: Validate pinned measured TE Connectivity S4P
+        run: |
+          curl --fail --location --retry 2 --silent --show-error 'https://raw.githubusercontent.com/savob/statopt-python/1cf410350d1c57b4a785bbcade99bc0e51e074a6/channels/TEC_Whisper27in_THRU_G14G15_07202016.s4p' -o "$RUNNER_TEMP/measured.s4p"
+          test "$(git hash-object "$RUNNER_TEMP/measured.s4p")" = ee8327b857fae150a91c11d6045de20b6c8d7348
+          c++ -std=c++20 -O2 -Iinclude tests/audit031_02/measured_probe.cpp build-031-02/libsi_channel_analysis.a build-031-02/libsi_core.a -pthread -o build-031-02/measured_probe
+          python tests/audit031_02/measured.py "$RUNNER_TEMP/measured.s4p" build-031-02/measured_probe --out build-031-02/evidence
+          rm -f "$RUNNER_TEMP/measured.s4p"
+      - name: Eye-specific ASan and UBSan regression
+        run: |
+          cmake -S . -B build-031-02-san -DSI_BUILD_GUI=OFF -DSI_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build-031-02-san --target si_eye_tests -j2
+          ctest --test-dir build-031-02-san -R '^channel_eye_numerics
+        with:
+          name: eye-031-02-accuracy-evidence
+          path: build-031-02/evidence
+ --output-on-failure
       - uses: actions/upload-artifact@v4
         if: always()
         with:
