@@ -70,7 +70,8 @@ double independentSubSampleWidth(const std::vector<double> &samples,
                                 const std::vector<uint8_t> &bits,size_t spp,
                                 size_t delay,double threshold) {
   const size_t n=samples.size(),factor=32,m=n*factor,phases=spp*factor;
-  check(n>=2 && n%2==0 && spp>0 && bits.size()==n/spp,"independent width input dimensions");
+  check(n>=2 && n%2==0 && spp>0 && !bits.empty() &&
+        (n/spp)%bits.size()==0,"independent width input dimensions");
   std::vector<Complex> spectrum(n/2+1);
   for(size_t k=0;k<=n/2;++k) {
     Complex sum{0,0};
@@ -94,7 +95,7 @@ double independentSubSampleWidth(const std::vector<double> &samples,
   for(size_t p=0;p<phases;++p) {
     for(size_t bit=0;bit<bits.size();++bit) {
       const size_t index=(bit*phases+delay*factor+p)%m;
-      margin[p]=std::min(margin[p],bits[bit]?fine[index]-threshold:threshold-fine[index]);
+      margin[p]=std::min(margin[p],bits[bit%bits.size()]?fine[index]-threshold:threshold-fine[index]);
     }
   }
   if(std::all_of(margin.begin(),margin.end(),[](double v){return v>0.;})) return 1.;
