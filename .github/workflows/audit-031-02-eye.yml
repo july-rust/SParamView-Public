@@ -6,6 +6,7 @@ on:
       - 'src/channel_analysis/eye.cpp'
       - 'include/si/channel_analysis/eye.hpp'
       - 'CMakeLists.txt'
+      - 'tests/channel_analysis/eye_tests.cpp'
       - 'tests/audit031_02/**'
       - 'tests/audit031/**'
       - '.github/workflows/audit-031-02-eye.yml'
