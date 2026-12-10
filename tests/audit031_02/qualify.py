@@ -66,27 +66,40 @@ def continuous_eye_width_from_margin(margin):
 
 
 def reference_lowpass(bits, samples_per_ui, cap_ghz):
+    # First calculate the same discrete NRZ sample sequence as the product.
+    # Then independently evaluate its periodic Fourier series at 4096 samples/UI.
     count = len(bits)
-    s = REFERENCE_SAMPLES_PER_UI
-    n = count * s
-    sample_rate = RATE * s
+    n = FFT_LENGTH
+    sample_rate = RATE * samples_per_ui
     frequency = np.fft.rfftfreq(n, d=1.0 / sample_rate)
     transfer = 0.8 / (1.0 + 1j * frequency / 12e9)
     transfer[frequency > cap_ghz * 1e9] = 0.0
-    tx = np.repeat(np.where(bits, SWING / 2, -SWING / 2), s)
+    tx = np.repeat(np.where(bits, SWING / 2, -SWING / 2), samples_per_ui)
     rx = np.fft.irfft(np.fft.rfft(tx) * transfer, n=n)
     impulse = np.fft.irfft(transfer, n=n)
     delay = int(np.argmax(np.abs(impulse)))
-    aligned = np.roll(rx, -delay).reshape(count, s)
+
+    s = REFERENCE_SAMPLES_PER_UI
+    factor = s // samples_per_ui
+    m = n * factor
+    source = np.fft.fft(rx)
+    expanded = np.zeros(m, dtype=np.complex128)
+    expanded[0] = source[0] * factor
+    expanded[1:n // 2] = source[1:n // 2] * factor
+    expanded[m - n // 2 + 1:] = source[n // 2 + 1:] * factor
+    expanded[n // 2] = source[n // 2] * (factor / 2)
+    expanded[m - n // 2] = source[n // 2] * (factor / 2)
+    fine = np.fft.ifft(expanded).real
+    aligned = np.roll(fine, -delay * factor).reshape(count, s)
     high = aligned[bits].min(axis=0)
     low = aligned[~bits].max(axis=0)
     margin = np.minimum(high, -low)
     width = continuous_eye_width_from_margin(margin)
-    stride = s // samples_per_ui
-    sampled_high = aligned[bits][:, ::stride].min(axis=0)
-    sampled_low = aligned[~bits][:, ::stride].max(axis=0)
+    sampled = aligned[:, ::factor]
+    sampled_high = sampled[bits].min(axis=0)
+    sampled_low = sampled[~bits].max(axis=0)
     height = float(np.max(sampled_high - sampled_low))
-    return rx, width, height, delay, stride
+    return rx, width, height, delay, 1
 
 
 def phase_reference(delay_ps):

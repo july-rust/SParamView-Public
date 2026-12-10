@@ -7,6 +7,7 @@
 #include <iostream>
 #include <functional>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 using namespace si;
 using namespace si::channel;
@@ -65,6 +66,54 @@ EyeSettings exact() {
   s.electrical.rxInputMaximumV=0.5;
   return s;
 }
+double independentSubSampleWidth(const std::vector<double> &samples,
+                                const std::vector<uint8_t> &bits,size_t spp,
+                                size_t delay,double threshold) {
+  const size_t n=samples.size(),factor=32,m=n*factor,phases=spp*factor;
+  check(n>=2 && n%2==0 && spp>0 && bits.size()==n/spp,"independent width input dimensions");
+  std::vector<Complex> spectrum(n/2+1);
+  for(size_t k=0;k<=n/2;++k) {
+    Complex sum{0,0};
+    const Complex step=std::polar(1.,-2.*std::numbers::pi*double(k)/double(n));
+    Complex phase{1,0};
+    for(size_t i=0;i<n;++i) {sum+=samples[i]*phase;phase*=step;}
+    spectrum[k]=sum;
+  }
+  std::vector<double> fine(m,spectrum[0].real()/double(n));
+  for(size_t k=1;k<n/2;++k) {
+    const Complex step=std::polar(1.,2.*std::numbers::pi*double(k)/double(m));
+    Complex phase{1,0};
+    for(size_t q=0;q<m;++q) {
+      fine[q]+=2.*std::real(spectrum[k]*phase)/double(n);
+      phase*=step;
+    }
+  }
+  for(size_t q=0;q<m;++q)
+    fine[q]+=spectrum[n/2].real()*std::cos(std::numbers::pi*double(q)/double(factor))/double(n);
+  std::vector<double> margin(phases,std::numeric_limits<double>::infinity());
+  for(size_t p=0;p<phases;++p) {
+    for(size_t bit=0;bit<bits.size();++bit) {
+      const size_t index=(bit*phases+delay*factor+p)%m;
+      margin[p]=std::min(margin[p],bits[bit]?fine[index]-threshold:threshold-fine[index]);
+    }
+  }
+  if(std::all_of(margin.begin(),margin.end(),[](double v){return v>0.;})) return 1.;
+  double longest=0.;
+  for(size_t start=0;start<phases;++start) {
+    const size_t previous=(start+phases-1)%phases;
+    if(!(margin[start]>0. && margin[previous]<=0.)) continue;
+    size_t count=0;
+    while(count<phases && margin[(start+count)%phases]>0.) ++count;
+    if(count==0 || count==phases) continue;
+    const double left=-margin[previous]/(margin[start]-margin[previous]);
+    const double last=margin[(start+count-1)%phases];
+    const double after=margin[(start+count)%phases];
+    const double right=last/(last-after);
+    longest=std::max(longest,double(count)+right-left);
+  }
+  return std::clamp(longest/double(phases),0.,1.);
+}
+
 }
 int main() {
   try {
@@ -78,7 +127,12 @@ int main() {
     auto ideal=calculateEye(thru(),s);
     check(ideal.usable() && ideal.value->simulated,"ideal deterministic model");
     close(ideal.value->eyeHeightV,0.4,1e-10,"ideal eye height oracle");
-    close(ideal.value->eyeWidthUI,1.0,1e-12,"ideal width oracle");
+    std::vector<uint8_t> idealBits(ideal.value->frameBitCount);
+    for(size_t bit=0;bit<idealBits.size();++bit)
+      idealBits[bit]=uint8_t(ideal.value->transmittedV[bit*s.samplesPerUI]>0);
+    close(ideal.value->eyeWidthUI,
+      independentSubSampleWidth(ideal.value->transmittedV,idealBits,s.samplesPerUI,0,0),
+      1e-10,"ideal sub-sample width oracle");
     close(ideal.value->unitIntervalSeconds,250e-12,1e-18,"4 Gb/s UI");
     check(ideal.value->overlayV.size()==64 &&
           ideal.value->overlayPhaseUI.size()==16,"two-UI overlay layout");
@@ -93,7 +147,9 @@ int main() {
     const auto longEye=calculateEye(thru(),longRun);
     const auto &ld=*longEye.value;
     close(ld.eyeHeightV,0.4,1e-10,"long-run full-frame height");
-    close(ld.eyeWidthUI,1.0,1e-12,"long-run full-frame width");
+    close(ld.eyeWidthUI,
+      independentSubSampleWidth(ld.transmittedV,longRun.customBits,longRun.samplesPerUI,0,0),
+      1e-10,"long-run independent sub-sample width");
     check(ld.overlayV.size()==64,"long-run bounded overlay");
     std::array<bool,4> pairs{};
     for(const auto &segment:ld.overlayV) {
@@ -271,14 +327,21 @@ int main() {
       close(ed.unitPulse.values[i],pulse,1e-10,"two-tap pulse");
     }
     close(ed.eyeHeightV,0.2,1e-10,"two-tap worst separation");
-    close(ed.eyeWidthUI,1,1e-12,"two-tap threshold width");
+    const size_t echoDelay=size_t(std::llround(ed.estimatedDelaySeconds*fs));
+    close(ed.eyeWidthUI,
+      independentSubSampleWidth(ed.receivedV,echo.customBits,spp,echoDelay,
+                                echo.electrical.rxThresholdV),
+      1e-10,"two-tap independent sub-sample width");
     check(ed.frameBitCount==count/spp && ed.overlayV.size()==64 &&
           ed.settings.customBits==echo.customBits && ed.samplingPhaseThresholdOpen,
           "immutable settings and frame/overlay distinction");
     auto closed=echo; closed.electrical.rxThresholdV=0.15;
     const auto shut=calculateEye(taps,closed);
     close(shut.value->eyeHeightV,0.2,1e-10,"height independent of threshold");
-    close(shut.value->eyeWidthUI,0,1e-12,"closed threshold width");
+    close(shut.value->eyeWidthUI,
+      independentSubSampleWidth(shut.value->receivedV,echo.customBits,spp,echoDelay,
+                                closed.electrical.rxThresholdV),
+      1e-10,"closed threshold sub-sample width");
     check(!shut.value->samplingPhaseThresholdOpen,"closed threshold phase");
     // Independent direct inverse DFT on a clipped, nonuniform complex trace.
     auto nonuniform=echo; nonuniform.analysisStopHz=9.3e9;
@@ -299,6 +362,7 @@ int main() {
       for(size_t i=0;i<count;++i)
         oracle[i]+=(k==0?z.real():2*std::real(z*std::polar(1.,2*pi*double(k*i)/double(count))))/double(count);
     }
+    std::vector<double> oracleReceived(count,0.);
     for(size_t i=0;i<count;++i) {
       close(nd.impulse.values[i],oracle[i],2e-12,"direct nonuniform DFT");
       double y=0,pulse=0;
@@ -308,6 +372,7 @@ int main() {
         y+=oracle[j]*x;
         if(at<spp)pulse+=oracle[j];
       }
+      oracleReceived[i]=y;
       close(nd.receivedV[i],y,2e-11,"direct nonuniform convolution");
       close(nd.unitPulse.values[i],pulse,2e-11,"direct nonuniform pulse");
     }
@@ -315,7 +380,7 @@ int main() {
     const auto delayIndex=size_t(std::max_element(oracle.begin(),oracle.end(),
       [](double a,double b){return std::abs(a)<std::abs(b);})-oracle.begin());
     close(nd.estimatedDelaySeconds,double(delayIndex)/fs,1e-18,"nonuniform delay");
-    double bestHeight=-1e9; std::vector<bool> valid(spp);
+    double bestHeight=-1e9;
     for(size_t phase=0;phase<spp;++phase) {
       double hi=1e9,lo=-1e9;
       for(size_t symbol=0;symbol<count/spp;++symbol) {
@@ -323,12 +388,7 @@ int main() {
         if(echo.customBits[symbol%echo.customBits.size()])hi=std::min(hi,v);
         else lo=std::max(lo,v);
       }
-      bestHeight=std::max(bestHeight,hi-lo); valid[phase]=hi>0 && lo<0;
-    }
-    size_t width=0;
-    for(size_t start=0;start<spp;++start) {
-      size_t len=0; while(len<spp && valid[(start+len)%spp])++len;
-      width=std::max(width,len);
+      bestHeight=std::max(bestHeight,hi-lo);
     }
     close(nd.eyeHeightV,bestHeight,1e-10,"independent height");
     // Independently locate the actual full-frame limiting high and low traces
@@ -353,8 +413,10 @@ int main() {
       }
       check(found,"overlay retains full-frame height-defining trace");
     }
-    close(nd.eyeWidthUI,double(width)/double(spp),1e-12,"independent circular width");
-    close(nd.eyeWidthSeconds,double(width)/double(spp)/echo.bitRateHz,1e-18,"width seconds");
+    const double independentWidth=independentSubSampleWidth(
+      oracleReceived,echo.customBits,spp,delayIndex,echo.electrical.rxThresholdV);
+    close(nd.eyeWidthUI,independentWidth,1e-10,"independent continuous sub-sample width");
+    close(nd.eyeWidthSeconds,independentWidth/echo.bitRateHz,1e-18,"sub-sample width seconds");
     // Independent PRBS recurrence and period check (x^7+x^6+1).
     std::vector<int> prbs(256,0); prbs[0]=1;
     for(size_t i=7;i<prbs.size();++i)prbs[i]=prbs[i-7]^prbs[i-6];
