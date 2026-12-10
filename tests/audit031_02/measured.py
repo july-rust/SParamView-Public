@@ -29,7 +29,7 @@ def read_source(path):
     return freq,h,hashlib.sha256(data).hexdigest()
 
 
-def continuous_width_reference(samples,bits,samples_per_ui,delay_samples,factor=32):
+def continuous_width_reference(samples,bits,samples_per_ui,delay_samples,factor=128):
     n=len(samples); m=n*factor
     source=np.fft.fft(samples)
     expanded=np.zeros(m,dtype=np.complex128)
