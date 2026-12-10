@@ -125,8 +125,7 @@ double independentSubSampleWidth(const std::vector<double> &samples,
     const double startPhase=double(start)-double(phases);
     const double left=startPhase-1.+leftFraction;
     const double right=startPhase+double(count)-1.+rightFraction;
-    const double midpoint=0.5*(left+right);
-    if(midpoint>=0. && midpoint<double(phases))
+    if(right>=0. && left<double(phases))
       longest=std::max(longest,right-left);
   }
   return std::clamp(longest/double(phases),0.,1.);

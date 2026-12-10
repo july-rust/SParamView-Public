@@ -755,8 +755,7 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
       const double startPhase=double(start)-double(phaseCount);
       const double left=startPhase-1.+leftFraction;
       const double right=startPhase+double(count)-1.+rightFraction;
-      const double midpoint=0.5*(left+right);
-      if(midpoint>=0. && midpoint<double(phaseCount))
+      if(right>=0. && left<double(phaseCount))
         longest=std::max(longest,right-left);
     }
   }

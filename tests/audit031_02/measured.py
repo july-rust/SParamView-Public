@@ -72,8 +72,7 @@ def continuous_width_reference(samples,bits,samples_per_ui,delay_samples,factor=
         start_phase=start-phase_count
         left=start_phase-1+left_fraction
         right=start_phase+count-1+right_fraction
-        midpoint=0.5*(left+right)
-        if 0<=midpoint<phase_count:
+        if right>=0 and left<phase_count:
             best=max(best,right-left)
     return float(min(1.0,max(0.0,best)))
 
