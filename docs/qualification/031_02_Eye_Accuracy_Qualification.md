@@ -2,7 +2,7 @@
 
 ## Status
 
-IN PROGRESS — corrected numerical references and all native platform CI passed at head `79eea4b54e1d76cba1fd5c5b1e76caf39019a2f4`. Final source review identified an off-grid cap endpoint coverage gap in the phase-interpolation guard. The targeted correction requires exact-head requalification before merge.
+COMPLETE — numerical and native-platform qualification passed on exact product head `9a401416ae949c23eb63fd21d98af7ca648fa615`. PR #149 was merged into main at `d554c618c6923226186c154c168b51d426bcacc4` with identical Git tree `1d4beb10fe168da9dfb3f5a46f7cfb6e0615c390`. This receipt is documentation-only.
 
 ## Baseline
 
@@ -68,13 +68,20 @@ Measured S4P: maximum width error 3.738346356918498e-7 UI, maximum RX error 1.13
 
 When the analysis cap falls between source frequencies, the upper interpolation endpoint can be above the cap. Its magnitude and phase must also pass the existing phase gate. Added a targeted 9.99 GHz cap regression with valid, phase-discontinuous and zero-magnitude 10 GHz endpoints. The original in-band delay rejection and fallback semantics are retained; no spectral bin above the cap is simulated.
 
-## Pending evidence
+## Final exact-product-head acceptance (2026-12-11 KST)
 
-- Exact-head 031_02 workflow.
-- Existing three-platform CI.
-- Existing CodeQL checks.
-- ASan/UBSan regression.
-- Final memory/runtime comparison.
-- PR review and merge disposition.
+- Focused qualification: PASS — https://github.com/july-rust/SParamView-Public/actions/runs/48681107608
+- Native Windows x64, ARM64, macOS arm64, native ARM64 package, Linux core and GUI regressions: PASS — https://github.com/july-rust/SParamView-Public/actions/runs/48681107700
+- CodeQL workflow: PASS — https://github.com/july-rust/SParamView-Public/actions/runs/48681107575
+- File preservation: PASS — https://github.com/july-rust/SParamView-Public/actions/runs/48681107721
+- Off-grid endpoint valid/discontinuous/null regression and Eye ASan/UBSan: PASS.
+- All five PR review discussions resolved. CodeQL alert 1048 is an intentional exact comparison between a stored source-grid frequency and a finite requested cap, not approximate arithmetic equality. A tolerance would omit valid off-grid endpoints. The PR review thread was resolved with this rationale; separate code-scanning alert dismissal was not performed.
+- Final measured S4P runtime 12.52–14.65 ms; process peak RSS 135100 KiB. Relative to the earlier 134868 KiB observation this is +232 KiB (~0.17%), not a controlled same-run memory comparison. No strict performance improvement claim.
+- All numerical maxima listed above are unchanged on the final product head. RMS reduction for the two analytic pure delays is bounded below by 1 - sqrt(8192) * newPeak / oldPeak, exceeding 99.9999% in both cases.
+- Source and test changes merged in https://github.com/july-rust/SParamView-Public/pull/149. The merged tree equals the verified candidate tree. No new product changes in this receipt.
 
-The official v1.4.6 tag and assets must remain unchanged. No v1.4.7 tag or release package is created by this task.
+## Limitations and scope closure
+
+The independent references establish numerical agreement for the stated discrete NRZ model, synthetic cases, and pinned public TE S4P. They do not establish external oscilloscope, BER, PHY compliance, hidden phase-wrap identification or private S36P correlation. Private S36P not verified in this task. AC/DC and TDR existing regression gates passed; no change to their shared algorithms. The measured channel used the guarded complex-linear fallback. Runtime/RSS are observed CI values rather than an isolated controlled performance experiment.
+
+The v1.4.6 tag was unchanged at `7947e81808b9ab3729b2f4734bcdd0a2b913c0d6` before merge. No v1.4.7 tag or release package was created by this task.
