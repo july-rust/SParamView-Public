@@ -778,9 +778,8 @@ $$\text{Eye Height}=\max_p[H_{\min}(p)-L_{\max}(p)],$$
 
 v1.4.7 개발 소스의 Width는 주기적 RX 파형을 Fourier 보간한 세밀 격자에서 계산합니다. $N\le32768$이면 $K=32$, $N=65536$이면 $K=16$입니다. 고정된 Bit 대응 관계를 유지하는 비순환 3 UI 위상 구간에서 $\tilde y_i(q)$는 Bit $i$의 위상 인덱스 $q$에 대한 보간 RX 값입니다.
 
-$g(q)=\min\left(\min_{b_i=1}(\tilde y_i(q)-V_{\rm th}),\ \min_{b_i=0}(V_{\rm th}-\tilde y_i(q))\right),$
-
-$\text{Eye Width}_{UI}=\operatorname{clamp}\left(\frac{q_R-q_L}{MK},0,1\right).$
+$$g(q)=\min\left(\min_{b_i=1}(\tilde y_i(q)-V_{\rm th}),\ \min_{b_i=0}(V_{\rm th}-\tilde y_i(q))\right),\qquad
+\text{Eye Width}_{UI}=\min\left(1,\max\left(0,\frac{q_R-q_L}{MK}\right)\right).$$
 
 $q_L,q_R$은 중앙 UI와 겹치는 완전한 양의 Margin 구간 중 가장 긴 구간의 선형 보간 임계값 교차점입니다. 전체 구간이 Open이면 1 UI, 유효한 개구가 없으면 0 UI입니다. 기존 샘플 기반 Height는 변경하지 않습니다.
 

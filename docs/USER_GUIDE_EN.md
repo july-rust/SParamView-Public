@@ -776,9 +776,8 @@ $$\text{Eye Height}=\max_p[H_{\min}(p)-L_{\max}(p)],$$
 
 For the v1.4.7 development source, width uses the Fourier-interpolated periodic RX waveform on a fine grid with $K=32$ for $N\le32768$ and $K=16$ for $N=65536$. With fixed symbol association over a non-wrapped three-UI phase window, $\tilde y_i(q)$ is the fine-grid RX sample for bit $i$ at phase index $q$:
 
-$g(q)=\min\left(\min_{b_i=1}(\tilde y_i(q)-V_{\rm th}),\ \min_{b_i=0}(V_{\rm th}-\tilde y_i(q))\right),$
-
-$\text{Eye Width}_{UI}=\operatorname{clamp}\left(\frac{q_R-q_L}{MK},0,1\right).$
+$$g(q)=\min\left(\min_{b_i=1}(\tilde y_i(q)-V_{\rm th}),\ \min_{b_i=0}(V_{\rm th}-\tilde y_i(q))\right),\qquad
+\text{Eye Width}_{UI}=\min\left(1,\max\left(0,\frac{q_R-q_L}{MK}\right)\right).$$
 
 Here $q_L,q_R$ are the linearly refined threshold crossings of the longest complete positive-margin interval overlapping the central UI. A fully open window returns 1 UI; no qualifying opening returns 0 UI. The sampled Height is unchanged.
 
