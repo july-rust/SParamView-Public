@@ -280,6 +280,31 @@ int main() {
           band.status==Status::Warning,
           "band-limited simulated eye must stay marked non-qualified");
     close(band.value->analysisStopHz,10e9,1,"selected cap");
+    // Off-grid cap: the last interpolated FFT bin uses a source sample
+    // beyond the cap. A phase break or null at that endpoint must disable
+    // phase-aware interpolation without discarding the in-band diagnostic.
+    auto offGrid=s; offGrid.analysisStopHz=9.99e9;
+    ComplexTrace bracket;
+    bracket.parameter="Sdd21"; bracket.stimulusOhm=bracket.responseOhm=100;
+    for(size_t k=0;k<=500;++k) {
+      const double hz=20e6*double(k);
+      bracket.frequencyHz.push_back(hz);
+      bracket.transfer.push_back(0.9*std::polar(1.,-2.*std::numbers::pi*hz*250e-12));
+    }
+    const auto validBracket=calculateEye(bracket,offGrid);
+    check(validBracket.usable() && validBracket.value->phaseAwareInterpolationUsed,
+          "off-grid cap with qualified upper endpoint uses phase interpolation");
+    auto brokenBracket=bracket;
+    brokenBracket.transfer.back()*=std::polar(1.,0.6);
+    const auto broken=calculateEye(brokenBracket,offGrid);
+    check(broken.usable() && broken.value->phaseSlopeDelaySeconds.has_value() &&
+          !broken.value->phaseAwareInterpolationUsed,
+          "off-grid cap with phase break at upper endpoint falls back");
+    brokenBracket.transfer.back()={0.,0.};
+    const auto nullBracket=calculateEye(brokenBracket,offGrid);
+    check(nullBracket.usable() && nullBracket.value->phaseSlopeDelaySeconds.has_value() &&
+          !nullBracket.value->phaseAwareInterpolationUsed,
+          "off-grid cap with null upper endpoint falls back");
     // 4.5 Gb/s / 2.25 GHz / 10 GHz with fully supplied user electrical input.
     auto m=s;
     m.bitRateHz=4.5e9;

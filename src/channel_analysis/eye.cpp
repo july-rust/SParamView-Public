@@ -526,12 +526,22 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   // The discrete Nyquist bin is self-conjugate and must remain real. Do not
   // restore a fractional propagation phase into that bin.
   const bool nyquistIncluded=near(s.analysisStopHz,0.5*sampleRate);
-  const std::optional<double> interpolationDelay=
-      phaseDelay && !nyquistIncluded ? phaseDelay : std::nullopt;
   require(s.analysisStopHz>=dc.firstPositiveHz,
           "Eye analysis cap below first positive source frequency");
   require(trace.frequencyHz.back()>=s.analysisStopHz,
           "Eye source stops below selected analysis cap; no extrapolation");
+  std::optional<double> interpolationDelay;
+  if(phaseDelay && !nyquistIncluded) {
+    // Interpolation below an off-grid cap can use the first source sample
+    // above it. Qualify that endpoint too; do not extend the simulated band.
+    // Keep the existing in-band phase-slope diagnostic and rejection intact.
+    const double coveredCap=*std::lower_bound(trace.frequencyHz.begin(),
+      trace.frequencyHz.end(),s.analysisStopHz);
+    const auto coveredDelay=coveredCap==s.analysisStopHz ? phaseDelay :
+      measuredLinearPhaseDelay(trace,coveredCap,cancelled);
+    if(coveredDelay && *coveredDelay<=double(s.fftLength/4)/sampleRate)
+      interpolationDelay=coveredDelay;
+  }
   const auto &e=s.electrical;
   require(std::isfinite(e.txLowV) && std::isfinite(e.txHighV) &&
           e.txHighV>e.txLowV,
