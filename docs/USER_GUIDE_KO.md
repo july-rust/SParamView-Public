@@ -766,7 +766,7 @@ $$UI=1/R_b,\quad f_{\rm ref}=R_b/2,\quad f_s=MR_b,\quad \Delta t=1/f_s,\quad \De
 
 정방향/역방향은 확인된 Mapping의 S21/S12(Single-ended) 또는 Sdd21/Sdd12(Differential) 복소 전달값을 사용하며 dB 크기만 사용하지 않습니다. TX Low/High는 Reference Plane의 Incident Wave 전압이며 비정합 드라이버 출력 전압이 아닙니다. 동일한 실수 TX/RX Reference Impedance와 정합 조건이 필요합니다. Manual에서 TX High는 Low보다 커야 하고 RX Minimum < Threshold < Maximum이어야 합니다. 유한하지 않은 입력 또는 선언한 RX 선형 범위를 벗어나는 파형은 차단합니다.
 
-FFT Length는 1024~65536의 2의 거듭제곱, Samples/UI는 8~128의 2의 거듭제곱이며 N/M은 32 이상의 정수여야 합니다. Cap은 Reference Frequency와 첫 양의 측정 주파수 이상, 측정 최대 주파수와 시뮬레이션 Nyquist 이하(경계 포함)여야 합니다. Analysis Cap은 Reference Frequency와 독립적이며 측정 데이터 및 시뮬레이션 Nyquist 범위 안에 있어야 합니다. 복소 선형 보간, DC 조건화, Hermitian Spectrum을 구성하고 Cap을 초과하는 FFT Bin은 0으로 둡니다. Cap과 일치하는 Bin은 유지합니다. Forward FFT는 스케일링하지 않고 IFFT는 N으로 나눕니다. 이는 실제 대역 밖 측정값이 아니라 이상적인 대역 제한 **시뮬레이션 가정**입니다. 구성한 전달 함수 $H[k]$로부터
+FFT Length는 1024~65536의 2의 거듭제곱, Samples/UI는 8~128의 2의 거듭제곱이며 N/M은 32 이상의 정수여야 합니다. Cap은 Reference Frequency와 첫 양의 측정 주파수 이상, 측정 최대 주파수와 시뮬레이션 Nyquist 이하(경계 포함)여야 합니다. Analysis Cap은 Reference Frequency와 독립적이며 측정 데이터 및 시뮬레이션 Nyquist 범위 안에 있어야 합니다. v1.4.7 개발 소스는 엄격한 선형 위상 검증(격자 밖 Cap의 상단 보간 샘플 포함)을 통과하면 위상을 제거한 뒤 보간하고 복원합니다. 그 외에는 복소 선형 보간을 사용하며 Cap이 이산 Nyquist를 포함할 때도 Fallback합니다. DC 조건화와 Hermitian Spectrum은 유지하고 Cap을 초과하는 FFT Bin은 0으로 둡니다. Cap과 일치하는 Bin은 유지합니다. Forward FFT는 스케일링하지 않고 IFFT는 N으로 나눕니다. 이는 실제 대역 밖 측정값이 아니라 이상적인 대역 제한 **시뮬레이션 가정**입니다. 구성한 전달 함수 $H[k]$로부터
 
 $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k])\}.$$
 
@@ -776,18 +776,22 @@ $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k
 
 $$\text{Eye Height}=\max_p[H_{\min}(p)-L_{\max}(p)],$$
 
-$$O(p)=[H_{\min}(p)>V_{\rm th}\ \text{and}\ L_{\max}(p)<V_{\rm th}],\qquad
-\text{Eye Width}_{UI}=\frac{\text{longest circular run of true }O(p)}{M}.$$
+v1.4.7 개발 소스의 Width는 주기적 RX 파형을 Fourier 보간한 세밀 격자에서 계산합니다. $N\le32768$이면 $K=32$, $N=65536$이면 $K=16$입니다. 고정된 Bit 대응 관계를 유지하는 비순환 3 UI 위상 구간에서 $\tilde y_i(q)$는 Bit $i$의 위상 인덱스 $q$에 대한 보간 RX 값입니다.
 
-Eye Width(sec)는 Eye Width(UI)에 UI를 곱한 값입니다. Height는 부호를 유지하며 최대값이 동일한 위상 중 첫 샘플을 선택합니다. Minimum High와 Maximum Low는 해당 위상의 극값이지 전체 Frame 극값이 아닙니다. Threshold와 동일한 값은 Closed입니다. 최대 Height 위상이 Threshold를 만족하지 않지만 다른 위상이 Open이면 별도 경고하며 Height가 0 이하 또는 Width가 0이면 Closed Eye를 표시합니다. 유효 결과도 SIMULATED_ONLY / Warning이며 적합성 PASS가 아닙니다. Overlay는 주기적 Frame 전체에서 최대 64개의 실제 Segment를 선택하며, 존재하는 00/01/10/11 인접 비트 조합과 최대 Height 위상을 결정하는 High/Low 파형 및 가장 긴 동일 비트 구간의 전환 대표 파형을 포함합니다. 수치 계산은 유한 Frame 전체를 사용하며 Overlay는 전체 Eye Envelope가 아닙니다. Width는 샘플 위상의 추정값이며 BER Contour가 아닙니다.
+$$g(q)=\min\left(\min_{b_i=1}(\tilde y_i(q)-V_{\rm th}),\ \min_{b_i=0}(V_{\rm th}-\tilde y_i(q))\right),\qquad
+\text{Eye Width}_{UI}=\min\left(1,\max\left(0,\frac{q_R-q_L}{MK}\right)\right).$$
 
-계산 예시: 4.5 Gbps에서 UI=222.22 ps, Reference=2.25 GHz입니다. $M=32$, $N=8192$이면 샘플 간격 6.944 ps, Sample Rate 144 GHz, 주파수 Bin 간격 17.578125 MHz, Frame은 256 Bit(56.889 ns)입니다. 가상 High 최소 +120 mV, Low 최대 -80 mV이면 해당 위상의 높이 차이는 200 mV입니다. Threshold 0 mV에서 연속 유효 위상이 24개면 Eye Width는 0.75 UI(166.67 ps)입니다.
+$q_L,q_R$은 중앙 UI와 겹치는 완전한 양의 Margin 구간 중 가장 긴 구간의 선형 보간 임계값 교차점입니다. 전체 구간이 Open이면 1 UI, 유효한 개구가 없으면 0 UI입니다. 기존 샘플 기반 Height는 변경하지 않습니다.
+
+Eye Width(sec)는 Eye Width(UI)에 UI를 곱한 값입니다. Height는 부호를 유지하며 최대값이 동일한 위상 중 첫 샘플을 선택합니다. Minimum High와 Maximum Low는 해당 위상의 극값이지 전체 Frame 극값이 아닙니다. Threshold와 동일한 값은 Closed입니다. 최대 Height 위상이 Threshold를 만족하지 않지만 다른 위상이 Open이면 별도 경고하며 Height가 0 이하 또는 Width가 0이면 Closed Eye를 표시합니다. 유효 결과도 SIMULATED_ONLY / Warning이며 적합성 PASS가 아닙니다. Overlay는 주기적 Frame 전체에서 최대 64개의 실제 Segment를 선택하며, 존재하는 00/01/10/11 인접 비트 조합과 최대 Height 위상을 결정하는 High/Low 파형 및 가장 긴 동일 비트 구간의 전환 대표 파형을 포함합니다. 수치 계산은 유한 Frame 전체를 사용하며 Overlay는 전체 Eye Envelope가 아닙니다. Width는 시뮬레이션 파형의 결정론적 서브 샘플 추정값이며 BER Contour가 아닙니다. 진단 정보는 실제 적용된 위상 보간과 Brick-wall Cap을 표시하며 절대 물리적 정확도를 보증하지 않습니다.
+
+계산 예시: 4.5 Gbps에서 UI=222.22 ps, Reference=2.25 GHz입니다. $M=32$, $N=8192$이면 샘플 간격 6.944 ps, Sample Rate 144 GHz, 주파수 Bin 간격 17.578125 MHz, Frame은 256 Bit(56.889 ns)입니다. 가상 High 최소 +120 mV, Low 최대 -80 mV이면 해당 위상의 높이 차이는 200 mV입니다. 보간된 임계값 교차점 사이가 0.75 UI이면 Eye Width는 166.67 ps입니다.
 
 Auto Preview는 Mapping에 따른 Mode, 기본 FFT Length 8192 및 32 Samples/UI를 사용합니다. PRBS7, TX -200/+200 mV(400 mVpp Incident Wave), 동일한 실수 Reference 정합, Threshold 0 mV, RX 선형 범위 -1000/+1000 mV를 가정합니다. Cap=min(10 GHz, 측정 최대), Bit Rate=min(4.5 Gbps, Cap/1.5)입니다. Manual은 실제 Low/High 전압, 정합 TX/RX Reference, RX 선형 범위 및 Threshold를 입력해야 합니다. 서로 다른 Reference의 Renormalization은 이 엔진에서 지원하지 않습니다. PHY Profile을 선택하거나 추정하지 않으며 PHY 적합성 시험이 아닙니다. Auto Preview는 실제 계산에 사용된 설정값을 Manual 영역에 반영합니다. 수정하지 않고 Run Manual을 실행하면 동일한 수치 설정을 사용합니다. Limited DC 확인이 필요한 경우 다시 확인을 요청합니다. 수치 입력, Mapping 또는 Source가 바뀌면 기존 결과를 무효화하고 이전 결과의 Export를 차단합니다. Eye overlay 세로축 범위에는 비교 기준인 TX incident 전압 레벨을 포함하며 RX 파형을 추가하는 것은 아닙니다.
 
 CSV에는 Source SHA/Revision, Mapping, 실제 설정, 경고 및 검증 상태, 전체 Frame의 Time_ps, TX_mV, RX_mV, Impulse_Unit, Unit_Pulse와 선택된 Overlay_Index, Phase_UI, Received_mV를 기록합니다. Impulse와 Unit Pulse는 무차원 값입니다. PNG는 현재 View를 화면 크기와 독립적으로 렌더링합니다(폭 1200 pixel, Panel당 높이 420 pixel, 간격 및 Provenance Footer 추가). 원본 수치 데이터는 아닙니다. View 변경은 수치를 재계산하지 않지만 확대/이동 상태를 초기화합니다. 위 그림은 실제 후보 QA 캡처입니다. 분석 창의 하단 Panel은 스크롤로 확인하며 전체 PNG에는 세 Panel과 Provenance Footer가 포함됩니다. 실측이 아닌 시뮬레이션 결과입니다.
 
-구현 근거: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/eye.cpp), [Eye GUI 및 Export](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/gui/analysis/analysis_windows.cpp).
+구현 근거: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/d554c618c6923226186c154c168b51d426bcacc4/src/channel_analysis/eye.cpp), [Eye GUI 및 Export](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/gui/analysis/analysis_windows.cpp).
 
 ### 24.8 Eye Diagram의 DC Extrapolation과 AC Coupling
 
@@ -803,7 +807,7 @@ DC가 없는 Touchstone 파일에 대한 주파수 기준은 다음과 같습니
 
 이상적 Pole의 Time Constant $\tau=1/(2\pi f_p)$, 시간 $t$의 Step 감소 비율은 $1-e^{-t/\tau}$입니다. $n$ Bit 연속 구간의 경우 $t=n\,UI$입니다. 최장 동일 Bit 구간은 Frame 경계를 포함하며 5 tau 구간은 정수 Bit 수로 올림합니다. 별도 Isolated Long-step 모델은 느린 Pole과 대역 제한 Residual을 분리해 1, 3, 5 tau에서 평가합니다. 두 FFT Grid(N 및 2N, 최대 N에서는 N/2)의 차이가 0.001 V/V 이하여야 GRID_AGREEMENT로 표시하지만 실제 긴 패턴의 Baseline Wander를 보증하지 않습니다. 따라서 짧은 Frame에서 Eye가 열려 있다는 이유만으로 AC Coupled 채널을 합격 처리할 수 없습니다. 1 kHz 시작은 첫 정책 범위에 속하지만 정확도를 보장하는 것은 아닙니다.
 
-구현 근거: [eye.cpp의 DC/Long-run 모델](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/eye.cpp), [DC 검증](qualification/012_52_Eye_DC_Qualification.md), [AC/Auto 검증](qualification/012_54_AC_Auto_Analysis.md).
+구현 근거: [eye.cpp의 DC/Long-run 모델](https://github.com/july-rust/SParamView-Public/blob/d554c618c6923226186c154c168b51d426bcacc4/src/channel_analysis/eye.cpp), [DC 검증](qualification/012_52_Eye_DC_Qualification.md), [AC/Auto 검증](qualification/012_54_AC_Auto_Analysis.md).
 
 ### 24.9 SI 실무 판단 체크리스트
 
