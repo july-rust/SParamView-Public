@@ -7,6 +7,7 @@
 #include <QTemporaryDir>
 #include <QFileDialog>
 #include <QToolButton>
+#include <QPointer>
 #include <iostream>
 void applyCompactAnalysisSettings(MainWindow &window);
 static void check(bool ok, const char *message) { if (!ok) throw si::Error(message); }
@@ -185,6 +186,29 @@ static void localizationCatalogQualification() {
   }
 }
 struct WorkspaceProbe {
+ static void widgetOwnershipQualification() {
+   QList<QPointer<QWidget>> tracked;
+   {
+     MainWindow w;
+     QWidget *widgets[] = {w.search, w.channels, w.tdrLimit,
+       w.terminationSummary, w.tdrReflection, w.manualMarkers, w.tabs,
+       w.tdrView, w.plot, w.compareTable, w.resultsPanel, w.tableTextSize,
+       w.table, w.progress};
+     for (auto *widget : widgets) {
+       check(widget && w.isAncestorOf(widget), "CodeQL widget missing MainWindow ownership");
+       tracked.append(QPointer<QWidget>(widget));
+     }
+     check(w.tdrReflection->isHidden(), "TDR reflection state widget must remain hidden");
+   }
+   for (const auto &widget : tracked)
+     check(widget.isNull(), "CodeQL widget survived MainWindow destruction");
+   check(ss(QString()).empty(), "QString conversion lost empty return");
+   const std::string utf8 = "\xED\x95\x9C\xE6\x97\xA5";
+   check(ss(qs(utf8)) == utf8, "QString UTF-8 return mismatch");
+   const std::string embedded("a\0b", 3);
+   check(ss(qs(embedded)) == embedded, "QString conversion lost embedded NUL");
+   stage("031_04 widget ownership and string return PASS");
+ }
  static void stage(const char *name) { std::cerr << "WORKSPACE STAGE: " << name << std::endl; }
  static void widthDiagnostics(MainWindow &w,const char *phase) {
   // Query the layout tree, not only the outer window. A 49-pixel increase in
@@ -1551,6 +1575,7 @@ int main(int argc,char**argv){
 #endif
  try{
   QSize size(argc>3?QString::fromLocal8Bit(argv[3]).toInt():1440,argc>4?QString::fromLocal8Bit(argv[4]).toInt():980);
+  WorkspaceProbe::widgetOwnershipQualification();
   localizationCatalogQualification();
   fileDialogNavigationQualification(out);
   WorkspaceProbe::languageMenuQualification();
@@ -1562,6 +1587,6 @@ int main(int argc,char**argv){
   WorkspaceProbe::stage("construct MainWindow");
   {MainWindow w;WorkspaceProbe::stage("MainWindow constructed");applyCompactAnalysisSettings(w);w.installHeaderProjectButtons();result=WorkspaceProbe::run(w,QString::fromLocal8Bit(argv[1]),out,size);}
   {MainWindow w;WorkspaceProbe::persistence(w);}
-  result["file_dialog_navigation_qualified"]=true;result["preferences_restored"]=true;result["012_47_preferences_qualified"]=true;result["012_48_file_workflow_qualified"]=true;result["012_49_integration_qualified"]=true;QFile f(out+"/Workspace.json");check(f.open(QIODevice::WriteOnly),"Cannot save QA");f.write(QJsonDocument(result).toJson());std::cout<<QJsonDocument(result).toJson().constData();return 0;
+  result["031_04_widget_ownership_qualified"]=true;result["file_dialog_navigation_qualified"]=true;result["preferences_restored"]=true;result["012_47_preferences_qualified"]=true;result["012_48_file_workflow_qualified"]=true;result["012_49_integration_qualified"]=true;QFile f(out+"/Workspace.json");check(f.open(QIODevice::WriteOnly),"Cannot save QA");f.write(QJsonDocument(result).toJson());std::cout<<QJsonDocument(result).toJson().constData();return 0;
  }catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}
 }
