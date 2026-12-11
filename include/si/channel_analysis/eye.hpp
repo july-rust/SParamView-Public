@@ -90,6 +90,8 @@ struct EyeData {
   // Conditional linear-phase delay from measured samples. No independent
   // between-sample phase bound/reference-plane calibration is available.
   std::optional<double> phaseSlopeDelaySeconds;
+  bool phaseAwareInterpolationUsed = false;
+  double interpolationDelaySeconds = 0;
   double eyeHeightV = 0, eyeWidthSeconds = 0, eyeWidthUI = 0;
   double minimumHighV = 0, maximumLowV = 0;
   double minimumReceivedV = 0, maximumReceivedV = 0;
