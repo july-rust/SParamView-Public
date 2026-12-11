@@ -1,0 +1,24 @@
+name: "031_04 targeted CodeQL evidence (read only)"
+on:
+  push:
+    branches: [qualification/031-04-codeql-targeted-evidence]
+    paths: ['.github/workflows/audit-031-04-codeql-evidence.yml']
+permissions:
+  contents: read
+  security-events: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Retrieve only the two requested CodeQL rule results
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for state in open dismissed fixed; do
+            echo "State: $state"
+            gh api --paginate "repos/$GH_REPO/code-scanning/alerts?ref=refs%2Fheads%2Fmain&tool_name=CodeQL&state=$state&per_page=100" --jq '.[] | select(.rule.id == "cpp/resource-not-released-in-destructor" or .rule.id == "cpp/missing-return") | {number,state,rule:.rule.id,severity:.rule.severity,commit:.most_recent_instance.commit_sha,ref:.most_recent_instance.ref,location:.most_recent_instance.location,message:.most_recent_instance.message.text,dismissed_reason}' 
+          done
