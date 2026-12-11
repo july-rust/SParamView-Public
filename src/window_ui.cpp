@@ -627,7 +627,11 @@ MainWindow::MainWindow(bool deferCacheReap) : cacheSession({}, deferCacheReap) {
   tolerance = spin(0,1000,1); tolerance->setValue(settings.tolerancePercent); tdrLimit->setChecked(settings.tdrLimitEnabled); tolerance->setSuffix(" %"); tolerance->setMaximumWidth(72);
   target = spin(0,10000,1); target->setSpecialValueText("Auto Z₀"); target->setSuffix(" Ω"); target->setMaximumWidth(92);
   auto tdrOptions = new QToolButton; tdrOptions->setObjectName("tdrOptionButton"); tdrOptions->setText("⚙"); tdrOptions->setToolTip("TDR options: reference impedance, terminations and reflection coefficient"); connect(tdrOptions, &QToolButton::clicked, this, [this] { chooseTerminations(); });
-  terminationSummary = new QLabel; terminationSummary->setMaximumWidth(72); tdrReflection = new QCheckBox; tdrReflection->hide();
+  terminationSummary = new QLabel; terminationSummary->setMaximumWidth(72);
+  // The hidden checkbox retains the reflection setting but is not in a layout.
+  // Give it a widget parent so MainWindow destruction also releases it.
+  tdrReflection = new QCheckBox(tdrSegment);
+  tdrReflection->hide();
   tdrRow->addWidget(tdrLimit); tdrRow->addWidget(metricButtons[4]); tdrRow->addWidget(new QLabel("±")); tdrRow->addWidget(tolerance); tdrRow->addWidget(target); tdrRow->addWidget(terminationSummary); tdrRow->addWidget(tdrOptions); controls->addWidget(tdrSegment,2); config->addLayout(controls);
   auto advanced = new QWidget;
   advanced->setObjectName("advancedSettings");
