@@ -158,3 +158,6 @@ SParamView 프로그램 소스는 MIT License를 사용합니다. Third-party co
 ### Mapping CSV v3 compatibility
 
 Mapping CSV v3(`v3-text-percent`)는 네 텍스트 열에 `text:` 접두어를 붙이고 공백·제어 문자·%를 퍼센트 인코딩합니다. 예: `00123` → `text:00123`, 줄바꿈 → `%0A`, `%` → `%25`. 포트 번호는 정수입니다. CSV를 직접 편집할 때 접두어와 인코딩을 유지하고, 일반 편집은 Channel Mapping 창을 사용하십시오. 구형 v1/v2 CSV는 읽을 수 있지만 **v1.3.4는 새 v3 CSV를 읽을 수 없습니다**. Linux LibreOffice GUI 왕복에서 확인한 범위와 Excel·플랫폼별 미검증 제한은 [검증 범위](docs/Final_Qualification_1.3.5.md)를 참고하십시오.
+
+
+[v1.4.7 개발 Eye 검증 (미릴리즈)](docs/qualification/031_02_Eye_Accuracy_Qualification.md)

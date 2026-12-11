@@ -1046,6 +1046,24 @@ int main(int argc, char **argv) {
           metrics->text().contains(QStringLiteral("Width")) &&
           metrics->text().contains(QStringLiteral("Not Measured")),
           "Eye numerical display and caution missing");
+    check(metrics->text().contains(QStringLiteral("sub-sample Fourier")) &&
+          metrics->text().contains(QStringLiteral("Frequency cap: Brick-wall")) &&
+          metrics->text().contains(QStringLiteral("statistical BER not evaluated")) &&
+          !metrics->text().contains(QStringLiteral("Width grid")) &&
+          (metrics->text().contains(QStringLiteral("Phase interpolation: Phase-aware")) ||
+           metrics->text().contains(QStringLiteral("Phase interpolation: Complex-linear"))),
+          "031_03 Eye diagnostics missing or stale");
+    const QString englishEyeMetrics=metrics->text();
+    eye->refreshLanguage(QStringLiteral("ko"));
+    check(metrics->text().contains(QStringLiteral("위상 보간:")) &&
+          metrics->text().contains(QStringLiteral("통계적 BER 미평가")),
+          "031_03 Korean Eye diagnostics not refreshed");
+    eye->refreshLanguage(QStringLiteral("ja"));
+    check(metrics->text().contains(QStringLiteral("位相補間：")) &&
+          metrics->text().contains(QStringLiteral("統計的 BER は未評価")),
+          "031_03 Japanese Eye diagnostics not refreshed");
+    eye->refreshLanguage(QStringLiteral("en"));
+    check(metrics->text()==englishEyeMetrics,"031_03 Eye language round trip changed result");
     checkCompactLayout(eye);
     auto *eyeView=eye->findChild<QComboBox *>("eyePlotView");
     auto *txHigh=eye->findChild<QLineEdit *>("eyeTxHighMv");

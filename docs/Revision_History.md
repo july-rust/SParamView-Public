@@ -6,6 +6,11 @@ v1.4.5 was published 2026-12-09 10:48:58 KST (01:48:58 UTC); tagged commit `50d2
 
 The sections below record the state at each historical development stage. Earlier labels such as unreleased, pending and previous release are historical, not the current product status. See the [documentation index](README.md) for the current scope.
 
+## v1.4.7 — Development (not released)
+
+- 031_01 independently qualified the existing Eye model; 031_02 implemented sub-sample Fourier Eye Width and guarded phase-aware interpolation with complex-linear fallback, preserving sampled Height and Brick-wall cap. [Qualification](qualification/031_02_Eye_Accuracy_Qualification.md).
+- 031_03 candidate aligns Eye diagnostics, localization and user guidance with the improved model. Qualification is pending until the candidate checks pass.
+
 ## v1.4.6 — UI and startup maintenance
 
 - Improves checkbox contrast and moves abandoned-cache cleanup out of interactive window construction. Numerical algorithms, defaults and file formats are unchanged.

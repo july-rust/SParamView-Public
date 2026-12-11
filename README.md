@@ -20,6 +20,7 @@ Documentation:
 - [Documentation index — current guides, release evidence and historical records](docs/README.md)
 - [English README](README_EN.md)
 - [한국어 README](README_KO.md)
+- [v1.4.7 development Eye qualification (not released)](docs/qualification/031_02_Eye_Accuracy_Qualification.md)
 - [English User Guide](docs/USER_GUIDE_EN.md)
 - [한국어 사용설명서](docs/USER_GUIDE_KO.md)
 - [v1.4.6 release notes](docs/Release_1.4.6.md) · [v1.4.5 release notes](docs/Release_1.4.5.md) · [v1.4.4 release notes](docs/Release_1.4.4.md) · [v1.4.3 final record](docs/Final_Release_1.4.3.md)

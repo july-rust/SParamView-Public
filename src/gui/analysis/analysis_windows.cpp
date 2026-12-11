@@ -2462,11 +2462,17 @@ void AnalysisWindow::renderEyeMetrics() {
     .arg(d.bitRateHz/1e9,0,'g',7).arg(d.referenceFrequencyHz/1e9,0,'g',7)
     .arg(d.analysisStopHz/1e9,0,'g',7)+
     sparamview::ui_language::textFor(this,QStringLiteral("\nAbsolute transit delay: NOT QUALIFIED; frame alignment is circular."))+
-    (d.phaseSlopeDelaySeconds?sparamview::ui_language::textFor(this,QStringLiteral("\nLinear phase-slope delay %1 ps (assumes no hidden phase wraps)."))
+    (d.phaseSlopeDelaySeconds && std::isfinite(*d.phaseSlopeDelaySeconds*1e12)?sparamview::ui_language::textFor(this,QStringLiteral("\nLinear phase-slope delay %1 ps (assumes no hidden phase wraps)."))
       .arg(*d.phaseSlopeDelaySeconds*1e12,0,'g',12):
       sparamview::ui_language::textFor(this,QStringLiteral("\nLinear phase-slope delay: NOT AVAILABLE.")))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nEye Width: sub-sample Fourier; threshold crossings interpolated | FFT %1 | UI %2 ps"))
+      .arg(qulonglong(d.settings.fftLength)).arg(d.unitIntervalSeconds*1e12,0,'g',7)+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nPhase interpolation: %1 | Frequency cap: Brick-wall"))
+      .arg(sparamview::ui_language::textFor(this,d.phaseAwareInterpolationUsed?
+        QStringLiteral("Phase-aware"):QStringLiteral("Complex-linear")))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nDeterministic simulated NRZ; statistical BER not evaluated."))+
     (d.dc.originalStartHz>0?sparamview::ui_language::textFor(this,QStringLiteral("\nUnmeasured DC: below-band poles cannot be excluded.")):QString())+
-    sparamview::ui_language::textFor(this,QStringLiteral("\n%1 | %2 | Frame %3 bits | Overlay %4 traces | Width grid 1/%5 UI | Phase threshold: %6"))
+    sparamview::ui_language::textFor(this,QStringLiteral("\n%1 | %2 | Frame %3 bits | Overlay %4 traces | Samples/UI %5 | Phase threshold: %6"))
       .arg(QString::fromStdString(d.transferParameter))
       .arg(d.reverse?sparamview::ui_language::textFor(this,QStringLiteral("Reverse")):sparamview::ui_language::textFor(this,QStringLiteral("Forward")))
       .arg(qulonglong(d.frameBitCount)).arg(qulonglong(d.overlayV.size()))
