@@ -918,3 +918,21 @@ v1.4.7은 주기적인 수신 파형을 제한된 Fourier 보간 격자에서 �
 측정 위상이 엄격한 선형 위상 검증을 통과하면 검증된 지연을 제거한 뒤 보간하고 위상을 복원할 수 있습니다. Analysis Cap이 측정 주파수 사이에 있을 때 상단 보간 샘플도 검증합니다. Cap이 이산 Nyquist를 포함하면 위상 인지 경로를 비활성화하며 기존 복소 선형 보간을 Fallback으로 사용합니다. 기존 샘플 격자 기반 Eye Height, DC 조건화 및 Analysis Cap 동작은 변경하지 않았습니다.
 
 진단 화면은 Sub-sample Width 계산 방법과 위상 인지 보간의 실제 사용 여부를 표시하고 FFT/UI, Brick-wall Analysis Cap 및 대역 제한 시뮬레이션 가정을 설명합니다. 결과는 NRZ 시뮬레이션 기반 엔지니어링 참고 자료이며 측정 BER이나 PHY 적합성 인증이 아닙니다. [v1.4.7 릴리즈 노트](Release_1.4.7.md)와 [독립 수치 검증](qualification/031_02_Eye_Accuracy_Qualification.md)을 참고하십시오.
+
+
+Eye CSV 및 PNG Export는 Core의 `EyeData` 계산 결과를 메타데이터의 기준으로 사용합니다. 두 형식은 Application Version, Algorithm Name/Version, FFT 길이, 원본 Samples/UI와 샘플 간격, Core가 실제 사용한 Fourier 보간 배수, 보간 Samples/UI, 원본/보간 격자 간격, Width 및 교차점 계산 방법, 위상 인지 보간 적용 여부와 지연, 복소 선형 Fallback, 분석 주파수 상한, 원본/보간 RX 최대·최소값, RX 범위 검증 상태 및 기존 Source/Mapping/Revision/Settings Identity를 동일한 공통 키로 기록합니다. 기존 CSV의 `width_resolution_ui`는 이제 **Fourier 보간 격자 간격**을 나타냅니다. 원본 (1/M) 격자 간격은 `original_grid_interval_ui`에 별도로 기록하며 기존 `samples_per_ui` 키도 유지합니다.
+
+원본 Samples/UI를 (M), Core에서 실제 사용한 보간 배수를 (K), Bit Rate를 (R_b)라고 하면 다음과 같습니다.
+
+\[
+\Delta t_{\mathrm{original}}=\frac{1}{R_b M},\qquad
+\Delta UI_{\mathrm{original}}=\frac{1}{M},\qquad
+\Delta UI_{\mathrm{interpolated}}=\frac{1}{M K},\qquad
+\Delta t_{\mathrm{interpolated}}=\frac{1}{R_b M K}.
+\]
+
+Core는 FFT 길이 32768 이하에서 (K=32), FFT 길이 65536에서 (K=16)을 사용합니다. 예를 들어 5 Gb/s, 32 Samples/UI 조건에서 원본 격자는 0.03125 UI이고 원본 샘플 간격은 6.25 ps입니다. FFT 8192 또는 32768에서는 보간 격자가 0.0009765625 UI / 0.1953125 ps이며, FFT 65536에서는 0.001953125 UI / 0.390625 ps입니다.
+
+**보간 격자 간격은 최종 Eye Width의 오차 또는 정확도 한계가 아닙니다.** 인접한 세밀 격자에서 계산된 부호 있는 임계값 여유 사이에 선형 보간을 적용해 각 교차점을 추가 보정하므로, 최종 Width가 격자 간격의 정수배로만 제한되지 않습니다. Export에는 실제 계산 경로를 식별할 수 있는 알고리즘 식별자를 기록합니다.
+
+`actual_interpolation_delay_ps`는 위상 인지 보간이 실제 적용된 경우에만 숫자로 기록합니다. 적용된 지연이 0인 경우 숫자 0이며, 적용되지 않은 경우에는 `NOT_APPLIED`로 구분합니다. 검증된 위상 기울기 추정값이 없으면 `phase_slope_delay_ps`는 `NOT_AVAILABLE`입니다. `complex_linear_fallback_used`는 복소 선형 Fallback 사용 여부를 명시합니다. `rx_linear_range_validation_status=PASS`는 원본 RX 파형과 Fourier 보간 RX 파형이 모두 Core 범위 검증을 통과한 경우에만 기록합니다. 이번 메타데이터 추가는 기존 Project 파일 형식이나 기존 수치 데이터 행을 변경하지 않습니다.
