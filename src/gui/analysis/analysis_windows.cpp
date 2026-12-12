@@ -2720,7 +2720,7 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
     .arg(eyeResult_->maximumReceivedV*1000,0,'g',9)
     .arg(eyeResult_->minimumInterpolatedReceivedV*1000,0,'g',9)
     .arg(eyeResult_->maximumInterpolatedReceivedV*1000,0,'g',9);
-  const QString applicationSummary=sparamview::ui_language::textFor(this,QStringLiteral("\\nApplication %1 | Algorithm %2 (%3)"))
+  const QString applicationSummary=sparamview::ui_language::textFor(this,QStringLiteral("\nApplication %1 | Algorithm %2 (%3)"))
     .arg(QCoreApplication::applicationVersion(),QString::fromStdString(d.provenance.algorithm),
          QString::fromStdString(d.provenance.version));
   const QString gridSummary=sparamview::ui_language::textFor(this,QStringLiteral("\nFFT %1 | Original Samples/UI %2 | Sample interval %3 ps | Fourier factor %4x | Interpolated Samples/UI %5 | Grid %6 UI / %7 ps"))
