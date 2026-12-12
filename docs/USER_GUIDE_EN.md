@@ -920,7 +920,9 @@ The diagnostics identify the sub-sample Width method, state whether phase-aware 
 
 Eye CSV and PNG exports use the Core `EyeData` result as the source of calculation metadata. Both formats carry the same canonical metadata keys for application version, algorithm name/version, FFT length, original samples/UI and sample interval, the actual Fourier interpolation factor, interpolated samples/UI, grid intervals, width/crossing methods, phase-aware status and delays, complex-linear fallback, analysis cap, original/interpolated RX extrema, RX range validation, and the existing source/mapping/revision/settings identities. The legacy CSV `width_resolution_ui` key now correctly represents the **Fourier interpolation grid interval**; `original_grid_interval_ui` records the original (1/M) sample grid separately. The original `samples_per_ui` field remains available.
 
-For (M) original samples/UI and the actual Core interpolation factor (K):
+For v1.4.7, the Application Version is `1.4.7`, the Algorithm Name is `Phase-preserving deterministic NRZ Eye`, and the Algorithm Version is `031_02-sub-sample-phase-aware-v1`. The algorithm version identifies the numerical Eye calculation path and is independent of the application version.
+
+For \(M\) original samples/UI and the actual Core interpolation factor \(K\):
 
 \[
 \Delta t_{\mathrm{original}}=\frac{1}{R_b M},\qquad
@@ -929,7 +931,7 @@ For (M) original samples/UI and the actual Core interpolation factor (K):
 \Delta t_{\mathrm{interpolated}}=\frac{1}{R_b M K}.
 \]
 
-The Core uses (K=32) for FFT lengths through 32768 and (K=16) for FFT length 65536. For example, at 5 Gb/s and 32 samples/UI, the original grid is 0.03125 UI with a 6.25 ps sample interval. FFT 8192 or 32768 gives a 0.0009765625 UI / 0.1953125 ps interpolation grid; FFT 65536 gives a 0.001953125 UI / 0.390625 ps grid.
+The Core uses \(K=32\) for FFT lengths through 32768 and \(K=16\) for FFT length 65536. For example, at 5 Gb/s and 32 samples/UI, the original grid is 0.03125 UI with a 6.25 ps sample interval. FFT 8192 or 32768 gives a 0.0009765625 UI / 0.1953125 ps interpolation grid; FFT 65536 gives a 0.001953125 UI / 0.390625 ps grid.
 
 **The interpolation grid interval is not the final Eye Width error or accuracy bound.** The engine linearly refines each threshold crossing between adjacent fine-grid signed margins, so the reported width is not restricted to integer multiples of the grid interval. The exported method identifiers make this calculation path explicit.
 
