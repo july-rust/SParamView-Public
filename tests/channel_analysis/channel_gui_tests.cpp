@@ -1671,8 +1671,11 @@ int main(int argc, char **argv) {
           fieldFromCsv(exactManual,"# bit_rate_gbps,")==autoRate &&
           fieldFromCsv(exactManual,"# reference_frequency_ghz,")==
             fieldFromCsv(exactAuto,"# reference_frequency_ghz,") &&
-          fieldFromCsv(exactManual,"# rx_threshold_mv,").toDouble()==10,
-          "Unedited auto rate/reference lost precision after manual edit");
+          fieldFromCsv(exactManual,"# rx_threshold_mv,").toDouble()==10 &&
+          fieldFromCsv(exactManual,"# algorithm_version,")==fieldFromCsv(exactAuto,"# algorithm_version,") &&
+          fieldFromCsv(exactManual,"# fourier_interpolation_factor,")==fieldFromCsv(exactAuto,"# fourier_interpolation_factor,") &&
+          fieldFromCsv(exactManual,"# width_resolution_ui,")==fieldFromCsv(exactAuto,"# width_resolution_ui,"),
+          "Auto/manual export provenance or numerical settings diverged");
 
     setLowSource(1000);
     preview->click();drain(manager.scheduler());
@@ -1737,6 +1740,11 @@ int main(int argc, char **argv) {
     for(const char *key:commonKeys)
       check(lowImage.text(QString::fromLatin1(key)).toUtf8()==eyeMetadata(key),
             "CSV and PNG common Eye metadata differ");
+    const QString guiGrid=QString::number(eyeMetadata("interpolation_grid_interval_ui").toDouble(),'g',12);
+    check(metrics->text().contains("031_02-sub-sample-phase-aware-v1") &&
+          metrics->text().contains(guiGrid) &&
+          metrics->text().contains(QString::number(interpolatedSamples)),
+          "GUI Eye diagnostics differ from Core/CSV/PNG interpolation metadata");
     // Explicitly restore the manual NRZ settings for this source.
     mode->setCurrentIndex(1);
     baud->setValue(4.5);reference->setValue(2.25);analysisStopFrequencyControl->setValue(10);
