@@ -353,6 +353,8 @@ InterpolatedWaveform upsamplePeriodic(const std::vector<double> &samples,
   std::vector<Complex>().swap(source);
   check(flag);
   fftEye(expanded,true,flag);
+  // Reuse the existing post-IFFT finiteness scan to collect the complete
+  // interpolated RX range; this adds no waveform copy, second traversal or FFT.
   double minimumV=std::numeric_limits<double>::infinity();
   double maximumV=-std::numeric_limits<double>::infinity();
   for(size_t i=0;i<m;++i) {
