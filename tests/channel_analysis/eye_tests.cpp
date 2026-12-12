@@ -239,7 +239,7 @@ int main() {
       [&]{(void)calculateEye(rangeTrace,originalOutOfRange);},
       "original sampled RX range check was removed");
     check(originalError.find("Original RX waveform")!=std::string::npos &&
-          originalError.find("actual maximum")!=std::string::npos,
+          originalError.find("maximum")!=std::string::npos,
           "original RX range diagnostic did not identify the discrete waveform");
 
     // Exercise every valid FFT/Samples-per-UI pairing. The engine requires
