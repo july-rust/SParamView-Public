@@ -1567,6 +1567,7 @@ int main(int argc, char **argv) {
     check(eye->status()==S::Error && autoRangeStatus &&
           autoRangeStatus->text().contains(QStringLiteral("Fourier-interpolated RX waveform")) &&
           autoRangeStatus->text().contains(QStringLiteral("[-1000, 1000] mV")) &&
+          autoRangeStatus->text().contains(QStringLiteral("actual minimum")) &&
           !eye->saveEyeCsv(ildDir.filePath(QStringLiteral("eye-auto-rx-range-blocked.csv"))) &&
           !eye->saveEyePng(ildDir.filePath(QStringLiteral("eye-auto-rx-range-blocked.png"))),
           "032_01 Auto Preview did not reject interpolated RX range overflow and block exports");

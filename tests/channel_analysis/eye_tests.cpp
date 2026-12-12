@@ -192,7 +192,7 @@ int main() {
     const auto upperError=rejectMessage([&]{(void)calculateEye(rangeTrace,upperOnly);},
       "upper-only Fourier RX overflow was accepted");
     check(upperError.find("Fourier-interpolated RX waveform")!=std::string::npos &&
-          upperError.find("[-200, 200] mV")!=std::string::npos &&
+          upperError.find("[-300, 200] mV")!=std::string::npos &&
           upperError.find("actual minimum")!=std::string::npos &&
           upperError.find("maximum")!=std::string::npos,
           "upper-only RX diagnostic omitted declared range or actual extrema");
@@ -264,8 +264,10 @@ int main() {
     auto nyquistExcluded=rangeSettings;
     nyquistExcluded.analysisStopHz=19.995e9;
     const auto phaseAware=calculateEye(rangeTrace,nyquistExcluded);
-    check(phaseAware.usable() && phaseAware.value->phaseAwareInterpolationUsed,
-          "Nyquist-excluded constant-phase case did not use phase-aware interpolation");
+    check(phaseAware.usable() && phaseAware.value->phaseAwareInterpolationUsed &&
+          std::isfinite(phaseAware.value->minimumInterpolatedReceivedV) &&
+          std::isfinite(phaseAware.value->maximumInterpolatedReceivedV),
+          "Nyquist-excluded constant-phase case did not use phase-aware interpolation and validate RX extrema");
     // A two-pole low-pass can produce an opening whose midpoint is just
     // before phase zero while the actual valid interval overlaps the central
     // decision-phase range. Both crossings must be retained.
