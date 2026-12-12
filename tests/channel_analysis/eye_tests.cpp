@@ -212,7 +212,9 @@ int main() {
           rangeSafe.value->fourierInterpolationFactor==32 &&
           rangeSafe.value->interpolatedSamplesPerUI==256 &&
           rangeSafe.value->rxLinearRangeValidated &&
-          rangeSafe.value->complexLinearFallbackUsed,
+          rangeSafe.value->complexLinearFallbackUsed &&
+          !rangeSafe.value->phaseAwareInterpolationUsed &&
+          rangeSafe.value->interpolationDelaySeconds==0.,
           "Core Eye interpolation metadata is incomplete for the 8192-point fallback case");
     close(rangeSafe.value->originalSampleIntervalSeconds,1./(5e9*8),1e-24,
           "original sample interval");
@@ -327,6 +329,7 @@ int main() {
     const auto phaseAware=calculateEye(rangeTrace,nyquistExcluded);
     check(phaseAware.usable() && phaseAware.value->phaseAwareInterpolationUsed &&
           !phaseAware.value->complexLinearFallbackUsed &&
+          phaseAware.value->interpolationDelaySeconds==0. &&
           std::isfinite(phaseAware.value->minimumInterpolatedReceivedV) &&
           std::isfinite(phaseAware.value->maximumInterpolatedReceivedV),
           "Nyquist-excluded constant-phase case did not use phase-aware interpolation and validate RX extrema");
