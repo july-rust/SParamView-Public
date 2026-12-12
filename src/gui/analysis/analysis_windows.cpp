@@ -2530,14 +2530,16 @@ void AnalysisWindow::renderEyeMetrics() {
       .arg(d.interpolationGridIntervalUI,0,'g',12)
       .arg(d.interpolationGridIntervalSeconds*1e12,0,'g',12)+
     sparamview::ui_language::textFor(this,QStringLiteral("\nEye Width method: %1 | Threshold crossings: %2"))
-      .arg(QString::fromStdString(d.eyeWidthCalculationMethod),
-           QString::fromStdString(d.thresholdCrossingMethod))+
+      .arg(sparamview::ui_language::textFor(this,QString::fromStdString(d.eyeWidthCalculationMethod)),
+           sparamview::ui_language::textFor(this,QString::fromStdString(d.thresholdCrossingMethod)))+
     sparamview::ui_language::textFor(this,QStringLiteral("\nPhase-aware: %1 | Applied delay: %2 ps | Phase slope: %3 ps | Complex-linear fallback: %4 | RX range validation: %5"))
-      .arg(d.phaseAwareInterpolationUsed?QStringLiteral("YES"):QStringLiteral("NO"))
-      .arg(d.phaseAwareInterpolationUsed?QString::number(d.interpolationDelaySeconds*1e12,'g',12):QStringLiteral("NOT_APPLIED"))
-      .arg(d.phaseSlopeDelaySeconds?QString::number(*d.phaseSlopeDelaySeconds*1e12,'g',12):QStringLiteral("NOT_AVAILABLE"))
-      .arg(d.complexLinearFallbackUsed?QStringLiteral("YES"):QStringLiteral("NO"))
-      .arg(d.rxLinearRangeValidated?QStringLiteral("PASS"):QStringLiteral("NOT_VALIDATED"))+
+      .arg(sparamview::ui_language::textFor(this,d.phaseAwareInterpolationUsed?QStringLiteral("YES"):QStringLiteral("NO")))
+      .arg(d.phaseAwareInterpolationUsed?QString::number(d.interpolationDelaySeconds*1e12,'g',12):
+           sparamview::ui_language::textFor(this,QStringLiteral("NOT_APPLIED")))
+      .arg(d.phaseSlopeDelaySeconds?QString::number(*d.phaseSlopeDelaySeconds*1e12,'g',12):
+           sparamview::ui_language::textFor(this,QStringLiteral("NOT_AVAILABLE")))
+      .arg(sparamview::ui_language::textFor(this,d.complexLinearFallbackUsed?QStringLiteral("YES"):QStringLiteral("NO")))
+      .arg(sparamview::ui_language::textFor(this,d.rxLinearRangeValidated?QStringLiteral("PASS"):QStringLiteral("NOT_VALIDATED")))+
     sparamview::ui_language::textFor(this,QStringLiteral("\nDeterministic simulated NRZ; statistical BER not evaluated."))+
     (d.dc.originalStartHz>0?sparamview::ui_language::textFor(this,QStringLiteral("\nUnmeasured DC: below-band poles cannot be excluded.")):QString())+
     sparamview::ui_language::textFor(this,QStringLiteral("\n%1 | %2 | Frame %3 bits | Overlay %4 traces | Samples/UI %5 | Phase threshold: %6"))
