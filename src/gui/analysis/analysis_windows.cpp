@@ -2532,6 +2532,8 @@ void AnalysisWindow::renderEyeMetrics() {
     sparamview::ui_language::textFor(this,QStringLiteral("\nEye Width method: %1 | Threshold crossings: %2"))
       .arg(sparamview::ui_language::textFor(this,QString::fromStdString(d.eyeWidthCalculationMethod)),
            sparamview::ui_language::textFor(this,QString::fromStdString(d.thresholdCrossingMethod)))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nGrid interval is the sampling spacing, not the final Eye Width error bound."))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nFrequency cap: Brick-wall"))+
     sparamview::ui_language::textFor(this,QStringLiteral("\nPhase-aware: %1 | Applied delay: %2 ps | Phase slope: %3 ps | Complex-linear fallback: %4 | RX range validation: %5"))
       .arg(sparamview::ui_language::textFor(this,d.phaseAwareInterpolationUsed?QStringLiteral("YES"):QStringLiteral("NO")))
       .arg(d.phaseAwareInterpolationUsed?QString::number(d.interpolationDelaySeconds*1e12,'g',12):
