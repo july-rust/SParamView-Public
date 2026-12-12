@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <QFontMetrics>
+#include <QCoreApplication>
+#include <vector>
 #include <cmath>
 #include <QPainter>
 #include <QPainterPath>
@@ -75,6 +77,57 @@ std::string resolvedEye(const std::string &id,bool reverse,
     "|dc_consent="+(s.acceptLimitedDc?"1":"0")+"|bits=";
   for(auto bit:s.customBits)key+=bit?'1':'0';
   return key+(automatic?"|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp":"|MANUAL");
+}
+struct EyeExportField {
+  QString key;
+  QString value;
+  bool quote = false;
+};
+std::vector<EyeExportField> eyeExportFields(const si::channel::EyeData &d) {
+  const auto number=[](double value) { return QString::number(value,'g',17); };
+  const auto integer=[](size_t value) { return QString::number(qulonglong(value)); };
+  const auto &p=d.provenance;
+  QString applicationVersion=QCoreApplication::applicationVersion();
+  if(applicationVersion.isEmpty()) applicationVersion=QStringLiteral("NOT_AVAILABLE");
+  const bool phaseSlopeAvailable=d.phaseSlopeDelaySeconds &&
+      std::isfinite(*d.phaseSlopeDelaySeconds*1e12);
+  return {
+    {QStringLiteral("application_version"),applicationVersion,true},
+    {QStringLiteral("source_sha256"),QString::fromStdString(p.sourceSha256),true},
+    {QStringLiteral("revision"),QString::fromStdString(p.revision),true},
+    {QStringLiteral("mapping_identity"),QString::fromStdString(p.mappingIdentity),true},
+    {QStringLiteral("settings_identity"),QString::fromStdString(p.settingsIdentity),true},
+    {QStringLiteral("algorithm_name"),QString::fromStdString(p.algorithm),true},
+    {QStringLiteral("algorithm_version"),QString::fromStdString(p.version),true},
+    {QStringLiteral("fft_length"),integer(d.fftLength),false},
+    {QStringLiteral("original_samples_per_ui"),integer(d.originalSamplesPerUI),false},
+    {QStringLiteral("original_sample_interval_ps"),number(d.originalSampleIntervalSeconds*1e12),false},
+    {QStringLiteral("original_grid_interval_ui"),number(d.originalGridIntervalUI),false},
+    {QStringLiteral("fourier_interpolation_factor"),integer(d.fourierInterpolationFactor),false},
+    {QStringLiteral("interpolated_samples_per_ui"),integer(d.interpolatedSamplesPerUI),false},
+    {QStringLiteral("interpolation_grid_interval_ui"),number(d.interpolationGridIntervalUI),false},
+    {QStringLiteral("interpolation_grid_interval_ps"),number(d.interpolationGridIntervalSeconds*1e12),false},
+    {QStringLiteral("width_resolution_ui"),number(d.interpolationGridIntervalUI),false},
+    {QStringLiteral("eye_width_calculation_method"),QString::fromStdString(d.eyeWidthCalculationMethod),true},
+    {QStringLiteral("threshold_crossing_method"),QString::fromStdString(d.thresholdCrossingMethod),true},
+    {QStringLiteral("phase_aware_interpolation_applied"),d.phaseAwareInterpolationUsed?QStringLiteral("true"):QStringLiteral("false"),false},
+    {QStringLiteral("actual_interpolation_delay_ps"),
+      d.phaseAwareInterpolationUsed?number(d.interpolationDelaySeconds*1e12):QStringLiteral("NOT_APPLIED"),
+      !d.phaseAwareInterpolationUsed},
+    {QStringLiteral("phase_slope_delay_ps"),
+      phaseSlopeAvailable?number(*d.phaseSlopeDelaySeconds*1e12):QStringLiteral("NOT_AVAILABLE"),
+      !phaseSlopeAvailable},
+    {QStringLiteral("complex_linear_fallback_used"),d.complexLinearFallbackUsed?QStringLiteral("true"):QStringLiteral("false"),false},
+    {QStringLiteral("analysis_frequency_cap_ghz"),number(d.analysisStopHz/1e9),false},
+    {QStringLiteral("original_rx_min_mv"),number(d.minimumReceivedV*1000),false},
+    {QStringLiteral("original_rx_max_mv"),number(d.maximumReceivedV*1000),false},
+    {QStringLiteral("interpolated_rx_min_mv"),number(d.minimumInterpolatedReceivedV*1000),false},
+    {QStringLiteral("interpolated_rx_max_mv"),number(d.maximumInterpolatedReceivedV*1000),false},
+    {QStringLiteral("rx_linear_range_validation_status"),
+      d.rxLinearRangeValidated?QStringLiteral("PASS"):QStringLiteral("NOT_VALIDATED"),true},
+    {QStringLiteral("workspace_generation"),QString::number(qulonglong(p.workspaceGeneration)),false},
+    {QStringLiteral("mapping_generation"),QString::number(qulonglong(p.mappingGeneration)),false}
+  };
 }
 QString labelFor(Feature feature) {
   switch (feature) {
@@ -2362,8 +2415,8 @@ void AnalysisWindow::launchEye(bool autoPreview, bool acceptLimitedDc) {
     progress.store(60);
     // Retain the actual source identity and the explicit preview/manual input mode.
     const auto &id=snapshot.identity();
-    Provenance provenance{id.sha256,id.revision,id.mappingIdentity,
-      "Phase-preserving deterministic NRZ Eye","012_54-ac-candidate",
+    // Core assigns the canonical Eye algorithm name and version.
+    Provenance provenance{id.sha256,id.revision,id.mappingIdentity,{},{},
       resolvedEye(victimId,reverse,settings,autoPreview),id.workspaceGeneration,id.mappingGeneration};
     auto result=calculateEye(trace,settings,provenance,&cancel);
     if(cancel.load()) throw si::Cancelled();
@@ -2389,9 +2442,8 @@ void AnalysisWindow::launchEye(bool autoPreview, bool acceptLimitedDc) {
 void AnalysisWindow::showEye(const WorkOutcome &outcome) {
   if(!outcome.eye || !eyeGraph_)return;
   eyeResult_=outcome.eye;
-  eyeProvenance_=outcome.provenance;
   eyeSourceFilename_=outcome.eyeSourceFilename;
-  if(eyeProvenance_.settingsIdentity.ends_with("|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp")) {
+  if(eyeResult_->provenance.settingsIdentity.ends_with("|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp")) {
     const auto &s=eyeResult_->settings;
     const QSignalBlocker mode(eyeMode_),rate(eyeBitRate_),ref(eyeReference_),
       cap(toGhz_),pattern(eyePattern_),fft(eyeFft_),samples(eyeSamples_),bits(eyeBits_);
@@ -2424,7 +2476,7 @@ void AnalysisWindow::renderEyeMetrics() {
   if(!eyeMetrics_)return;
   if(!eyeResult_) {eyeMetrics_->setText(sparamview::ui_language::textFor(this,"Simulated Channel Eye — Not Measured / Not PHY Compliance"));return;}
   const auto &d=*eyeResult_;
-  const bool preview=eyeProvenance_.settingsIdentity.ends_with("|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp");
+  const bool preview=d.provenance.settingsIdentity.ends_with("|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp");
   const QString assumption=preview?sparamview::ui_language::textFor(this,QStringLiteral("AUTO PREVIEW — assumed TX ±200 mV, matched Zref %1 / %2 ohm, threshold 0 mV, RX ±1000 mV, PRBS7. Not actual PHY settings.\n"))
     .arg(d.settings.electrical.txSourceOhm).arg(d.settings.electrical.rxTerminationOhm):sparamview::ui_language::textFor(this,QStringLiteral("MANUAL SETTINGS\n"));
   const QString dcText=sparamview::ui_language::textFor(this,QStringLiteral("DC: %1 | Original %2 Hz | Effective %3 Hz | First positive %4 Hz | %5\n%6\n"))
@@ -2468,11 +2520,33 @@ void AnalysisWindow::renderEyeMetrics() {
     (d.phaseSlopeDelaySeconds && std::isfinite(*d.phaseSlopeDelaySeconds*1e12)?sparamview::ui_language::textFor(this,QStringLiteral("\nLinear phase-slope delay %1 ps (assumes no hidden phase wraps)."))
       .arg(*d.phaseSlopeDelaySeconds*1e12,0,'g',12):
       sparamview::ui_language::textFor(this,QStringLiteral("\nLinear phase-slope delay: NOT AVAILABLE.")))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nApplication %1 | Algorithm %2 (%3)"))
+      .arg(QCoreApplication::applicationVersion(),
+           QString::fromStdString(d.provenance.algorithm),
+           QString::fromStdString(d.provenance.version))+
     sparamview::ui_language::textFor(this,QStringLiteral("\nEye Width: sub-sample Fourier; threshold crossings interpolated | FFT %1 | UI %2 ps"))
       .arg(qulonglong(d.settings.fftLength)).arg(d.unitIntervalSeconds*1e12,0,'g',7)+
     sparamview::ui_language::textFor(this,QStringLiteral("\nPhase interpolation: %1 | Frequency cap: Brick-wall"))
       .arg(sparamview::ui_language::textFor(this,d.phaseAwareInterpolationUsed?
         QStringLiteral("Phase-aware"):QStringLiteral("Complex-linear")))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nFFT %1 | Original Samples/UI %2 | Sample interval %3 ps | Fourier factor %4x | Interpolated Samples/UI %5 | Grid %6 UI / %7 ps"))
+      .arg(qulonglong(d.fftLength)).arg(qulonglong(d.originalSamplesPerUI))
+      .arg(d.originalSampleIntervalSeconds*1e12,0,'g',12)
+      .arg(qulonglong(d.fourierInterpolationFactor)).arg(qulonglong(d.interpolatedSamplesPerUI))
+      .arg(d.interpolationGridIntervalUI,0,'g',12)
+      .arg(d.interpolationGridIntervalSeconds*1e12,0,'g',12)+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nEye Width method: %1 | Threshold crossings: %2"))
+      .arg(sparamview::ui_language::textFor(this,QString::fromStdString(d.eyeWidthCalculationMethod)),
+           sparamview::ui_language::textFor(this,QString::fromStdString(d.thresholdCrossingMethod)))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nGrid interval is the sampling spacing, not the final Eye Width error bound."))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nPhase-aware: %1 | Applied delay: %2 ps | Phase slope: %3 ps | Complex-linear fallback: %4 | RX range validation: %5"))
+      .arg(sparamview::ui_language::textFor(this,d.phaseAwareInterpolationUsed?QStringLiteral("YES"):QStringLiteral("NO")))
+      .arg(d.phaseAwareInterpolationUsed?QString::number(d.interpolationDelaySeconds*1e12,'g',12):
+           sparamview::ui_language::textFor(this,QStringLiteral("NOT_APPLIED")))
+      .arg(d.phaseSlopeDelaySeconds?QString::number(*d.phaseSlopeDelaySeconds*1e12,'g',12):
+           sparamview::ui_language::textFor(this,QStringLiteral("NOT_AVAILABLE")))
+      .arg(sparamview::ui_language::textFor(this,d.complexLinearFallbackUsed?QStringLiteral("YES"):QStringLiteral("NO")))
+      .arg(sparamview::ui_language::textFor(this,d.rxLinearRangeValidated?QStringLiteral("PASS"):QStringLiteral("NOT_VALIDATED")))+
     sparamview::ui_language::textFor(this,QStringLiteral("\nDeterministic simulated NRZ; statistical BER not evaluated."))+
     (d.dc.originalStartHz>0?sparamview::ui_language::textFor(this,QStringLiteral("\nUnmeasured DC: below-band poles cannot be excluded.")):QString())+
     sparamview::ui_language::textFor(this,QStringLiteral("\n%1 | %2 | Frame %3 bits | Overlay %4 traces | Samples/UI %5 | Phase threshold: %6"))
@@ -2498,6 +2572,10 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
   using S=si::channel::Status;
   if(!eyeResult_ || name.isEmpty() ||
     (status_!=S::Warning && status_!=S::Valid))return false;
+  if(!eyeResult_->rxLinearRangeValidated) {
+    exportError_=QStringLiteral("Eye RX linear-range validation is not complete");
+    return false;
+  }
   if (!safeExport(name)) return false;
   ProtectedSaveFile file(name, context_.protectedPaths);
   if(!file.open(QIODevice::WriteOnly|QIODevice::Text)) {
@@ -2520,14 +2598,10 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
   };
   const auto n=[](double v){return QString::number(v,'g',17);};
   out<<"# warning,\"Simulated Channel Eye — Not Measured / Not PHY Compliance\"\n"
-     <<"# input_mode,"<<(eyeProvenance_.settingsIdentity.ends_with("|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp")?"AUTO_PREVIEW_ASSUMED":"MANUAL")<<"\n"
+     <<"# input_mode,"<<(d.provenance.settingsIdentity.ends_with("|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp")?"AUTO_PREVIEW_ASSUMED":"MANUAL")<<"\n"
      <<"# source_filename,"<<safe(eyeSourceFilename_.toStdString())<<"\n"
-     <<"# source_sha256,"<<safe(eyeProvenance_.sourceSha256)<<"\n"
-     <<"# revision,"<<safe(eyeProvenance_.revision)<<"\n"
-     <<"# mapping_identity,"<<safe(eyeProvenance_.mappingIdentity)<<"\n"
-     <<"# algorithm,"<<safe(eyeProvenance_.algorithm)<<"\n"
-     <<"# version,"<<safe(eyeProvenance_.version)<<"\n"
-     <<"# settings_identity,"<<safe(eyeProvenance_.settingsIdentity)<<"\n"
+     <<"# algorithm,"<<safe(d.provenance.algorithm)<<"\n"
+     <<"# version,"<<safe(d.provenance.version)<<"\n"
      <<"# dc_status,"<<safe(d.dc.status)<<"\n"
      <<"# original_start_hz,"<<n(d.dc.originalStartHz)<<"\n"
      <<"# effective_start_hz,"<<n(d.dc.effectiveStartHz)<<"\n"
@@ -2558,15 +2632,11 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
      <<"# frame_bits,"<<d.frameBitCount<<"\n"
      <<"# overlay_count,"<<d.overlayV.size()<<"\n"
      <<"# custom_bits,"<<safe(customBits)<<"\n"
-     <<"# width_resolution_ui,"<<n(1.0/double(eyeSettings.samplesPerUI))<<"\n"
      <<"# sampling_phase_threshold_open,"<<(d.samplingPhaseThresholdOpen?"true":"false")<<"\n"
      <<"# frame_model,PERIODIC_FRAME\n"
-     <<"# workspace_generation,"<<eyeProvenance_.workspaceGeneration<<"\n"
-     <<"# mapping_generation,"<<eyeProvenance_.mappingGeneration<<"\n"
      <<"# bit_rate_gbps,"<<n(d.bitRateHz/1e9)<<"\n"
      <<"# reference_frequency_ghz,"<<n(d.referenceFrequencyHz/1e9)<<"\n"
      <<"# analysis_stop_ghz,"<<n(d.analysisStopHz/1e9)<<"\n"
-     <<"# fft_length,"<<eyeSettings.fftLength<<"\n"
      <<"# samples_per_ui,"<<eyeSettings.samplesPerUI<<"\n"
      <<"# pattern,"<<int(eyeSettings.pattern)<<"\n"
      <<"# mode,"<<int(eyeSettings.mode)<<"\n"
@@ -2578,10 +2648,6 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
      <<"# rx_input_min_mv,"<<n(eyeSettings.electrical.rxInputMinimumV*1000)<<"\n"
      <<"# rx_input_max_mv,"<<n(eyeSettings.electrical.rxInputMaximumV*1000)<<"\n"
      <<"# rx_range_tolerance_mv,"<<n(si::channel::kEyeRxRangeToleranceV*1000)<<"\n"
-     <<"# original_rx_min_mv,"<<n(d.minimumReceivedV*1000)<<"\n"
-     <<"# original_rx_max_mv,"<<n(d.maximumReceivedV*1000)<<"\n"
-     <<"# interpolated_rx_min_mv,"<<n(d.minimumInterpolatedReceivedV*1000)<<"\n"
-     <<"# interpolated_rx_max_mv,"<<n(d.maximumInterpolatedReceivedV*1000)<<"\n"
      <<"# eye_height_mv,"<<n(d.eyeHeightV*1000)<<"\n"
      <<"# eye_width_ui,"<<n(d.eyeWidthUI)<<"\n"
      <<"# eye_width_ps,"<<n(d.eyeWidthSeconds*1e12)<<"\n"
@@ -2589,15 +2655,20 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
      <<"# estimated_delay_ps,"<<n(d.estimatedDelaySeconds*1e12)<<"\n"
      <<"# estimated_delay_definition,CIRCULAR_IMPULSE_PEAK_ALIGNMENT\n"
      <<"# absolute_delay_status,NOT_QUALIFIED\n"
-     <<"# phase_slope_delay_ps,"<<(d.phaseSlopeDelaySeconds?n(*d.phaseSlopeDelaySeconds*1e12):QStringLiteral("NOT_AVAILABLE"))<<"\n"
      <<"# phase_slope_assumption,LINEAR_MEASURED_PHASE_NO_HIDDEN_WRAPS\n"
      <<"# unmeasured_dc_status,"<<(d.dc.originalStartHz>0?"BELOW_BAND_UNIDENTIFIABLE":"MEASURED_DC_PRESENT")<<"\n"
      <<"# high_min_mv,"<<n(d.minimumHighV*1000)<<"\n"
      <<"# low_max_mv,"<<n(d.maximumLowV*1000)<<"\n"
      <<"# min_received_mv,"<<n(d.minimumReceivedV*1000)<<"\n"
      <<"# max_received_mv,"<<n(d.maximumReceivedV*1000)<<"\n"
-     <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n"
-     <<"# status,SIMULATED_ONLY\n"
+     <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n";
+  for(const auto &field:eyeExportFields(d)) {
+    out<<"# "<<field.key<<",";
+    if(field.quote) out<<safe(field.value.toStdString());
+    else out<<field.value;
+    out<<"\n";
+  }
+  out<<"# status,SIMULATED_ONLY\n"
      <<"Time_ps,TX_mV,RX_mV,Impulse_Unit,Unit_Pulse\n";
   for(size_t i=0;i<d.timeSeconds.size();++i)
     out<<n(d.timeSeconds[i]*1e12)<<","<<n(d.transmittedV[i]*1000)
@@ -2626,7 +2697,12 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
   using S=si::channel::Status;
   if(!eyeResult_ || !eyeGraph_ || name.isEmpty() ||
      (status_!=S::Warning && status_!=S::Valid))return false;
+  if(!eyeResult_->rxLinearRangeValidated) {
+    exportError_=QStringLiteral("Eye RX linear-range validation is not complete");
+    return false;
+  }
   if (!safeExport(name)) return false;
+  const auto &d=*eyeResult_;
   const QImage graph=static_cast<EyePlotPanel *>(eyeGraph_)->exportImage();
   if(graph.isNull()) {
     exportError_=QStringLiteral("Eye graph cannot be rendered");
@@ -2640,7 +2716,7 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
     "File: %1 | Revision: %2 | Channel: %3 | %4\n"
     "SHA-256: %5\n"
     "Bit rate: %6 Gbps | Reference: %7 GHz | Cap: %8 GHz"));
-  const QString inputMode=eyeProvenance_.settingsIdentity.ends_with("|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp")?
+  const QString inputMode=d.provenance.settingsIdentity.ends_with("|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp")?
     QStringLiteral("\nAUTO PREVIEW: assumed 400 mVpp / matched Zref / PRBS7; not actual PHY settings."):QStringLiteral("\nMANUAL SETTINGS");
   const QString rangeSummary=sparamview::ui_language::textFor(this,QStringLiteral(
     "\nOriginal RX samples [%1, %2] mV | Fourier-interpolated RX [%3, %4] mV"))
@@ -2648,14 +2724,37 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
     .arg(eyeResult_->maximumReceivedV*1000,0,'g',9)
     .arg(eyeResult_->minimumInterpolatedReceivedV*1000,0,'g',9)
     .arg(eyeResult_->maximumInterpolatedReceivedV*1000,0,'g',9);
+  const QString applicationSummary=sparamview::ui_language::textFor(this,QStringLiteral("\nApplication %1 | Algorithm %2 (%3)"))
+    .arg(QCoreApplication::applicationVersion(),QString::fromStdString(d.provenance.algorithm),
+         QString::fromStdString(d.provenance.version));
+  const QString gridSummary=sparamview::ui_language::textFor(this,QStringLiteral("\nFFT %1 | Original Samples/UI %2 | Sample interval %3 ps | Fourier factor %4x | Interpolated Samples/UI %5 | Grid %6 UI / %7 ps"))
+    .arg(qulonglong(d.fftLength)).arg(qulonglong(d.originalSamplesPerUI))
+    .arg(d.originalSampleIntervalSeconds*1e12,0,'g',12)
+    .arg(qulonglong(d.fourierInterpolationFactor)).arg(qulonglong(d.interpolatedSamplesPerUI))
+    .arg(d.interpolationGridIntervalUI,0,'g',12)
+    .arg(d.interpolationGridIntervalSeconds*1e12,0,'g',12);
+  const QString methodSummary=sparamview::ui_language::textFor(this,QStringLiteral("\nEye Width method: %1 | Threshold crossings: %2"))
+    .arg(sparamview::ui_language::textFor(this,QString::fromStdString(d.eyeWidthCalculationMethod)),
+         sparamview::ui_language::textFor(this,QString::fromStdString(d.thresholdCrossingMethod)))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nGrid interval is the sampling spacing, not the final Eye Width error bound."))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nFrequency cap: Brick-wall"));
+  const QString interpolationSummary=sparamview::ui_language::textFor(this,QStringLiteral("\nPhase-aware: %1 | Applied delay: %2 ps | Phase slope: %3 ps | Complex-linear fallback: %4 | RX range validation: %5"))
+    .arg(sparamview::ui_language::textFor(this,d.phaseAwareInterpolationUsed?QStringLiteral("YES"):QStringLiteral("NO")))
+    .arg(d.phaseAwareInterpolationUsed?QString::number(d.interpolationDelaySeconds*1e12,'g',12):
+         sparamview::ui_language::textFor(this,QStringLiteral("NOT_APPLIED")))
+    .arg(d.phaseSlopeDelaySeconds?QString::number(*d.phaseSlopeDelaySeconds*1e12,'g',12):
+         sparamview::ui_language::textFor(this,QStringLiteral("NOT_AVAILABLE")))
+    .arg(sparamview::ui_language::textFor(this,d.complexLinearFallbackUsed?QStringLiteral("YES"):QStringLiteral("NO")))
+    .arg(sparamview::ui_language::textFor(this,d.rxLinearRangeValidated?QStringLiteral("PASS"):QStringLiteral("NOT_VALIDATED")));
   const QString labeled=caption.arg(eyeSourceFilename_,
-     QString::fromStdString(eyeProvenance_.revision),
+     QString::fromStdString(d.provenance.revision),
      QString::fromStdString(eyeResult_->victimId),
      sparamview::ui_language::textFor(this,eyeResult_->reverse?QStringLiteral("Reverse"):QStringLiteral("Forward")),
-     QString::fromStdString(eyeProvenance_.sourceSha256),
+     QString::fromStdString(d.provenance.sourceSha256),
      QString::number(eyeResult_->bitRateHz/1e9,'g',7),
      QString::number(eyeResult_->referenceFrequencyHz/1e9,'g',7),
      QString::number(eyeResult_->analysisStopHz/1e9,'g',7))+sparamview::ui_language::textFor(this,inputMode)+rangeSummary+
+    applicationSummary+gridSummary+methodSummary+interpolationSummary+
     sparamview::ui_language::textFor(this,QStringLiteral("\nDC: %1 | Original %2 Hz | Effective %3 Hz | %4"))
       .arg(sparamview::ui_language::textFor(this,QString::fromStdString(eyeResult_->dc.status)))
       .arg(eyeResult_->dc.originalStartHz,0,'g',12).arg(eyeResult_->dc.effectiveStartHz,0,'g',12)
@@ -2691,18 +2790,18 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
   output.setText(QStringLiteral("RxRangeToleranceMv"),QString::number(si::channel::kEyeRxRangeToleranceV*1000,'g',17));
   output.setText(QStringLiteral("UnmeasuredDCStatus"),eyeResult_->dc.originalStartHz>0?QStringLiteral("BELOW_BAND_UNIDENTIFIABLE"):QStringLiteral("MEASURED_DC_PRESENT"));
   output.setText(QStringLiteral("SourceSHA256"),
-                 QString::fromStdString(eyeProvenance_.sourceSha256));
+                 QString::fromStdString(d.provenance.sourceSha256));
   output.setText(QStringLiteral("SourceFile"),eyeSourceFilename_);
   output.setText(QStringLiteral("Revision"),
-                 QString::fromStdString(eyeProvenance_.revision));
+                 QString::fromStdString(d.provenance.revision));
   output.setText(QStringLiteral("MappingIdentity"),
-                 QString::fromStdString(eyeProvenance_.mappingIdentity));
+                 QString::fromStdString(d.provenance.mappingIdentity));
   output.setText(QStringLiteral("SettingsIdentity"),
-                 QString::fromStdString(eyeProvenance_.settingsIdentity));
+                 QString::fromStdString(d.provenance.settingsIdentity));
   output.setText(QStringLiteral("Algorithm"),
-                 QString::fromStdString(eyeProvenance_.algorithm));
+                 QString::fromStdString(d.provenance.algorithm));
   output.setText(QStringLiteral("AlgorithmVersion"),
-                 QString::fromStdString(eyeProvenance_.version));
+                 QString::fromStdString(d.provenance.version));
   output.setText(QStringLiteral("TransferParameter"),QString::fromStdString(eyeResult_->transferParameter));
   output.setText(QStringLiteral("VictimId"),QString::fromStdString(eyeResult_->victimId));
   output.setText(QStringLiteral("Direction"),eyeResult_->reverse?QStringLiteral("Reverse"):QStringLiteral("Forward"));
@@ -2738,6 +2837,8 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
   }
   output.setText(QStringLiteral("DCModelSpread"),eyeResult_->dc.modelSpreadAvailable?
     QString::number(eyeResult_->dc.modelSpread,'g',17):QStringLiteral("NOT_EVALUATED"));
+  for(const auto &field:eyeExportFields(d))
+    output.setText(field.key,field.value);
   output.setText(QStringLiteral("DCAcknowledged"),eyeResult_->dc.requiresConfirmation &&
     eyeResult_->settings.acceptLimitedDc?QStringLiteral("true"):QStringLiteral("false"));
   output.setText(QStringLiteral("PlotView"),QString::number(eyeView_->currentIndex()));

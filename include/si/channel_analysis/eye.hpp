@@ -15,6 +15,13 @@ namespace si::channel {
 // Absolute RX linear-range comparison tolerance, applied identically to the
 // original sampled waveform and the Fourier-interpolated waveform.
 inline constexpr double kEyeRxRangeToleranceV = 1e-10;
+// Stable provenance identifiers for the v1.4.7 sub-sample Eye Width algorithm.
+inline constexpr std::string_view kEyeAlgorithmName = "Phase-preserving deterministic NRZ Eye";
+inline constexpr std::string_view kEyeAlgorithmVersion = "031_02-sub-sample-phase-aware-v1";
+inline constexpr std::string_view kEyeWidthCalculationMethod =
+    "PERIODIC_FOURIER_ZERO_PADDED_GRID_WITH_LINEAR_THRESHOLD_CROSSING_REFINEMENT";
+inline constexpr std::string_view kEyeThresholdCrossingMethod =
+    "LINEAR_INTERPOLATION_OF_MINIMUM_SIGNED_THRESHOLD_MARGIN";
 
 enum class EyeMode { Unspecified, SingleEnded, Differential };
 enum class EyePattern { Alternating, Prbs7, CustomBits };
@@ -70,6 +77,8 @@ std::optional<EyeDcInfo> inspectObservedAcModel(const ComplexTrace &trace);
 // Deterministic engineering preview settings, never inferred PHY settings.
 EyeSettings automaticEyeSettings(const ComplexTrace &trace, bool differential);
 struct EyeData {
+  // The complete calculation provenance travels with the numerical result.
+  Provenance provenance;
   EyeDcInfo dc;
   std::vector<double> timeSeconds, transmittedV, receivedV;
   TimeSeries impulse, unitPulse;
@@ -80,6 +89,11 @@ struct EyeData {
   std::vector<double> overlayPhaseUI;
   double bitRateHz = 0, referenceFrequencyHz = 0, analysisStopHz = 0;
   double unitIntervalSeconds = 0, timeStepSeconds = 0;
+  size_t fftLength = 0, originalSamplesPerUI = 0;
+  size_t fourierInterpolationFactor = 0, interpolatedSamplesPerUI = 0;
+  double originalSampleIntervalSeconds = 0, originalGridIntervalUI = 0;
+  double interpolationGridIntervalUI = 0, interpolationGridIntervalSeconds = 0;
+  std::string eyeWidthCalculationMethod, thresholdCrossingMethod;
   double acTimeConstantSeconds = 0, acFrameDroopFraction = 0;
   // Ideal low-band model only. NRZ runs start from a settled opposite level.
   double acRunBits = 0, acRunDroopFraction = 0, acFiveTauBits = 0;
@@ -105,6 +119,8 @@ struct EyeData {
   EyeSettings settings;
   size_t frameBitCount = 0;
   bool samplingPhaseThresholdOpen = false;
+  bool complexLinearFallbackUsed = false;
+  bool rxLinearRangeValidated = false;
   bool bandLimited = false, simulated = true;
   std::string victimId; // populated by the verified source adapter
   bool reverse = false;

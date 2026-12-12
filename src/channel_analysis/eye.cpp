@@ -522,6 +522,8 @@ EyeSettings eyeWithReferenceFrequency(EyeSettings s, double referenceHz) {
 Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
                              Provenance provenance,
                              const std::atomic_bool *cancelled) {
+  provenance.algorithm=std::string(kEyeAlgorithmName);
+  provenance.version=std::string(kEyeAlgorithmVersion);
   check(cancelled);
   validateTrace(trace);
   require(s.mode==EyeMode::SingleEnded || s.mode==EyeMode::Differential,
@@ -618,8 +620,15 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
           total>1e-26 && delay<=n/4,
           "Eye transfer has zero energy or unresolved circular/negative delay");
   EyeData data;
+  data.provenance=provenance;
   data.settings=s;
   data.dc=dc;
+  data.fftLength=n;
+  data.originalSamplesPerUI=spp;
+  data.originalSampleIntervalSeconds=dt;
+  data.originalGridIntervalUI=1.0/double(spp);
+  data.eyeWidthCalculationMethod=std::string(kEyeWidthCalculationMethod);
+  data.thresholdCrossingMethod=std::string(kEyeThresholdCrossingMethod);
   if(dc.acModel) {
     data.acTimeConstantSeconds=1./(2.*std::numbers::pi*dc.acPoleHz);
     data.acFrameDroopFraction=-std::expm1(-double(n)*dt/data.acTimeConstantSeconds);
@@ -667,6 +676,7 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   data.estimatedDelaySeconds=double(delay)*dt;
   data.phaseSlopeDelaySeconds=phaseDelay;
   data.phaseAwareInterpolationUsed=interpolationDelay.has_value();
+  data.complexLinearFallbackUsed=!data.phaseAwareInterpolationUsed;
   data.interpolationDelaySeconds=interpolationDelay.value_or(0.);
   data.bandLimited=s.analysisStopHz<0.5*sampleRate;
   data.impulse.stepSeconds=dt;
@@ -744,6 +754,11 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
                  data.minimumInterpolatedReceivedV,
                  data.maximumInterpolatedReceivedV,
                  e.rxInputMinimumV,e.rxInputMaximumV);
+  data.rxLinearRangeValidated=true;
+  data.fourierInterpolationFactor=widthOversampleFactor;
+  data.interpolatedSamplesPerUI=spp*widthOversampleFactor;
+  data.interpolationGridIntervalUI=1.0/double(data.interpolatedSamplesPerUI);
+  data.interpolationGridIntervalSeconds=ui*data.interpolationGridIntervalUI;
   const auto &fineReceived=fineWaveform.samples;
   const size_t phaseCount=spp*widthOversampleFactor;
   // The margin is not UI-periodic: advancing phase by one UI also advances
@@ -857,7 +872,7 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
     data.overlayV.push_back(std::move(segment));
   }
   Result<EyeData> result;
-  result.provenance=std::move(provenance);
+  result.provenance=data.provenance;
   result.status=Status::Warning; // simulated, ideal out-of-band filter, no PHY pass
   result.diagnostics.push_back({Severity::Warning,"SIMULATED_ONLY",
      "Deterministic periodic NRZ modeled waveform, not a measured eye, BER or PHY compliance"});
