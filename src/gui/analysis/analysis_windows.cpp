@@ -2577,7 +2577,7 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
      <<"# rx_threshold_mv,"<<n(eyeSettings.electrical.rxThresholdV*1000)<<"\n"
      <<"# rx_input_min_mv,"<<n(eyeSettings.electrical.rxInputMinimumV*1000)<<"\n"
      <<"# rx_input_max_mv,"<<n(eyeSettings.electrical.rxInputMaximumV*1000)<<"\n"
-     <<"# rx_range_tolerance_mv,"<<n(kEyeRxRangeToleranceV*1000)<<"\n"
+     <<"# rx_range_tolerance_mv,"<<n(si::channel::kEyeRxRangeToleranceV*1000)<<"\n"
      <<"# original_rx_min_mv,"<<n(d.minimumReceivedV*1000)<<"\n"
      <<"# original_rx_max_mv,"<<n(d.maximumReceivedV*1000)<<"\n"
      <<"# interpolated_rx_min_mv,"<<n(d.minimumInterpolatedReceivedV*1000)<<"\n"
@@ -2688,7 +2688,7 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
   output.setText(QStringLiteral("OriginalRxMaximumMv"),QString::number(eyeResult_->maximumReceivedV*1000,'g',17));
   output.setText(QStringLiteral("InterpolatedRxMinimumMv"),QString::number(eyeResult_->minimumInterpolatedReceivedV*1000,'g',17));
   output.setText(QStringLiteral("InterpolatedRxMaximumMv"),QString::number(eyeResult_->maximumInterpolatedReceivedV*1000,'g',17));
-  output.setText(QStringLiteral("RxRangeToleranceMv"),QString::number(kEyeRxRangeToleranceV*1000,'g',17));
+  output.setText(QStringLiteral("RxRangeToleranceMv"),QString::number(si::channel::kEyeRxRangeToleranceV*1000,'g',17));
   output.setText(QStringLiteral("UnmeasuredDCStatus"),eyeResult_->dc.originalStartHz>0?QStringLiteral("BELOW_BAND_UNIDENTIFIABLE"):QStringLiteral("MEASURED_DC_PRESENT"));
   output.setText(QStringLiteral("SourceSHA256"),
                  QString::fromStdString(eyeProvenance_.sourceSha256));
