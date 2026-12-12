@@ -2217,7 +2217,6 @@ bool AnalysisWindow::saveIcnCsv(const QString &name) {
      <<"# rx_bandwidth_hz,"<<n(d.settings.rxBandwidthHz)<<"\n"
      <<"# workspace_generation,"<<qulonglong(icnProvenance_.workspaceGeneration)<<"\n"
      <<"# mapping_generation,"<<qulonglong(icnProvenance_.mappingGeneration)<<"\n"
-     <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n";
      <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n"
      <<"# actual_start_hz,"<<n(d.actualStartHz)<<"\n"
      <<"# actual_stop_hz,"<<n(d.actualStopHz)<<"\n"
