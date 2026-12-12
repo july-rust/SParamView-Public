@@ -2,8 +2,11 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <iomanip>
 #include <limits>
 #include <numbers>
+#include <sstream>
+#include <utility>
 
 namespace si::channel {
 namespace {
@@ -22,6 +25,22 @@ bool finite(Complex x) {
 }
 bool closeReal(Complex x) {
   return std::abs(x.imag()) <= 1e-9 * std::max(1., std::abs(x.real()));
+}
+void requireRxRange(const char *waveform, double minimumV, double maximumV,
+                    double declaredMinimumV, double declaredMaximumV) {
+  require(std::isfinite(minimumV) && std::isfinite(maximumV),
+          "Nonfinite RX waveform range");
+  if(minimumV >= declaredMinimumV-kEyeRxRangeToleranceV &&
+     maximumV <= declaredMaximumV+kEyeRxRangeToleranceV) return;
+  std::ostringstream message;
+  message << std::setprecision(9) << waveform
+          << " outside declared RX linear input range ["
+          << declaredMinimumV*1000. << ", " << declaredMaximumV*1000.
+          << "] mV; actual minimum " << minimumV*1000.
+          << " mV, maximum " << maximumV*1000.
+          << " mV (absolute tolerance " << kEyeRxRangeToleranceV*1000.
+          << " mV)";
+  throw Error(message.str());
 }
 // H(f)=G*j*f/(fc+j*f). A real signed gain is appropriate only over a
 // sufficiently observed low-frequency band. Use independent alternating
@@ -297,7 +316,11 @@ void fftEye(std::vector<Complex> &values,bool inverse,
 // Exact trigonometric interpolation of the sampled periodic real waveform.
 // Zero-padding preserves the measured FFT bins; the original Nyquist cosine
 // is split equally between its positive and negative frequency components.
-std::vector<Complex> upsamplePeriodic(const std::vector<double> &samples,
+struct InterpolatedWaveform {
+  std::vector<Complex> samples;
+  double minimumV = 0, maximumV = 0;
+};
+InterpolatedWaveform upsamplePeriodic(const std::vector<double> &samples,
                                       size_t factor,
                                       const std::atomic_bool *flag) {
   const size_t n=samples.size();
@@ -330,11 +353,16 @@ std::vector<Complex> upsamplePeriodic(const std::vector<double> &samples,
   std::vector<Complex>().swap(source);
   check(flag);
   fftEye(expanded,true,flag);
+  double minimumV=std::numeric_limits<double>::infinity();
+  double maximumV=-std::numeric_limits<double>::infinity();
   for(size_t i=0;i<m;++i) {
     if(!(i&4095u)) check(flag);
     require(finite(expanded[i]),"Nonfinite sub-sample Eye interpolation");
+    const double value=expanded[i].real();
+    minimumV=std::min(minimumV,value);
+    maximumV=std::max(maximumV,value);
   }
-  return expanded;
+  return {std::move(expanded),minimumV,maximumV};
 }
 // A conditional delay for an approximately linear measured phase model.
 // Even a small principal increment cannot prove that the physical phase
@@ -663,9 +691,8 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   const auto minmax=std::minmax_element(data.receivedV.begin(),data.receivedV.end());
   data.minimumReceivedV=*minmax.first;
   data.maximumReceivedV=*minmax.second;
-  require(data.minimumReceivedV>=e.rxInputMinimumV-1e-10 &&
-          data.maximumReceivedV<=e.rxInputMaximumV+1e-10,
-          "Simulated RX waveform outside declared RX linear input range");
+  requireRxRange("Original RX waveform",data.minimumReceivedV,
+                 data.maximumReceivedV,e.rxInputMinimumV,e.rxInputMaximumV);
   std::vector<double> phaseHeights(spp);
   std::vector<bool> opens(spp,false);
   double best=-std::numeric_limits<double>::infinity();
@@ -708,7 +735,14 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
   // Keep the temporary FFT at or below the existing 2^20-sample Core limit:
   // 32x for FFT lengths through 32768, 16x at the maximum 65536-point grid.
   const size_t widthOversampleFactor=std::min<size_t>(32,(1u<<20)/n);
-  const auto fineReceived=upsamplePeriodic(data.receivedV,widthOversampleFactor,cancelled);
+  auto fineWaveform=upsamplePeriodic(data.receivedV,widthOversampleFactor,cancelled);
+  data.minimumInterpolatedReceivedV=fineWaveform.minimumV;
+  data.maximumInterpolatedReceivedV=fineWaveform.maximumV;
+  requireRxRange("Fourier-interpolated RX waveform",
+                 data.minimumInterpolatedReceivedV,
+                 data.maximumInterpolatedReceivedV,
+                 e.rxInputMinimumV,e.rxInputMaximumV);
+  const auto &fineReceived=fineWaveform.samples;
   const size_t phaseCount=spp*widthOversampleFactor;
   // The margin is not UI-periodic: advancing phase by one UI also advances
   // the sample into the next symbol while the decision label remains the

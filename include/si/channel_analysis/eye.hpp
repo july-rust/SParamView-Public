@@ -12,6 +12,10 @@
 
 namespace si::channel {
 
+// Absolute RX linear-range comparison tolerance, applied identically to the
+// original sampled waveform and the Fourier-interpolated waveform.
+inline constexpr double kEyeRxRangeToleranceV = 1e-10;
+
 enum class EyeMode { Unspecified, SingleEnded, Differential };
 enum class EyePattern { Alternating, Prbs7, CustomBits };
 
@@ -94,7 +98,10 @@ struct EyeData {
   double interpolationDelaySeconds = 0;
   double eyeHeightV = 0, eyeWidthSeconds = 0, eyeWidthUI = 0;
   double minimumHighV = 0, maximumLowV = 0;
+  // Original discrete RX sample extrema; retained under the legacy field names.
   double minimumReceivedV = 0, maximumReceivedV = 0;
+  // Full Fourier-interpolated RX extrema used by the sub-sample Eye Width path.
+  double minimumInterpolatedReceivedV = 0, maximumInterpolatedReceivedV = 0;
   EyeSettings settings;
   size_t frameBitCount = 0;
   bool samplingPhaseThresholdOpen = false;
