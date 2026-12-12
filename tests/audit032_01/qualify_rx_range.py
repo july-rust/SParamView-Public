@@ -97,6 +97,12 @@ def main() -> int:
         (65536, 128, 16, "case65536"),
     ):
         expected = reference(fft_length, samples_per_ui, factor)
+        if prefix == "case8192":
+            original_min, original_max, interpolated_min, interpolated_max, _ = expected
+            if not (-0.2 <= original_min and original_max <= 0.2):
+                raise AssertionError("Original RX samples do not reproduce the in-range ±200 mV condition")
+            if not (interpolated_min < -0.2 and interpolated_max > 0.2):
+                raise AssertionError("Fourier interpolation did not reproduce both ±200 mV over-ranges")
         keys = (
             "original_min_v", "original_max_v",
             "interpolated_min_v", "interpolated_max_v",
@@ -119,6 +125,7 @@ def main() -> int:
         "declared RX linear input range [-200, 200] mV",
         "actual minimum",
         "maximum",
+        "absolute tolerance 1e-07 mV",
     ):
         if fragment not in message:
             raise AssertionError(f"Range error omitted {fragment!r}: {message}")
