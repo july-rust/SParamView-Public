@@ -2524,6 +2524,11 @@ void AnalysisWindow::renderEyeMetrics() {
       .arg(QCoreApplication::applicationVersion(),
            QString::fromStdString(d.provenance.algorithm),
            QString::fromStdString(d.provenance.version))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nEye Width: sub-sample Fourier; threshold crossings interpolated | FFT %1 | UI %2 ps"))
+      .arg(qulonglong(d.settings.fftLength)).arg(d.unitIntervalSeconds*1e12,0,'g',7)+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nPhase interpolation: %1 | Frequency cap: Brick-wall"))
+      .arg(sparamview::ui_language::textFor(this,d.phaseAwareInterpolationUsed?
+        QStringLiteral("Phase-aware"):QStringLiteral("Complex-linear")))+
     sparamview::ui_language::textFor(this,QStringLiteral("\nFFT %1 | Original Samples/UI %2 | Sample interval %3 ps | Fourier factor %4x | Interpolated Samples/UI %5 | Grid %6 UI / %7 ps"))
       .arg(qulonglong(d.fftLength)).arg(qulonglong(d.originalSamplesPerUI))
       .arg(d.originalSampleIntervalSeconds*1e12,0,'g',12)
@@ -2534,7 +2539,6 @@ void AnalysisWindow::renderEyeMetrics() {
       .arg(sparamview::ui_language::textFor(this,QString::fromStdString(d.eyeWidthCalculationMethod)),
            sparamview::ui_language::textFor(this,QString::fromStdString(d.thresholdCrossingMethod)))+
     sparamview::ui_language::textFor(this,QStringLiteral("\nGrid interval is the sampling spacing, not the final Eye Width error bound."))+
-    sparamview::ui_language::textFor(this,QStringLiteral("\nFrequency cap: Brick-wall"))+
     sparamview::ui_language::textFor(this,QStringLiteral("\nPhase-aware: %1 | Applied delay: %2 ps | Phase slope: %3 ps | Complex-linear fallback: %4 | RX range validation: %5"))
       .arg(sparamview::ui_language::textFor(this,d.phaseAwareInterpolationUsed?QStringLiteral("YES"):QStringLiteral("NO")))
       .arg(d.phaseAwareInterpolationUsed?QString::number(d.interpolationDelaySeconds*1e12,'g',12):
