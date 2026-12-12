@@ -175,6 +175,8 @@ int main() {
     check(rangeSafe.usable(),"Wide-range RX interpolation reference must be usable");
     close(rangeSafe.value->minimumReceivedV,-0.18,1e-12,"original RX minimum");
     close(rangeSafe.value->maximumReceivedV,+0.18,1e-12,"original RX maximum");
+    close(rangeSafe.value->eyeHeightV,0.36,1e-12,
+          "existing Eye Height definition remains unchanged");
     close(rangeSafe.value->minimumInterpolatedReceivedV,
           -0.23635116080345667,2e-12,"Fourier-interpolated RX minimum");
     close(rangeSafe.value->maximumInterpolatedReceivedV,

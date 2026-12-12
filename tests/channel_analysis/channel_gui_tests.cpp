@@ -1480,6 +1480,9 @@ int main(int argc, char **argv) {
       eye->findChild<QLineEdit *>(electricalNames[i])->setText(wideRxRange[i]);
     eye->runButton()->click();drain(manager.scheduler());
     check(eye->status()==S::Warning,"032_01 wide-range differential Eye baseline failed");
+    check(metrics->text().contains(QStringLiteral("Original RX samples")) &&
+          metrics->text().contains(QStringLiteral("Fourier-interpolated RX")),
+          "032_01 GUI metrics did not distinguish original and interpolated RX extrema");
     const auto rxRangeCsv=ildDir.filePath(QStringLiteral("eye-rx-range-wide.csv"));
     const auto rxRangePng=ildDir.filePath(QStringLiteral("eye-rx-range-wide.png"));
     check(eye->saveEyeCsv(rxRangeCsv) && eye->saveEyePng(rxRangePng),
