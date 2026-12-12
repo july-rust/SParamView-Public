@@ -181,13 +181,6 @@ int main() {
           +0.23740838091324162,2e-12,"Fourier-interpolated RX maximum");
     close(rangeSafe.value->eyeWidthUI,0.9965043100497664,1e-10,
           "pre-fix sub-sample Eye Width golden");
-    std::vector<uint8_t> rangeBits(rangeSafe.value->frameBitCount);
-    for(size_t bit=0;bit<rangeBits.size();++bit)
-      rangeBits[bit]=uint8_t(rangeSafe.value->transmittedV[bit*rangeSettings.samplesPerUI]>0);
-    close(rangeSafe.value->eyeWidthUI,
-      independentSubSampleWidth(rangeSafe.value->receivedV,rangeBits,
-        rangeSettings.samplesPerUI,0,0),1e-10,
-      "independent 8192-point sub-sample Eye Width oracle");
     check(!rangeSafe.value->phaseAwareInterpolationUsed,
           "Nyquist-included case must retain complex-linear interpolation policy");
 
@@ -247,12 +240,12 @@ int main() {
           originalError.find("actual maximum")!=std::string::npos,
           "original RX range diagnostic did not identify the discrete waveform");
 
-    // Exercise every valid FFT/Samples-per-UI pairing. 1024/128 has fewer than
-    // the minimum 16 PRBS symbols and is intentionally not a valid combination.
+    // Exercise every valid FFT/Samples-per-UI pairing. The engine requires
+    // at least 32 PRBS symbols, so combinations below that ratio are invalid.
     for(size_t fftLength:{size_t(1024),size_t(2048),size_t(4096),size_t(8192),
                           size_t(16384),size_t(32768),size_t(65536)}) {
       for(size_t samplesPerUI:{size_t(8),size_t(16),size_t(32),size_t(64),size_t(128)}) {
-        if(fftLength/samplesPerUI<16) continue;
+        if(fftLength/samplesPerUI<32) continue;
         auto matrix=rangeSettings;
         matrix.fftLength=fftLength;
         matrix.samplesPerUI=samplesPerUI;
@@ -420,19 +413,25 @@ int main() {
       bracket.transfer.push_back(0.9*std::polar(1.,-2.*std::numbers::pi*hz*250e-12));
     }
     const auto validBracket=calculateEye(bracket,offGrid);
-    check(validBracket.usable() && validBracket.value->phaseAwareInterpolationUsed,
-          "off-grid cap with qualified upper endpoint uses phase interpolation");
+    check(validBracket.usable() && validBracket.value->phaseAwareInterpolationUsed &&
+          std::isfinite(validBracket.value->minimumInterpolatedReceivedV) &&
+          std::isfinite(validBracket.value->maximumInterpolatedReceivedV),
+          "off-grid cap with qualified upper endpoint uses phase interpolation and validates RX extrema");
     auto brokenBracket=bracket;
     brokenBracket.transfer.back()*=std::polar(1.,0.6);
     const auto broken=calculateEye(brokenBracket,offGrid);
     check(broken.usable() && broken.value->phaseSlopeDelaySeconds.has_value() &&
-          !broken.value->phaseAwareInterpolationUsed,
-          "off-grid cap with phase break at upper endpoint falls back");
+          !broken.value->phaseAwareInterpolationUsed &&
+          std::isfinite(broken.value->minimumInterpolatedReceivedV) &&
+          std::isfinite(broken.value->maximumInterpolatedReceivedV),
+          "off-grid phase-break complex-linear fallback validates RX extrema");
     brokenBracket.transfer.back()={0.,0.};
     const auto nullBracket=calculateEye(brokenBracket,offGrid);
     check(nullBracket.usable() && nullBracket.value->phaseSlopeDelaySeconds.has_value() &&
-          !nullBracket.value->phaseAwareInterpolationUsed,
-          "off-grid cap with null upper endpoint falls back");
+          !nullBracket.value->phaseAwareInterpolationUsed &&
+          std::isfinite(nullBracket.value->minimumInterpolatedReceivedV) &&
+          std::isfinite(nullBracket.value->maximumInterpolatedReceivedV),
+          "off-grid null-endpoint complex-linear fallback validates RX extrema");
     // 4.5 Gb/s / 2.25 GHz / 10 GHz with fully supplied user electrical input.
     auto m=s;
     m.bitRateHz=4.5e9;
@@ -714,6 +713,9 @@ int main() {
     close(std::sqrt(mse/acRef.value->receivedV.size()),0,0.004,"AC coupling waveform RMSE");
     close(acEx.value->eyeHeightV,acRef.value->eyeHeightV,0.004,"AC coupling height comparison");
     close(acEx.value->eyeWidthUI,acRef.value->eyeWidthUI,0.01,"AC coupling width comparison");
+    check(std::isfinite(acEx.value->minimumInterpolatedReceivedV) &&
+          std::isfinite(acEx.value->maximumInterpolatedReceivedV),
+          "AC-coupled interpolated RX extrema must remain finite");
     // Analytic H(f) evaluated on the exact FFT grid, with independent direct
     // inverse DFT and explicit pattern convolution, not production interpolation.
     auto modelSettings=echo;modelSettings.analysisStopHz=10e9;

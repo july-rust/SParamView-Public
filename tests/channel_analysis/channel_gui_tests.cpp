@@ -1523,6 +1523,51 @@ int main(int argc, char **argv) {
           !eye->saveEyePng(ildDir.filePath(QStringLiteral("eye-rx-range-blocked.png"))),
           "032_01 failed interpolation result or previous result remained exportable");
 
+    // Auto Preview uses the same RX range guard. Tune the differential gain so
+    // the original PRBS samples fit ±1 V but the interpolated minimum does not.
+    const auto autoRxRangePath=si::pathFromUtf8(
+      (ildDir.path()+QStringLiteral("/eye-auto-rx-range.s4p")).toStdString());
+    {
+      constexpr double gain=3.9215073020470865;
+      std::ofstream out(autoRxRangePath);
+      out<<std::setprecision(17)<<"# GHz S RI R 50\n";
+      for(int i=0;i<=2000;++i) {
+        out<<double(i)*0.01;
+        for(int responsePort=0;responsePort<4;++responsePort)
+          for(int sourcePort=0;sourcePort<4;++sourcePort) {
+            double value=0.;
+            if(responsePort==1 && sourcePort==0)value=+gain/2.;
+            if(responsePort==1 && sourcePort==2)value=-gain/2.;
+            if(responsePort==3 && sourcePort==0)value=-gain/2.;
+            if(responsePort==3 && sourcePort==2)value=+gain/2.;
+            out<<" "<<value<<" 0";
+          }
+        out<<"\n";
+      }
+    }
+    auto autoRxRangeCache=si::Cache::open(autoRxRangePath,
+      si::pathFromUtf8((ildDir.path()+QStringLiteral("/eye-auto-rx-range-cache")).toStdString()),
+      nullptr,true);
+    auto autoRxRangeContext=diffContext;
+    autoRxRangeContext.sources[0].revision=QStringLiteral("Eye Auto Preview RX range fixture");
+    autoRxRangeContext.sources[0].sha256=QString::fromStdString(autoRxRangeCache->meta().sha256);
+    autoRxRangeContext.protectedPaths={autoRxRangePath};
+    manager.setEyeSourceProvider([autoRxRangeCache,diffLane](int index)
+        ->std::optional<IldSourceInput> {
+      if(index!=0)return std::nullopt;
+      return IldSourceInput{autoRxRangeCache,{diffLane},"Eye Auto Preview RX range fixture",
+                            autoRxRangeCache->meta().sha256,1,1};
+    });
+    manager.setContext(autoRxRangeContext);
+    preview->click();drain(manager.scheduler());
+    auto *autoRangeStatus=eye->findChild<QLabel *>("analysisStatus");
+    check(eye->status()==S::Error && autoRangeStatus &&
+          autoRangeStatus->text().contains(QStringLiteral("Fourier-interpolated RX waveform")) &&
+          autoRangeStatus->text().contains(QStringLiteral("[-1000, 1000] mV")) &&
+          !eye->saveEyeCsv(ildDir.filePath(QStringLiteral("eye-auto-rx-range-blocked.csv"))) &&
+          !eye->saveEyePng(ildDir.filePath(QStringLiteral("eye-auto-rx-range-blocked.png"))),
+          "032_01 Auto Preview did not reject interpolated RX range overflow and block exports");
+
     // 016: a single four-port file has two mapped THRUs with a 2:1
     // transfer magnitude ratio. Duplicate display labels are intentional:
     // the immutable channel ID, not its presentation label, selects the trace.
