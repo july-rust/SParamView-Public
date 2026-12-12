@@ -59,7 +59,12 @@ int main() {
     if(!rejected) throw Error("RX range overflow was not rejected");
     std::cout<<"range_rejection=1\n";
 
-    const auto maximum=calculateEye(trace,settings(65536,128));
+    auto maximumSettings=settings(65536,128);
+    // Keep the analysis cap at Nyquist so the independent reference remains
+    // the same constant-gain periodic waveform while exercising the 16x grid.
+    maximumSettings.bitRateHz=0.3125e9;
+    maximumSettings.referenceFrequencyHz=0.15625e9;
+    const auto maximum=calculateEye(trace,maximumSettings);
     if(!maximum.usable()) throw Error("16x interpolation reference Eye calculation was not usable");
     emit("case65536",*maximum.value);
     return 0;
