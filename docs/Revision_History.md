@@ -1,15 +1,18 @@
 # SParamView Revision History
 
-**Release for this source: [v1.4.6](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.6)**. [Release notes](Release_1.4.6.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest).
+**Current official release: [v1.4.7](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.7)**. [Release notes](Release_1.4.7.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest).
 
 v1.4.5 was published 2026-12-09 10:48:58 KST (01:48:58 UTC); tagged commit `50d21443f5c4b52b04e3662f5761fd7eec6f9afc`. Post-publication documentation correction preserves the tagged release and original assets.
 
 The sections below record the state at each historical development stage. Earlier labels such as unreleased, pending and previous release are historical, not the current product status. See the [documentation index](README.md) for the current scope.
 
-## v1.4.7 — Development (not released)
+## v1.4.7 — Official Release
 
-- 031_01 independently qualified the existing Eye model; 031_02 implemented sub-sample Fourier Eye Width and guarded phase-aware interpolation with complex-linear fallback, preserving sampled Height and Brick-wall cap. [Qualification](qualification/031_02_Eye_Accuracy_Qualification.md).
-- 031_03 candidate aligns Eye diagnostics, localization and user guidance with the improved model. Qualification is pending until the candidate checks pass.
+- 031_01 independently qualified the existing Eye model. 031_02 improves simulated NRZ Eye Width with bounded Fourier sub-sample interpolation, refined threshold crossings and guarded phase-aware interpolation with complex-linear fallback; sampled Eye Height and the Brick-wall analysis cap are retained.
+- 031_03 aligns Eye diagnostics, FFT/UI and phase-interpolation explanations, GUI display, EN/KR/JP localization and user guides with the implemented behavior.
+- 031_04 fixes the hidden TDR reflection checkbox's Qt ownership. One confirmed lifetime defect was corrected; 13 other resource warnings were reviewed as existing Qt ownership chains, and the missing-return alert was confirmed as a false positive.
+- [Release notes](Release_1.4.7.md) · [Eye numerical qualification](qualification/031_02_Eye_Accuracy_Qualification.md) · [PR #149](https://github.com/july-rust/SParamView-Public/pull/149) · [PR #151](https://github.com/july-rust/SParamView-Public/pull/151) · [PR #152](https://github.com/july-rust/SParamView-Public/pull/152).
+- Three-platform package, provenance and checksum results are recorded in the final release-status JSON and validation evidence attached to the official release.
 
 ## v1.4.6 — UI and startup maintenance
 

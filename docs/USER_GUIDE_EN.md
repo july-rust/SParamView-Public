@@ -1,13 +1,13 @@
 # SParamView User Guide
 
-**Applies to:** SParamView **v1.4.6**
-**Release notes:** [v1.4.6 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.6) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) · [Release notes](Release_1.4.6.md). Improves checkbox contrast and moves abandoned-cache cleanup out of interactive window construction. Numerical algorithms, defaults and file formats are unchanged. Historical screenshots retain their actual capture identities.
+**Applies to:** SParamView **v1.4.7**
+**Release notes:** [v1.4.7 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.7) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) · [Release notes](Release_1.4.7.md). Improves simulated NRZ Eye Width accuracy, clarifies Eye diagnostics and fixes hidden TDR widget ownership. Historical screenshots retain their actual capture identities.
 **Supported platforms:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
-For v1.4.6, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-09). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.5 and earlier binaries are unchanged.
-**Documentation updated:** 2026-12-09 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
+For v1.4.7, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.6 and earlier binaries are unchanged.
+**Documentation updated:** 2026-12-12 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
 
-[한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.4.6 Release Notes](Release_1.4.6.md) | [Documentation index](README.md)
+[한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.4.7 Release Notes](Release_1.4.7.md) | [Documentation index](README.md)
 
 ---
 
@@ -43,15 +43,15 @@ Download the package that matches your system from GitHub Releases.
 
 | System | Recommended package |
 |---|---|
-| Windows x64 | `SParamView_Windows_x64_v1.4.6.zip` |
-| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.6.zip` |
-| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.6.dmg` or `.zip` |
+| Windows x64 | `SParamView_Windows_x64_v1.4.7.zip` |
+| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.7.zip` |
+| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.7.dmg` or `.zip` |
 
 SHA-256 files are also provided with the release. To verify download integrity, run `Get-FileHash <filename> -Algorithm SHA256` in Windows PowerShell or `shasum -a 256 <filename>` in macOS Terminal, then compare the result with the corresponding `.sha256` file.
 
 ### 2.2 Windows
 
-Extract the ZIP package and run the root-level `SParamView.exe`; the command-line tool is in `tools/`. Test executables and the verification command are in the separate full QA ZIP for the v1.4.6 release. Windows reputation or security warnings may appear. Confirm that the file came from the official GitHub release, verify the SHA-256 value, and follow your organization’s security policy before running it.
+Extract the ZIP package and run the root-level `SParamView.exe`; the command-line tool is in `tools/`. Test executables and the verification command are in the separate full QA ZIP for the v1.4.7 release. Windows reputation or security warnings may appear. Confirm that the file came from the official GitHub release, verify the SHA-256 value, and follow your organization’s security policy before running it.
 
 ### 2.3 macOS Apple Silicon
 
@@ -85,7 +85,7 @@ The status guidance at the bottom of the main window follows the same basic sequ
 
 ### 4.1 Header shortcuts
 
-The v1.4.6 release retains the following header shortcuts; the image above is a candidate QA capture, and placement can vary with OS, DPI and window size:
+The v1.4.7 release retains the following header shortcuts; the image above is a candidate QA capture, and placement can vary with OS, DPI and window size:
 
 - **+ Open Touchstone**: open one or more Touchstone files
 - **Open Project**: open an SParamView `.siproject`
@@ -565,7 +565,7 @@ Contact: **sparamview@gmail.com**
 
 ## 22. Documentation verification sources
 
-Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Release_1.2.1.md) and the source links below. For this version, see the [v1.4.6 release notes](Release_1.4.6.md), [temporary-cache policy](Temporary_Cache_Cleanup.md), [revision history](Revision_History.md), and [tagged source](https://github.com/july-rust/SParamView-Public/tree/v1.4.6). Previous v1.2.4a validation is retained in the [historical release notes](Release_1.2.4a.md).
+Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Release_1.2.1.md) and the source links below. For this version, see the [v1.4.7 release notes](Release_1.4.7.md), [temporary-cache policy](Temporary_Cache_Cleanup.md), [revision history](Revision_History.md), and [tagged source](https://github.com/july-rust/SParamView-Public/tree/v1.4.7). Previous v1.2.4a validation is retained in the [historical release notes](Release_1.2.4a.md).
 
 - [Initial TDR axes and automatic scaling](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/plot.cpp)
 - [Plot interaction and viewport restoration](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/navigation.cpp)
@@ -764,7 +764,7 @@ $$UI=1/R_b,\quad f_{\rm ref}=R_b/2,\quad f_s=MR_b,\quad \Delta t=1/f_s,\quad \De
 
 Forward/reverse use the confirmed mapped S21/S12 (single-ended) or Sdd21/Sdd12 (differential) complex transfer, not its dB magnitude. TX low/high are incident-wave voltages at the reference plane, not an unmatched driver output. The engine requires equal real stimulus/response reference impedances and matched TX/RX. Manual TX high must exceed low; RX minimum < threshold < maximum; nonfinite inputs and a waveform outside the declared RX linear range are rejected.
 
-The FFT length must be a power of two from 1024 to 65536; samples/UI a power of two from 8 to 128; N/M must be an integer of at least 32. The cap must be at least the reference frequency and the first positive measured frequency and at most both the measured maximum and simulated Nyquist (inclusive). The selected analysis cap is independent of $f_{\rm ref}$ and must be supported by measured data and sampling Nyquist. In the v1.4.7 development source, the engine uses guarded phase-aware interpolation (remove and restore qualified linear phase; include an upper bracketing sample for an off-grid cap), otherwise complex-linear interpolation. Phase-aware interpolation is disabled when the cap includes discrete Nyquist. Qualified DC conditioning, a Hermitian spectrum and zero above the cap are retained (an ideal band-limited **simulation assumption**, not measured transfer). The cap bin itself is retained when it lies on the FFT grid. The forward FFT is unscaled and inverse FFT divides by N. With $H[k]$ the constructed complex transfer,
+The FFT length must be a power of two from 1024 to 65536; samples/UI a power of two from 8 to 128; N/M must be an integer of at least 32. The cap must be at least the reference frequency and the first positive measured frequency and at most both the measured maximum and simulated Nyquist (inclusive). The selected analysis cap is independent of $f_{\rm ref}$ and must be supported by measured data and sampling Nyquist. In the v1.4.7 source, the engine uses guarded phase-aware interpolation (remove and restore qualified linear phase; include an upper bracketing sample for an off-grid cap), otherwise complex-linear interpolation. Phase-aware interpolation is disabled when the cap includes discrete Nyquist. Qualified DC conditioning, a Hermitian spectrum and zero above the cap are retained (an ideal band-limited **simulation assumption**, not measured transfer). The cap bin itself is retained when it lies on the FFT grid. The forward FFT is unscaled and inverse FFT divides by N. With $H[k]$ the constructed complex transfer,
 
 $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k])\}.$$
 
@@ -774,7 +774,7 @@ For each sampled phase $p=0,\ldots,M-1$, define $H_{\min}(p)=\min_{b_i=1}y[(iM+d
 
 $$\text{Eye Height}=\max_p[H_{\min}(p)-L_{\max}(p)],$$
 
-For the v1.4.7 development source, width uses the Fourier-interpolated periodic RX waveform on a fine grid with $K=32$ for $N\le32768$ and $K=16$ for $N=65536$. With fixed symbol association over a non-wrapped three-UI phase window, $\tilde y_i(q)$ is the fine-grid RX sample for bit $i$ at phase index $q$:
+For the v1.4.7 source, width uses the Fourier-interpolated periodic RX waveform on a fine grid with $K=32$ for $N\le32768$ and $K=16$ for $N=65536$. With fixed symbol association over a non-wrapped three-UI phase window, $\tilde y_i(q)$ is the fine-grid RX sample for bit $i$ at phase index $q$:
 
 $$g(q)=\min\left(\min_{b_i=1}(\tilde y_i(q)-V_{\rm th}),\ \min_{b_i=0}(V_{\rm th}-\tilde y_i(q))\right),\qquad
 \text{Eye Width}_{UI}=\min\left(1,\max\left(0,\frac{q_R-q_L}{MK}\right)\right).$$
@@ -888,7 +888,7 @@ See [Temporary Cache Cleanup](Temporary_Cache_Cleanup.md) and [v1.2.5 Release No
 - **Standard representations:** Hz/kHz/MHz/GHz, RI/MA/DB, supported Full/Lower/Upper matrices, physical-port references, two-port ordering, and declared mixed-mode data. Correct P/N and Near/Far mapping still require verified physical evidence.
 - **Port-name comments:** `! Port 1 = J1-A1 NET_P` and vendor `! Port1_J1_A1::NET_P` are both recognized. A `!.DiffChannels` comment block is a vendor extension, **not** the standardized Touchstone `[Mixed-Mode Order]` keyword. Invalid, incomplete or conflicting endpoint/NET/polarity evidence is not silently trusted; confirm mapping manually.
 - **Cache lifecycle:** binary cache metadata schema changed in v1.3.0 to avoid reusing older missing port labels. The v1.2.5 owned-session temporary-file cleanup policy continues unchanged.
-- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. As described for the v1.4.6 release in section 2, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
+- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. As described for the v1.4.7 release in section 2, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
 
 Official specification: [IBIS Touchstone v2.1](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). Release verification: [GitHub Actions v1.3.0](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
 
@@ -907,3 +907,12 @@ Official specification: [IBIS Touchstone v2.1](https://ibis.org/touchstone_ver2.
 ## 26. v1.4.6 — UI and startup maintenance
 
 Checkbox indicators use 18 logical pixels with explicit checked, unchecked, partial and disabled graphics. Interactive startup defers ownership-checked abandoned-cache reclamation until the main window is shown; normal exit still waits for cache workers before cleaning the owned session. This mitigates a potential startup delay, but does not establish the cause of every reported invisible-window incident. See [release notes](Release_1.4.6.md) and [cache policy](Temporary_Cache_Cleanup.md).
+
+
+## 27. v1.4.7 — Eye numerical accuracy and diagnostics
+
+v1.4.7 evaluates Eye Width from the periodic received waveform on a bounded Fourier-interpolated grid. The interpolation factor is 32x for Eye FFT lengths up to 32768 points and 16x at 65536 points, respecting the existing temporary FFT resource ceiling. Threshold crossings are linearly refined between adjacent fine-grid samples while retaining fixed symbol association in a non-wrapped three-UI phase window.
+
+When measured phase passes the strict linear-phase qualification, the engine may remove the qualified delay, interpolate and restore the phase. It uses the upper bracketing source sample for an off-grid analysis cap. The phase-aware path is disabled when the cap includes discrete Nyquist; complex-linear interpolation remains the fallback. Existing sampled Eye Height, DC conditioning and analysis-cap behavior are unchanged.
+
+The diagnostics identify the sub-sample Width method, state whether phase-aware interpolation was actually used, and explain FFT/UI, the Brick-wall analysis cap and the band-limited simulation assumption. These results are simulated NRZ engineering references, not measured BER or PHY compliance. See the [v1.4.7 release notes](Release_1.4.7.md) and [independent numerical qualification](qualification/031_02_Eye_Accuracy_Qualification.md).

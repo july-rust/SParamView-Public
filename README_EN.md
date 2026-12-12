@@ -1,18 +1,18 @@
-# SParamView v1.4.6
+# SParamView v1.4.7
 
 SParamView is a desktop application for Touchstone-based S-parameter analysis and visualization.
 
 > **Important Notice**
 > SParamView calculates and visualizes the provided Touchstone data as a reference tool. Depending on the input data, frequency range, port/channel mapping, interpolation or approximation, and other analysis conditions, displayed graphs and calculated results may differ from the actual system or measurement results. Do not treat the output as 100% accurate or authoritative. Use it as a reference for engineering review, and independently verify important decisions against the original data and trusted measurement or analysis results.
 
-[Documentation index](docs/README.md) · [v1.4.6 packages](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.6) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) · [v1.4.6 release notes](docs/Release_1.4.6.md)
+[Documentation index](docs/README.md) · [v1.4.7 packages](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.7) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) · [v1.4.7 release notes](docs/Release_1.4.7.md)
 
 ## Release targets
 - Windows x64
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
-For v1.4.6, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-09). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.5 and earlier binaries are unchanged.
+For v1.4.7, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.6 and earlier binaries are unchanged.
 
 ## Main analysis functions
 - Return Loss (RL / S11, Sdd11)
@@ -23,6 +23,13 @@ For v1.4.6, macOS support targets major versions first generally released within
 - Project load/save (`.siproject`)
 
 Quick TDR is a band-limited estimate affected by frequency span, spacing, extrapolation, windowing, and termination. It should not be interpreted as an instrument-equivalent measurement.
+
+### What's new in v1.4.7
+
+- Improves simulated NRZ Eye Width with bounded Fourier sub-sample interpolation and threshold-crossing refinement; adds guarded phase-aware interpolation with complex-linear fallback.
+- Clarifies Eye diagnostics, actual phase-interpolation use, FFT/UI and Brick-wall simulation limits; corrects English/Korean/Japanese wording.
+- Fixes the hidden TDR reflection checkbox's Qt ownership. Existing Eye Height, TDR, ILD and ICN numerical behavior is retained.
+- [Release notes](docs/Release_1.4.7.md) · [Independent Eye qualification](docs/qualification/031_02_Eye_Accuracy_Qualification.md).
 
 ### What's new in v1.4.6
 
@@ -71,9 +78,9 @@ Quick TDR is a band-limited estimate affected by frequency span, spacing, extrap
 - [한국어 사용자 설명서](docs/USER_GUIDE_KO.md)
 - [Historical development plan (COM deferred)](docs/Channel_Analysis_Development_Plan.md)
 
-## Packages for this source — v1.4.6
+## Packages for this source — v1.4.7
 
-**[v1.4.6 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.6)** · [v1.4.6 release notes](docs/Release_1.4.6.md) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest)
+**[v1.4.7 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.7)** · [v1.4.7 release notes](docs/Release_1.4.7.md) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest)
 
 - **v1.3.5:** Mapping CSV v3 preserves text through the qualified spreadsheet round trips; successful import refreshes guidance. Adds isolated crash/recovery and native GUI tests. v1.3.4 introduced the retained startup/cache guards.
 - **v1.3.3:** Strict integer parsing for PowerSI hints and mixed-mode port descriptors; linear-time Touchstone comment/label parsing without regular-expression recursion. Existing valid labels and differential pairing rules are retained.

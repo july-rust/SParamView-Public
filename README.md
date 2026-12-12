@@ -5,7 +5,7 @@ SParamView is a desktop tool for Touchstone-based S-parameter analysis and visua
 > **Important Notice**
 > SParamView calculates and visualizes the provided Touchstone data as a reference tool. Depending on the input data, frequency range, port/channel mapping, interpolation or approximation, and other analysis conditions, displayed graphs and calculated results may differ from the actual system or measurement results. Do not treat the output as 100% accurate or authoritative. Use it as a reference for engineering review, and independently verify important decisions against the original data and trusted measurement or analysis results.
 
-Release for this source: **[v1.4.6](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.6)**. [Release notes](docs/Release_1.4.6.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest). COM remains deferred.
+Current official release: **[v1.4.7](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.7)**. [Release notes](docs/Release_1.4.7.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest). COM remains deferred.
 
 The release-specific links refer to this source version; the latest published release link reflects actual publication status. Previous tagged binaries and original assets remain unchanged.
 
@@ -14,19 +14,26 @@ Supported release targets:
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
-For v1.4.6, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-09). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.5 and earlier binaries are unchanged.
+For v1.4.7, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.6 and earlier binaries are unchanged.
 
 Documentation:
 - [Documentation index — current guides, release evidence and historical records](docs/README.md)
 - [English README](README_EN.md)
 - [한국어 README](README_KO.md)
-- [v1.4.7 development Eye qualification (not released)](docs/qualification/031_02_Eye_Accuracy_Qualification.md)
+- [v1.4.7 Eye numerical qualification](docs/qualification/031_02_Eye_Accuracy_Qualification.md)
 - [English User Guide](docs/USER_GUIDE_EN.md)
 - [한국어 사용설명서](docs/USER_GUIDE_KO.md)
-- [v1.4.6 release notes](docs/Release_1.4.6.md) · [v1.4.5 release notes](docs/Release_1.4.5.md) · [v1.4.4 release notes](docs/Release_1.4.4.md) · [v1.4.3 final record](docs/Final_Release_1.4.3.md)
+- [v1.4.7 release notes](docs/Release_1.4.7.md) · [v1.4.6 release notes](docs/Release_1.4.6.md) · [v1.4.5 release notes](docs/Release_1.4.5.md) · [v1.4.4 release notes](docs/Release_1.4.4.md) · [v1.4.3 final record](docs/Final_Release_1.4.3.md)
 - [Revision history](docs/Revision_History.md)
 - [Historical channel-analysis development plan (COM deferred)](docs/Channel_Analysis_Development_Plan.md)
 - [Development history and release closeout (012_62)](docs/Development_Plan_012_v1.4.0.md)
+
+### What's new in v1.4.7
+
+- Improves simulated NRZ Eye Width with bounded Fourier sub-sample interpolation and threshold-crossing refinement; adds guarded phase-aware interpolation with complex-linear fallback.
+- Clarifies Eye diagnostics, phase-interpolation status, FFT/UI and Brick-wall simulation limits; corrects EN/KR/JP wording.
+- Fixes the hidden TDR reflection checkbox's Qt ownership. Existing Eye Height, TDR, ILD and ICN numerical behavior is retained.
+- [Release notes](docs/Release_1.4.7.md) · [Eye numerical qualification](docs/qualification/031_02_Eye_Accuracy_Qualification.md).
 
 ### What's new in v1.4.6
 
