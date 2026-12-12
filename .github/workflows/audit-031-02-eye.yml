@@ -44,27 +44,10 @@ jobs:
           sudo apt-get install -y qt6-base-dev libgl1-mesa-dev fonts-nanum fonts-noto-cjk
       - name: Build Eye GUI regression target
         run: |
-          cmake -S . -B build-032-gui -DCMAKE_BUILD_TYPE=Release -DSI_BUILD_GUI=ON
-          cmake --build build-032-gui --target si_channel_gui_tests --parallel 2
+          cmake -S . -B build-031-02 -DSI_BUILD_GUI=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-031-02 --target si_channel_gui_tests --parallel 2
       - name: Run Eye GUI RX range and export regressions
-        run: ctest --test-dir build-032-gui -R '^channel_analysis_window_lifecycle
-        run: |
-          curl --fail --location --retry 2 --silent --show-error 'https://raw.githubusercontent.com/savob/statopt-python/1cf410350d1c57b4a785bbcade99bc0e51e074a6/channels/TEC_Whisper27in_THRU_G14G15_07202016.s4p' -o "$RUNNER_TEMP/measured.s4p"
-          test "$(git hash-object "$RUNNER_TEMP/measured.s4p")" = ee8327b857fae150a91c11d6045de20b6c8d7348
-          c++ -std=c++20 -O2 -Iinclude tests/audit031_02/measured_probe.cpp build-031-02/libsi_channel_analysis.a build-031-02/libsi_core.a -pthread -o build-031-02/measured_probe
-          python tests/audit031_02/measured.py "$RUNNER_TEMP/measured.s4p" build-031-02/measured_probe --out build-031-02/evidence
-          rm -f "$RUNNER_TEMP/measured.s4p"
-      - name: Eye-specific ASan and UBSan regression
-        run: |
-          cmake -S . -B build-031-02-san -DSI_BUILD_GUI=OFF -DSI_SANITIZE=ON -DCMAKE_BUILD_TYPE=Debug
-          cmake --build build-031-02-san --target si_eye_tests -j2
-          ctest --test-dir build-031-02-san -R '^channel_eye_numerics$' --output-on-failure
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: eye-031-02-accuracy-evidence
-          path: build-031-02/evidence
- --output-on-failure
+        run: ctest --test-dir build-031-02 -R '^channel_analysis_window_lifecycle$' --output-on-failure
       - name: Validate pinned measured TE Connectivity S4P
         run: |
           curl --fail --location --retry 2 --silent --show-error 'https://raw.githubusercontent.com/savob/statopt-python/1cf410350d1c57b4a785bbcade99bc0e51e074a6/channels/TEC_Whisper27in_THRU_G14G15_07202016.s4p' -o "$RUNNER_TEMP/measured.s4p"
