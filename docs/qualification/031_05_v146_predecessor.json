@@ -22,30 +22,6 @@
       "digest": "sha256:aa9e5569fbca8e0e509ad543bdee3cca8359e56af16593784b9eb3b9a34cd73f"
     },
     {
-      "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.6.dmg",
-      "id": 854405571,
-      "size": 23734150,
-      "digest": "sha256:1971079ea9af32d0a3b545a5e2872a2ab6e194964c9a7ed4ea1a69e42d0936a1"
-    },
-    {
-      "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.6.dmg.sha256",
-      "id": 854405726,
-      "size": 113,
-      "digest": "sha256:7272944a5a8e5433a339afd72523bd2650588346f2a91713cfb0c19820c769c5"
-    },
-    {
-      "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.6.zip",
-      "id": 854405800,
-      "size": 20360583,
-      "digest": "sha256:cad4ebf28c1fab0f63b4c7cca927077a395503594eb3026af414fadbdad681a6"
-    },
-    {
-      "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.6.zip.sha256",
-      "id": 854405946,
-      "size": 113,
-      "digest": "sha256:89af39ce11eae3ea4ae05908c50d79aa901e9b94383abf9e7ae731b767f83a12"
-    },
-    {
       "name": "SParamView_Qt_6.8.5_Corresponding_Source.tar.gz",
       "id": 854404168,
       "size": 67380377,
@@ -94,30 +70,6 @@
       "digest": "sha256:d358f96b541cdf55f02733705c18fdb5e2910ffd7a4789b468a1c8b0bf2dc026"
     },
     {
-      "name": "SParamView_v1.4.6_Release_Status_FINAL.json",
-      "id": 854406019,
-      "size": 3695,
-      "digest": "sha256:2ee016938656a298a9fb00b2725c51830d71aca9d455ae9076dabc42686f6316"
-    },
-    {
-      "name": "SParamView_v1.4.6_Release_Status_FINAL.json.sha256",
-      "id": 854406077,
-      "size": 110,
-      "digest": "sha256:331e79cebe7a1b148d364cbcdb4096c4e848bc151d891ad8feb37de3937d4059"
-    },
-    {
-      "name": "SParamView_v1.4.6_Validation_Evidence.zip",
-      "id": 854406162,
-      "size": 10024603,
-      "digest": "sha256:befa4d8a52d1bce01e261a65204dbf3e9e66d7944f7b82954730fcb972bfbd06"
-    },
-    {
-      "name": "SParamView_v1.4.6_Validation_Evidence.zip.sha256",
-      "id": 854406271,
-      "size": 108,
-      "digest": "sha256:41b624994eb8a730d0ffb99cbe18ec348f2e6be654c45a8431963d8c0aeccc0b"
-    },
-    {
       "name": "SParamView_Windows_ARM64_QA_v1.4.6.zip",
       "id": 854404807,
       "size": 38021735,
@@ -164,6 +116,54 @@
       "id": 854405470,
       "size": 100,
       "digest": "sha256:b521f4218e818d501275396f3596feb75fb873542c59d1b3340013653721921f"
+    },
+    {
+      "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.6.dmg",
+      "id": 854405571,
+      "size": 23734150,
+      "digest": "sha256:1971079ea9af32d0a3b545a5e2872a2ab6e194964c9a7ed4ea1a69e42d0936a1"
+    },
+    {
+      "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.6.dmg.sha256",
+      "id": 854405726,
+      "size": 113,
+      "digest": "sha256:7272944a5a8e5433a339afd72523bd2650588346f2a91713cfb0c19820c769c5"
+    },
+    {
+      "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.6.zip",
+      "id": 854405800,
+      "size": 20360583,
+      "digest": "sha256:cad4ebf28c1fab0f63b4c7cca927077a395503594eb3026af414fadbdad681a6"
+    },
+    {
+      "name": "SParamView_macOS_AppleSilicon_arm64_v1.4.6.zip.sha256",
+      "id": 854405946,
+      "size": 113,
+      "digest": "sha256:89af39ce11eae3ea4ae05908c50d79aa901e9b94383abf9e7ae731b767f83a12"
+    },
+    {
+      "name": "SParamView_v1.4.6_Release_Status_FINAL.json",
+      "id": 854406019,
+      "size": 3695,
+      "digest": "sha256:2ee016938656a298a9fb00b2725c51830d71aca9d455ae9076dabc42686f6316"
+    },
+    {
+      "name": "SParamView_v1.4.6_Release_Status_FINAL.json.sha256",
+      "id": 854406077,
+      "size": 110,
+      "digest": "sha256:331e79cebe7a1b148d364cbcdb4096c4e848bc151d891ad8feb37de3937d4059"
+    },
+    {
+      "name": "SParamView_v1.4.6_Validation_Evidence.zip",
+      "id": 854406162,
+      "size": 10024603,
+      "digest": "sha256:befa4d8a52d1bce01e261a65204dbf3e9e66d7944f7b82954730fcb972bfbd06"
+    },
+    {
+      "name": "SParamView_v1.4.6_Validation_Evidence.zip.sha256",
+      "id": 854406271,
+      "size": 108,
+      "digest": "sha256:41b624994eb8a730d0ffb99cbe18ec348f2e6be654c45a8431963d8c0aeccc0b"
     }
   ]
 }

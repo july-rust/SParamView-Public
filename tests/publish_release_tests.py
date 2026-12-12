@@ -394,6 +394,8 @@ class ReleaseSafety(unittest.TestCase):
         self.assertEqual(entry['release_id'], 474858857)
         self.assertEqual(entry['ref']['sha'], '7947e81808b9ab3729b2f4734bcdd0a2b913c0d6')
         self.assertEqual(len(entry['assets']), 26)
+        names = [asset['name'] for asset in entry['assets']]
+        self.assertEqual(names, sorted(names))
         self.assertTrue(all(asset['digest'].startswith('sha256:') for asset in entry['assets']))
 
     def test_documentation_current_release_links_and_artifacts(self):
