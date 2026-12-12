@@ -1428,6 +1428,101 @@ int main(int argc, char **argv) {
           "Unmeasured Eye analysis cap did not fail closed");
     cap->setValue(10);
 
+    // 032_01: exercise the exact differential Sdd21 RX-range regression in
+    // the real GUI. First publish a wide-range result, then narrow the declared
+    // range so only the Fourier-interpolated waveform exceeds it.
+    const auto rxRangePath=si::pathFromUtf8(
+      (ildDir.path()+QStringLiteral("/eye-rx-range.s4p")).toStdString());
+    {
+      std::ofstream out(rxRangePath);
+      out<<std::setprecision(17)<<"# GHz S RI R 50\n";
+      for(int i=0;i<=8000;++i) {
+        out<<double(i)*0.01;
+        for(int responsePort=0;responsePort<4;++responsePort)
+          for(int sourcePort=0;sourcePort<4;++sourcePort) {
+            double value=0.;
+            if(responsePort==1 && sourcePort==0)value=0.45;
+            if(responsePort==1 && sourcePort==2)value=-0.45;
+            if(responsePort==3 && sourcePort==0)value=-0.45;
+            if(responsePort==3 && sourcePort==2)value=0.45;
+            out<<" "<<value<<" 0";
+          }
+        out<<"\n";
+      }
+    }
+    auto rxRangeCache=si::Cache::open(rxRangePath,
+      si::pathFromUtf8((ildDir.path()+QStringLiteral("/eye-rx-range-cache")).toStdString()),
+      nullptr,true);
+    auto rxRangeContext=diffContext;
+    rxRangeContext.sources[0].revision=QStringLiteral("Eye RX range fixture revision");
+    rxRangeContext.sources[0].sha256=QString::fromStdString(rxRangeCache->meta().sha256);
+    rxRangeContext.protectedPaths={rxRangePath};
+    manager.setEyeSourceProvider([rxRangeCache,diffLane](int index)
+        ->std::optional<IldSourceInput> {
+      if(index!=0)return std::nullopt;
+      return IldSourceInput{rxRangeCache,{diffLane},"Eye RX range fixture revision",
+                            rxRangeCache->meta().sha256,1,1};
+    });
+    manager.setContext(rxRangeContext);
+    auto *fftLength=eye->findChild<QComboBox *>("eyeFftLength");
+    auto *samplesPerUi=eye->findChild<QComboBox *>("eyeSamplesPerUi");
+    auto *pattern=eye->findChild<QComboBox *>("eyePattern");
+    check(fftLength && samplesPerUi && pattern,"032_01 Eye numerical controls missing");
+    mode->setCurrentIndex(2);
+    baud->setValue(5.0);reference->setValue(2.5);cap->setValue(20.0);
+    fftLength->setCurrentText(QStringLiteral("8192"));
+    samplesPerUi->setCurrentText(QStringLiteral("8"));
+    pattern->setCurrentIndex(0);
+    const QStringList wideRxRange={QStringLiteral("-200"),QStringLiteral("200"),
+      QStringLiteral("100"),QStringLiteral("100"),QStringLiteral("0"),
+      QStringLiteral("-1000"),QStringLiteral("1000")};
+    for(int i=0;i<electricalNames.size();++i)
+      eye->findChild<QLineEdit *>(electricalNames[i])->setText(wideRxRange[i]);
+    eye->runButton()->click();drain(manager.scheduler());
+    check(eye->status()==S::Warning,"032_01 wide-range differential Eye baseline failed");
+    const auto rxRangeCsv=ildDir.filePath(QStringLiteral("eye-rx-range-wide.csv"));
+    const auto rxRangePng=ildDir.filePath(QStringLiteral("eye-rx-range-wide.png"));
+    check(eye->saveEyeCsv(rxRangeCsv) && eye->saveEyePng(rxRangePng),
+          "032_01 wide-range CSV/PNG export failed");
+    QFile rxRangeRead(rxRangeCsv);
+    check(rxRangeRead.open(QIODevice::ReadOnly),"032_01 RX range CSV readback failed");
+    const auto rxRangeBytes=rxRangeRead.readAll();
+    check(rxRangeBytes.contains("# original_rx_min_mv,") &&
+          rxRangeBytes.contains("# original_rx_max_mv,") &&
+          rxRangeBytes.contains("# interpolated_rx_min_mv,") &&
+          rxRangeBytes.contains("# interpolated_rx_max_mv,") &&
+          rxRangeBytes.contains("# rx_range_tolerance_mv,"),
+          "032_01 CSV did not distinguish original and interpolated RX extrema");
+    const QImage rxRangeImage(rxRangePng);
+    check(!rxRangeImage.isNull() &&
+          !rxRangeImage.text("OriginalRxMinimumMv").isEmpty() &&
+          !rxRangeImage.text("OriginalRxMaximumMv").isEmpty() &&
+          !rxRangeImage.text("InterpolatedRxMinimumMv").isEmpty() &&
+          !rxRangeImage.text("InterpolatedRxMaximumMv").isEmpty() &&
+          !rxRangeImage.text("RxRangeToleranceMv").isEmpty(),
+          "032_01 PNG did not preserve distinct RX extrema metadata");
+    const QStringList narrowRxRange={QStringLiteral("-200"),QStringLiteral("200"),
+      QStringLiteral("100"),QStringLiteral("100"),QStringLiteral("0"),
+      QStringLiteral("-200"),QStringLiteral("200")};
+    for(int i=0;i<electricalNames.size();++i)
+      eye->findChild<QLineEdit *>(electricalNames[i])->setText(narrowRxRange[i]);
+    auto *rxRangeCsvButton=eye->findChild<QPushButton *>("analysisCsv");
+    auto *rxRangePngButton=eye->findChild<QPushButton *>("analysisPng");
+    check(rxRangeCsvButton && rxRangePngButton &&
+          !rxRangeCsvButton->isEnabled() && !rxRangePngButton->isEnabled(),
+          "032_01 settings change retained a previous exportable result");
+    eye->runButton()->click();drain(manager.scheduler());
+    auto *rxRangeStatus=eye->findChild<QLabel *>("analysisStatus");
+    check(eye->status()==S::Error && rxRangeStatus &&
+          rxRangeStatus->text().contains(QStringLiteral("Fourier-interpolated RX waveform")) &&
+          rxRangeStatus->text().contains(QStringLiteral("[-200, 200] mV")) &&
+          rxRangeStatus->text().contains(QStringLiteral("actual minimum")),
+          "032_01 interpolation range overflow did not report actual RX extrema");
+    check(!rxRangeCsvButton->isEnabled() && !rxRangePngButton->isEnabled() &&
+          !eye->saveEyeCsv(ildDir.filePath(QStringLiteral("eye-rx-range-blocked.csv"))) &&
+          !eye->saveEyePng(ildDir.filePath(QStringLiteral("eye-rx-range-blocked.png"))),
+          "032_01 failed interpolation result or previous result remained exportable");
+
     // 016: a single four-port file has two mapped THRUs with a 2:1
     // transfer magnitude ratio. Duplicate display labels are intentional:
     // the immutable channel ID, not its presentation label, selects the trace.
