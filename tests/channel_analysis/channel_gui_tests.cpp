@@ -1705,12 +1705,12 @@ int main(int argc, char **argv) {
           eyeMetadata("algorithm_version")=="031_02-sub-sample-phase-aware-v1" &&
           eyeMetadata("rx_linear_range_validation_status")=="PASS",
           "Eye CSV application/algorithm/RX validation provenance incorrect");
-    const auto fftLength=eyeMetadata("fft_length").toULongLong();
+    const auto exportFftLength=eyeMetadata("fft_length").toULongLong();
     const auto originalSamples=eyeMetadata("original_samples_per_ui").toULongLong();
     const auto interpolationFactor=eyeMetadata("fourier_interpolation_factor").toULongLong();
     const auto interpolatedSamples=eyeMetadata("interpolated_samples_per_ui").toULongLong();
-    check((fftLength<=32768 && interpolationFactor==32) ||
-          (fftLength==65536 && interpolationFactor==16),
+    check((exportFftLength<=32768 && interpolationFactor==32) ||
+          (exportFftLength==65536 && interpolationFactor==16),
           "Eye export did not record the actual Core Fourier interpolation factor");
     check(interpolatedSamples==originalSamples*interpolationFactor &&
           std::abs(eyeMetadata("width_resolution_ui").toDouble()-
