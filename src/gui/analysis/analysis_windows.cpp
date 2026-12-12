@@ -8,6 +8,7 @@
 #include <array>
 #include <QFontMetrics>
 #include <QCoreApplication>
+#include <vector>
 #include <cmath>
 #include <QPainter>
 #include <QPainterPath>
