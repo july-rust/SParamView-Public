@@ -2216,6 +2216,7 @@ bool AnalysisWindow::saveIcnCsv(const QString &name) {
      <<"# rx_bandwidth_hz,"<<n(d.settings.rxBandwidthHz)<<"\n"
      <<"# workspace_generation,"<<qulonglong(icnProvenance_.workspaceGeneration)<<"\n"
      <<"# mapping_generation,"<<qulonglong(icnProvenance_.mappingGeneration)<<"\n"
+     <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n";
      <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n"
      <<"# actual_start_hz,"<<n(d.actualStartHz)<<"\n"
      <<"# actual_stop_hz,"<<n(d.actualStopHz)<<"\n"
@@ -2414,8 +2415,8 @@ void AnalysisWindow::launchEye(bool autoPreview, bool acceptLimitedDc) {
     progress.store(60);
     // Retain the actual source identity and the explicit preview/manual input mode.
     const auto &id=snapshot.identity();
-    Provenance provenance{id.sha256,id.revision,id.mappingIdentity,
-      "Phase-preserving deterministic NRZ Eye","012_54-ac-candidate",
+    // Core assigns the canonical Eye algorithm name and version.
+    Provenance provenance{id.sha256,id.revision,id.mappingIdentity,{},{},
       resolvedEye(victimId,reverse,settings,autoPreview),id.workspaceGeneration,id.mappingGeneration};
     auto result=calculateEye(trace,settings,provenance,&cancel);
     if(cancel.load()) throw si::Cancelled();
@@ -2656,14 +2657,15 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
      <<"# low_max_mv,"<<n(d.maximumLowV*1000)<<"\n"
      <<"# min_received_mv,"<<n(d.minimumReceivedV*1000)<<"\n"
      <<"# max_received_mv,"<<n(d.maximumReceivedV*1000)<<"\n"
+     <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n";
      <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n"
-     <<"# status,SIMULATED_ONLY\n";
   for(const auto &field:eyeExportFields(d)) {
     out<<"# "<<field.key<<",";
     if(field.quote) out<<safe(field.value.toStdString());
     else out<<field.value;
     out<<"\n";
   }
+  out<<"# status,SIMULATED_ONLY\n"
   out<<"Time_ps,TX_mV,RX_mV,Impulse_Unit,Unit_Pulse\n";
   for(size_t i=0;i<d.timeSeconds.size();++i)
     out<<n(d.timeSeconds[i]*1e12)<<","<<n(d.transmittedV[i]*1000)
@@ -2719,7 +2721,7 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
     .arg(eyeResult_->maximumReceivedV*1000,0,'g',9)
     .arg(eyeResult_->minimumInterpolatedReceivedV*1000,0,'g',9)
     .arg(eyeResult_->maximumInterpolatedReceivedV*1000,0,'g',9);
-  const QString applicationSummary=sparamview::ui_language::textFor(this,QStringLiteral("Application %1 | Algorithm %2 (%3)"))
+  const QString applicationSummary=sparamview::ui_language::textFor(this,QStringLiteral("\\nApplication %1 | Algorithm %2 (%3)"))
     .arg(QCoreApplication::applicationVersion(),QString::fromStdString(d.provenance.algorithm),
          QString::fromStdString(d.provenance.version));
   const QString gridSummary=sparamview::ui_language::textFor(this,QStringLiteral("\nFFT %1 | Original Samples/UI %2 | Sample interval %3 ps | Fourier factor %4x | Interpolated Samples/UI %5 | Grid %6 UI / %7 ps"))
