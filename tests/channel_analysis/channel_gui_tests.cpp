@@ -194,6 +194,7 @@ void checkCompactLayout(AnalysisWindow *window) {
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  QCoreApplication::setApplicationVersion(QStringLiteral("1.4.7"));
   std::cout << "Analysis GUI platform: " << QGuiApplication::platformName().toStdString() << std::endl;
   try {
   // Offscreen Windows has no usable default system font in some runners.
@@ -1687,6 +1688,55 @@ int main(int argc, char **argv) {
     const QImage lowImage(lowPng);
     check(lowImage.text("DCStatus")=="EXTRAPOLATED DC" &&
           lowImage.text("EffectiveStartHz")=="1000","DC PNG provenance");
+    auto eyeMetadata=[&](const QByteArray &key) {
+      const QByteArray prefix="# "+key+",";
+      const auto at=lowBytes.indexOf(prefix);
+      check(at>=0,"Eye export metadata key missing");
+      QByteArray value=lowBytes.mid(at+prefix.size()).split('\\n').front().trimmed();
+      if(value.size()>=2 && value.front()=='"' && value.back()=='"')
+        value=value.mid(1,value.size()-2).replace("\\"\\"", "\\"");
+      return value;
+    };
+    check(eyeMetadata("application_version")=="1.4.7" &&
+          eyeMetadata("algorithm_name")=="Phase-preserving deterministic NRZ Eye" &&
+          eyeMetadata("algorithm_version")=="031_02-sub-sample-phase-aware-v1" &&
+          eyeMetadata("rx_linear_range_validation_status")=="PASS",
+          "Eye CSV application/algorithm/RX validation provenance incorrect");
+    const auto fftLength=eyeMetadata("fft_length").toULongLong();
+    const auto originalSamples=eyeMetadata("original_samples_per_ui").toULongLong();
+    const auto interpolationFactor=eyeMetadata("fourier_interpolation_factor").toULongLong();
+    const auto interpolatedSamples=eyeMetadata("interpolated_samples_per_ui").toULongLong();
+    check((fftLength<=32768 && interpolationFactor==32) ||
+          (fftLength==65536 && interpolationFactor==16),
+          "Eye export did not record the actual Core Fourier interpolation factor");
+    check(interpolatedSamples==originalSamples*interpolationFactor &&
+          std::abs(eyeMetadata("width_resolution_ui").toDouble()-
+                   eyeMetadata("interpolation_grid_interval_ui").toDouble())<1e-16 &&
+          std::abs(eyeMetadata("original_grid_interval_ui").toDouble()-
+                   1.0/double(originalSamples))<1e-15,
+          "Eye export grid metadata does not distinguish original and interpolated grids");
+    const bool phaseApplied=eyeMetadata("phase_aware_interpolation_applied")=="true";
+    const bool complexFallback=eyeMetadata("complex_linear_fallback_used")=="true";
+    check(phaseApplied!=complexFallback,
+          "Eye export phase-aware and complex-linear fallback flags are inconsistent");
+    if(phaseApplied) check(eyeMetadata("actual_interpolation_delay_ps")!="NOT_APPLIED",
+                           "Applied phase-aware delay was reported as not applied");
+    else check(eyeMetadata("actual_interpolation_delay_ps")=="NOT_APPLIED",
+               "Non-applied interpolation delay was confused with a numeric zero");
+    const char *commonKeys[]={
+      "application_version","source_sha256","revision","mapping_identity","settings_identity",
+      "algorithm_name","algorithm_version","fft_length","original_samples_per_ui",
+      "original_sample_interval_ps","original_grid_interval_ui","fourier_interpolation_factor",
+      "interpolated_samples_per_ui","interpolation_grid_interval_ui","interpolation_grid_interval_ps",
+      "width_resolution_ui","eye_width_calculation_method","threshold_crossing_method",
+      "phase_aware_interpolation_applied","actual_interpolation_delay_ps","phase_slope_delay_ps",
+      "complex_linear_fallback_used","analysis_frequency_cap_ghz","original_rx_min_mv",
+      "original_rx_max_mv","interpolated_rx_min_mv","interpolated_rx_max_mv",
+      "rx_linear_range_validation_status","workspace_generation","mapping_generation"
+    };
+    for(const char *key:commonKeys)
+      check(lowImage.text(QString::fromLatin1(key)).toUtf8()==eyeMetadata(key),
+            "CSV and PNG common Eye metadata differ");
     // Explicitly restore the manual NRZ settings for this source.
     mode->setCurrentIndex(1);
     baud->setValue(4.5);reference->setValue(2.25);analysisStopFrequencyControl->setValue(10);
