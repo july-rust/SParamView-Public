@@ -954,27 +954,27 @@ int main(int argc, char **argv) {
                             cache->meta().sha256,1,1};
     });
     manager.setContext(numericContext);
-    auto *eye=manager.openWindow(Feature::Eye);
+    auto *eyeAnalysisWindow=manager.openWindow(Feature::Eye);
     check(manager.action(Feature::Eye)->isEnabled() &&
-          eye->runButton()->isEnabled(),"Verified Eye action unavailable");
-    auto *profile=eye->findChild<QComboBox *>(QStringLiteral("eyeProfile"));
-    auto *mode=eye->findChild<QComboBox *>(QStringLiteral("eyeMode"));
-    auto *baud=eye->findChild<QDoubleSpinBox *>(QStringLiteral("eyeBitRateGbps"));
-    auto *reference=eye->findChild<QDoubleSpinBox *>(QStringLiteral("eyeReferenceGhz"));
-    auto *cap=eye->findChild<QDoubleSpinBox *>(QStringLiteral("analysisStopFrequency"));
+          eyeAnalysisWindow->runButton()->isEnabled(),"Verified Eye action unavailable");
+    auto *profile=eyeAnalysisWindow->findChild<QComboBox *>(QStringLiteral("eyeProfile"));
+    auto *mode=eyeAnalysisWindow->findChild<QComboBox *>(QStringLiteral("eyeMode"));
+    auto *baud=eyeAnalysisWindow->findChild<QDoubleSpinBox *>(QStringLiteral("eyeBitRateGbps"));
+    auto *reference=eyeAnalysisWindow->findChild<QDoubleSpinBox *>(QStringLiteral("eyeReferenceGhz"));
+    auto *analysisStopFrequencyControl=eyeAnalysisWindow->findChild<QDoubleSpinBox *>(QStringLiteral("analysisStopFrequency"));
     // Common stop-frequency spin gets an explicit ID in 012_08.
-    if(!cap)cap=eye->findChild<QDoubleSpinBox *>(QStringLiteral("eyeAnalysisCapGhz"));
-    check(!profile && mode && baud && reference && cap,
+    if(!analysisStopFrequencyControl)analysisStopFrequencyControl=eyeAnalysisWindow->findChild<QDoubleSpinBox *>(QStringLiteral("eyeAnalysisCapGhz"));
+    check(!profile && mode && baud && reference && analysisStopFrequencyControl,
           "Eye profile must be removed; explicit controls must remain");
-    eye->runButton()->click();
-    check(eye->status()==S::NotEvaluated,
+    eyeAnalysisWindow->runButton()->click();
+    check(eyeAnalysisWindow->status()==S::NotEvaluated,
           "Manual without electrical inputs must fail closed");
-    auto *preview=eye->findChild<QPushButton *>(QStringLiteral("eyeAutoPreview"));
+    auto *preview=eyeAnalysisWindow->findChild<QPushButton *>(QStringLiteral("eyeAutoPreview"));
     check(preview && preview->isEnabled(),"Auto Preview unavailable");
     preview->click();drain(manager.scheduler());
-    check(eye->status()==S::Warning,"Auto Preview did not simulate verified DC source");
+    check(eyeAnalysisWindow->status()==S::Warning,"Auto Preview did not simulate verified DC source");
     const auto previewCsv=ildDir.filePath(QStringLiteral("auto-preview-eye.csv"));
-    check(eye->saveEyeCsv(previewCsv),"Auto Preview CSV failed");
+    check(eyeAnalysisWindow->saveEyeCsv(previewCsv),"Auto Preview CSV failed");
     QFile previewData(previewCsv);
     check(previewData.open(QIODevice::ReadOnly),"Auto Eye CSV read");
     const auto previewBytes=previewData.readAll();
@@ -982,25 +982,25 @@ int main(int argc, char **argv) {
           previewBytes.contains("|rate_hz=4500000000|reference_hz=2250000000|cap_hz=10000000000|") &&
           previewBytes.contains("|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp"),
           "Resolved Auto Eye provenance or assumptions missing");
-    auto *captureView=eye->findChild<QComboBox *>("eyePlotView");
+    auto *captureView=eyeAnalysisWindow->findChild<QComboBox *>("eyePlotView");
     check(captureView,"Eye capture view missing");
     const int previousView=captureView->currentIndex();
     captureView->setCurrentIndex(3);
-    capture016(eye,"06_Eye_Multi_View.png");
+    capture016(eyeAnalysisWindow,"06_Eye_Multi_View.png");
     if(!qEnvironmentVariable("SPARAMVIEW_ANALYSIS_CAPTURE_DIR").isEmpty())
-      check(eye->saveEyePng(QDir(qEnvironmentVariable("SPARAMVIEW_ANALYSIS_CAPTURE_DIR")).filePath("07_Eye_Multi_Plot.png")),
+      check(eyeAnalysisWindow->saveEyePng(QDir(qEnvironmentVariable("SPARAMVIEW_ANALYSIS_CAPTURE_DIR")).filePath("07_Eye_Multi_Plot.png")),
             "016 actual combined Eye PNG failed");
     captureView->setCurrentIndex(previousView);
     check(mode->currentIndex()==1 && baud->value()>0 &&
           std::abs(reference->value()-baud->value()/2)<1e-8,
           "Eye Auto Preview did not seed manual signal fields");
-    check(eye->findChild<QLineEdit *>("eyeTxLowMv")->text().toDouble()==-200 &&
-          eye->findChild<QLineEdit *>("eyeTxHighMv")->text().toDouble()==200,
+    check(eyeAnalysisWindow->findChild<QLineEdit *>("eyeTxLowMv")->text().toDouble()==-200 &&
+          eyeAnalysisWindow->findChild<QLineEdit *>("eyeTxHighMv")->text().toDouble()==200,
           "Eye Auto Preview did not seed manual electrical fields");
-    eye->runButton()->click();drain(manager.scheduler());
-    check(eye->status()==S::Warning,"Unedited Auto-to-Manual Eye failed");
+    eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
+    check(eyeAnalysisWindow->status()==S::Warning,"Unedited Auto-to-Manual Eye failed");
     const auto manualEyePath=ildDir.filePath(QStringLiteral("eye-auto-replay.csv"));
-    check(eye->saveEyeCsv(manualEyePath),"Eye replay CSV failed");
+    check(eyeAnalysisWindow->saveEyeCsv(manualEyePath),"Eye replay CSV failed");
     sameNumericalCsv(previewCsv,manualEyePath,"Time_ps,TX_mV,RX_mV,Impulse_Unit,Unit_Pulse");
     mode->setCurrentIndex(1);
     baud->setValue(4.5);
@@ -1010,7 +1010,7 @@ int main(int argc, char **argv) {
     check(std::abs(baud->value()-3.0)<1e-9,
           "Changing NRZ reference did not update bit rate");
     baud->setValue(4.5);
-    cap->setValue(10);
+    analysisStopFrequencyControl->setValue(10);
     const QStringList electricalNames={
       QStringLiteral("eyeTxLowMv"),QStringLiteral("eyeTxHighMv"),
       QStringLiteral("eyeTxSourceOhm"),QStringLiteral("eyeRxTerminationOhm"),
@@ -1022,25 +1022,25 @@ int main(int argc, char **argv) {
       QStringLiteral("180"),QStringLiteral("-500"),
       QStringLiteral("1000")};
     for(int i=0;i<electricalNames.size();++i) {
-      auto *field=eye->findChild<QLineEdit *>(electricalNames[i]);
+      auto *field=eyeAnalysisWindow->findChild<QLineEdit *>(electricalNames[i]);
       check(field!=nullptr,"Missing Eye electrical field");
       field->setText(electricalValues[i]);
     }
     // Wrong termination must not be converted silently into an Eye result.
-    auto *rxTerm=eye->findChild<QLineEdit *>(QStringLiteral("eyeRxTerminationOhm"));
+    auto *rxTerm=eyeAnalysisWindow->findChild<QLineEdit *>(QStringLiteral("eyeRxTerminationOhm"));
     rxTerm->setText(QStringLiteral("60"));
-    eye->runButton()->click();
+    eyeAnalysisWindow->runButton()->click();
     drain(manager.scheduler());
-    check(eye->status()==S::Error && !eye->saveEyeCsv(
+    check(eyeAnalysisWindow->status()==S::Error && !eyeAnalysisWindow->saveEyeCsv(
         ildDir.filePath(QStringLiteral("bad-eye.csv"))),
         "Mismatched impedance produced a usable simulated Eye");
     rxTerm->setText(QStringLiteral("50"));
-    eye->runButton()->click();
+    eyeAnalysisWindow->runButton()->click();
     drain(manager.scheduler());
-    check(eye->status()==S::Warning,
+    check(eyeAnalysisWindow->status()==S::Warning,
           "Real single-ended s2p Eye must produce SIMULATED_ONLY WARNING");
-    auto *eyeGraph=eye->findChild<QWidget *>(QStringLiteral("eyeResultGraph"));
-    auto *metrics=eye->findChild<QLabel *>(QStringLiteral("eyeMetrics"));
+    auto *eyeGraph=eyeAnalysisWindow->findChild<QWidget *>(QStringLiteral("eyeResultGraph"));
+    auto *metrics=eyeAnalysisWindow->findChild<QLabel *>(QStringLiteral("eyeMetrics"));
     check(eyeGraph && metrics &&
           metrics->text().contains(QStringLiteral("Height")) &&
           metrics->text().contains(QStringLiteral("Width")) &&
@@ -1054,31 +1054,31 @@ int main(int argc, char **argv) {
            metrics->text().contains(QStringLiteral("Phase interpolation: Complex-linear"))),
           "031_03 Eye diagnostics missing or stale");
     const QString englishEyeMetrics=metrics->text();
-    eye->refreshLanguage(QStringLiteral("ko"));
+    eyeAnalysisWindow->refreshLanguage(QStringLiteral("ko"));
     check(metrics->text().contains(QStringLiteral("위상 보간:")) &&
           metrics->text().contains(QStringLiteral("통계적 BER 미평가")),
           "031_03 Korean Eye diagnostics not refreshed");
-    eye->refreshLanguage(QStringLiteral("ja"));
+    eyeAnalysisWindow->refreshLanguage(QStringLiteral("ja"));
     check(metrics->text().contains(QStringLiteral("位相補間：")) &&
           metrics->text().contains(QStringLiteral("統計的 BER は未評価")),
           "031_03 Japanese Eye diagnostics not refreshed");
-    eye->refreshLanguage(QStringLiteral("en"));
+    eyeAnalysisWindow->refreshLanguage(QStringLiteral("en"));
     check(metrics->text()==englishEyeMetrics,"031_03 Eye language round trip changed result");
-    checkCompactLayout(eye);
-    auto *eyeView=eye->findChild<QComboBox *>("eyePlotView");
-    auto *txHigh=eye->findChild<QLineEdit *>("eyeTxHighMv");
+    checkCompactLayout(eyeAnalysisWindow);
+    auto *eyeView=eyeAnalysisWindow->findChild<QComboBox *>("eyePlotView");
+    auto *txHigh=eyeAnalysisWindow->findChild<QLineEdit *>("eyeTxHighMv");
     check(eyeView && txHigh,"Missing Eye manual scale controls");
     eyeView->setCurrentIndex(1);
     const auto eyeFull=paintedAxes(eyeGraph,1);
     baud->setValue(3.0);txHigh->setText("800");
-    eye->runButton()->click();drain(manager.scheduler());
-    check(eye->status()==S::Warning,"Eye manual rate/voltage analysis failed");
+    eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
+    check(eyeAnalysisWindow->status()==S::Warning,"Eye manual rate/voltage analysis failed");
     const auto eyeChanged=paintedAxes(eyeGraph,1);
     check(eyeChanged[3].toDouble()>eyeFull[3].toDouble() &&
           eyeChanged[3].toDouble()>=800,"Eye actual Y range did not reflect TX voltage change");
     baud->setValue(4.5);txHigh->setText("400");
-    eye->runButton()->click();drain(manager.scheduler());
-    check(eye->status()==S::Warning,"Eye original manual settings restore failed");
+    eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
+    check(eyeAnalysisWindow->status()==S::Warning,"Eye original manual settings restore failed");
     check(paintedAxes(eyeGraph,1)==eyeFull,"Eye manual axes restore failed");
     eyeView->setCurrentIndex(0);
     const auto eyeOverlayAxes=paintedAxes(eyeGraph,0);
@@ -1128,36 +1128,36 @@ int main(int argc, char **argv) {
     check(pumpUntil([&]{return staticRenders()>afterPalette;}),
           "Eye palette restore did not invalidate backing layer");
     check(paintedAxes(eyeGraph,0)==eyeOverlayAxes,"Palette changed Eye numerical axes");
-    const auto originalWindowSize=eye->size();
+    const auto originalWindowSize=eyeAnalysisWindow->size();
     const auto originalGraphSize=eyeGraph->size();
     const auto beforeResize=staticRenders();
-    eye->resize(originalWindowSize.width()-32,originalWindowSize.height());
+    eyeAnalysisWindow->resize(originalWindowSize.width()-32,originalWindowSize.height());
     check(pumpUntil([&]{return eyeGraph->size()!=originalGraphSize &&
                               staticRenders()>beforeResize;}),
           "Eye resized plot did not rebuild backing layer");
     check(paintedAxes(eyeGraph,0)==eyeOverlayAxes,"Resize changed Eye numerical axes");
-    eye->resize(originalWindowSize);
+    eyeAnalysisWindow->resize(originalWindowSize);
     QCoreApplication::processEvents();
-    auto *eyeCsv=eye->findChild<QPushButton *>(QStringLiteral("analysisCsv"));
-    auto *eyePng=eye->findChild<QPushButton *>(QStringLiteral("analysisPng"));
+    auto *eyeCsv=eyeAnalysisWindow->findChild<QPushButton *>(QStringLiteral("analysisCsv"));
+    auto *eyePng=eyeAnalysisWindow->findChild<QPushButton *>(QStringLiteral("analysisPng"));
     check(eyeCsv && eyeCsv->isEnabled() && eyePng && eyePng->isEnabled(),
           "Verified simulated Eye exports unavailable");
     {
       const auto before=si::sha256File(snp);
       const auto path=QString::fromStdString(si::utf8(snp));
-      const auto *label=eye->findChild<QLabel *>("analysisStatus");
+      const auto *label=eyeAnalysisWindow->findChild<QLabel *>("analysisStatus");
       check(label!=nullptr,"020 result label missing");
       const auto summary=label->text();
-      const auto status=eye->status();
-      check(!eye->saveEyeCsv(path),"Eye attempted CSV source overwrite");
-      check(!eye->saveEyePng(path),"Eye attempted PNG source overwrite");
-      check(label->text()==summary && eye->status()==status,"020 export failure mutated accepted analysis");
+      const auto status=eyeAnalysisWindow->status();
+      check(!eyeAnalysisWindow->saveEyeCsv(path),"Eye attempted CSV source overwrite");
+      check(!eyeAnalysisWindow->saveEyePng(path),"Eye attempted PNG source overwrite");
+      check(label->text()==summary && eyeAnalysisWindow->status()==status,"020 export failure mutated accepted analysis");
       check(si::sha256File(snp)==before,"Eye source bytes changed");
       std::cout<<"020 Eye source SHA-256 before/after "<<before<<std::endl;
     }
     const QString eyeCsvPath=ildDir.filePath(QStringLiteral("eye-result.csv"));
     const QString eyePngPath=ildDir.filePath(QStringLiteral("eye-result.png"));
-    check(eye->saveEyeCsv(eyeCsvPath) && eye->saveEyePng(eyePngPath),
+    check(eyeAnalysisWindow->saveEyeCsv(eyeCsvPath) && eyeAnalysisWindow->saveEyePng(eyePngPath),
           "Eye CSV/PNG export failed");
     QFile eyeRead(eyeCsvPath);
     check(eyeRead.open(QIODevice::ReadOnly),"Eye CSV not readable");
@@ -1193,9 +1193,9 @@ int main(int argc, char **argv) {
     eyeView->setCurrentIndex(2);
     const auto responseAxes=paintedAxes(eyeGraph,2);
     const auto metricsBeforeMulti=metrics->text();
-    auto *multiPanel=eye->findChild<QWidget *>("eyePlotPanel");
-    auto *waveform=eye->findChild<QWidget *>("eyeWaveformGraph");
-    auto *response=eye->findChild<QWidget *>("eyeResponseGraph");
+    auto *multiPanel=eyeAnalysisWindow->findChild<QWidget *>("eyePlotPanel");
+    auto *waveform=eyeAnalysisWindow->findChild<QWidget *>("eyeWaveformGraph");
+    auto *response=eyeAnalysisWindow->findChild<QWidget *>("eyeResponseGraph");
     check(multiPanel && waveform && response && eyeView->count()==4,
           "Eye multi-view widgets unavailable");
     eyeView->setCurrentIndex(3);
@@ -1203,7 +1203,7 @@ int main(int argc, char **argv) {
     check(waveform->isVisible() && response->isVisible() &&
           manager.scheduler().inFlight()==0 && metrics->text()==metricsBeforeMulti,
           "Multi-view restarted analysis or lost accepted metrics");
-    auto *eyeScroll=eye->findChild<QScrollArea *>("analysisPlotScroll");
+    auto *eyeScroll=eyeAnalysisWindow->findChild<QScrollArea *>("analysisPlotScroll");
     check(eyeScroll,"Eye plot scroll viewport unavailable");
     // A hidden/occluded lower plot need not receive a normal paint. The
     // independent export must not force live painting or move the scrollbar.
@@ -1216,7 +1216,7 @@ int main(int argc, char **argv) {
     const QString multiPngPath=ildDir.filePath("eye-multi.png");
     const QString multiCsvPath=ildDir.filePath("eye-multi.csv");
     const auto scrollBeforeExport=eyeScroll->verticalScrollBar()->value();
-    check(eye->saveEyePng(multiPngPath) && eye->saveEyeCsv(multiCsvPath) &&
+    check(eyeAnalysisWindow->saveEyePng(multiPngPath) && eyeAnalysisWindow->saveEyeCsv(multiCsvPath) &&
           eyeScroll->verticalScrollBar()->value()==scrollBeforeExport,
           "Eye multi-view export failed or changed live scroll position");
     check(visibleAxes(eyeGraph,0)==eyeOverlayAxes &&
@@ -1241,12 +1241,12 @@ int main(int argc, char **argv) {
           visibleAxes(response,2)==responseAxes,
           "Multi-view zoom changed another panel");
     const auto livePanelSize=multiPanel->size();
-    const auto liveWindowSize=eye->size();
-    const auto liveStatus=eye->status();
+    const auto liveWindowSize=eyeAnalysisWindow->size();
+    const auto liveStatus=eyeAnalysisWindow->status();
     const auto liveScroll=eyeScroll->verticalScrollBar()->value();
-    check(eye->saveEyePng(ildDir.filePath("eye-multi-zoom.png")) &&
-          multiPanel->size()==livePanelSize && eye->size()==liveWindowSize &&
-          eye->status()==liveStatus && eyeScroll->verticalScrollBar()->value()==liveScroll &&
+    check(eyeAnalysisWindow->saveEyePng(ildDir.filePath("eye-multi-zoom.png")) &&
+          multiPanel->size()==livePanelSize && eyeAnalysisWindow->size()==liveWindowSize &&
+          eyeAnalysisWindow->status()==liveStatus && eyeScroll->verticalScrollBar()->value()==liveScroll &&
           visibleAxes(waveform,1)==zoomedAxes &&
           visibleAxes(eyeGraph,0)==eyeOverlayAxes && visibleAxes(response,2)==responseAxes,
           "High-resolution export changed live window, axes or accepted result");
@@ -1265,19 +1265,19 @@ int main(int argc, char **argv) {
     const qsizetype firstSampleAt=normalizedEye.indexOf(header);
     check(firstSampleAt>=0 && normalizedEye.mid(firstSampleAt+header.size(),6).startsWith("0,400,"),
           "PRBS7 default must start high in deterministic PRBS7 fixture");
-    auto *eyePattern=eye->findChild<QComboBox *>(QStringLiteral("eyePattern"));
+    auto *eyePattern=eyeAnalysisWindow->findChild<QComboBox *>(QStringLiteral("eyePattern"));
     check(eyePattern && eyePattern->currentIndex()==0 &&
           eyePattern->currentData().toInt()==int(si::channel::EyePattern::Prbs7),
           "GUI PRBS7 selection must bind PRBS7, not Alternating");
     eyePattern->setCurrentIndex(1);
     check(eyePattern->currentData().toInt()==int(si::channel::EyePattern::Alternating),
           "GUI Alternating selection must bind Alternating, not PRBS7");
-    eye->runButton()->click();
+    eyeAnalysisWindow->runButton()->click();
     drain(manager.scheduler());
-    check(eye->status()==S::Warning,
+    check(eyeAnalysisWindow->status()==S::Warning,
           "Alternating Eye simulation did not produce a qualified warning");
     const QString alternatingCsv=ildDir.filePath(QStringLiteral("eye-alternating.csv"));
-    check(eye->saveEyeCsv(alternatingCsv),"Alternating Eye CSV export failed");
+    check(eyeAnalysisWindow->saveEyeCsv(alternatingCsv),"Alternating Eye CSV export failed");
     QFile alternatingRead(alternatingCsv);
     check(alternatingRead.open(QIODevice::ReadOnly),"Alternating Eye CSV cannot be read");
     const QByteArray alternatingData=QByteArray(alternatingRead.readAll()).replace("\r\n","\n");
@@ -1289,9 +1289,9 @@ int main(int argc, char **argv) {
     // otherwise changing the pattern itself invalidates the result to NOT EVALUATED.
     numericContext.sources[0].sha256=QStringLiteral("source-hash-changed");
     manager.setContext(numericContext);
-    check(eye->status()==S::Stale && !eyeCsv->isEnabled() &&
+    check(eyeAnalysisWindow->status()==S::Stale && !eyeCsv->isEnabled() &&
           !eyePng->isEnabled() &&
-          !eye->saveEyeCsv(ildDir.filePath(QStringLiteral("stale-eye.csv"))),
+          !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath(QStringLiteral("stale-eye.csv"))),
           "STALE Eye remained exportable");
 
     // Explicit NRZ UI with four physical ports and a differential THRU.
@@ -1372,22 +1372,22 @@ int main(int argc, char **argv) {
         check(ok&&std::abs(loss+20*std::log10(reverse?0.5:0.8))<1e-8,"Differential ILD loss oracle");
       }
     }
-    mode->setCurrentIndex(2);baud->setValue(4.5);cap->setValue(10);
+    mode->setCurrentIndex(2);baud->setValue(4.5);analysisStopFrequencyControl->setValue(10);
     const QStringList diffElectrical={
       QStringLiteral("-200"),QStringLiteral("200"),
       QStringLiteral("100"),QStringLiteral("100"),
       QStringLiteral("0"),QStringLiteral("-500"),
       QStringLiteral("500")};
     for(int i=0;i<electricalNames.size();++i) {
-      auto *field=eye->findChild<QLineEdit *>(electricalNames[i]);
+      auto *field=eyeAnalysisWindow->findChild<QLineEdit *>(electricalNames[i]);
       field->setText(diffElectrical[i]);
     }
-    eye->runButton()->click();
+    eyeAnalysisWindow->runButton()->click();
     drain(manager.scheduler());
-    check(eye->status()==S::Warning,
+    check(eyeAnalysisWindow->status()==S::Warning,
           "Explicit physically differential s4p did not simulate");
     const QString diffCsvPath=ildDir.filePath(QStringLiteral("eye-diff-result.csv"));
-    check(eye->saveEyeCsv(diffCsvPath),"Differential Eye CSV export failed");
+    check(eyeAnalysisWindow->saveEyeCsv(diffCsvPath),"Differential Eye CSV export failed");
     QFile diffRead(diffCsvPath);
     check(diffRead.open(QIODevice::ReadOnly),"forward differential Eye readback");
     const auto forwardEyeData=diffRead.readAll();
@@ -1401,15 +1401,15 @@ int main(int argc, char **argv) {
       if(!ok || !std::isfinite(val))throw std::runtime_error("invalid eye height");
       return val;
     };
-    auto *eyeDirection=eye->findChild<QComboBox *>(QStringLiteral("analysisDirection"));
+    auto *eyeDirection=eyeAnalysisWindow->findChild<QComboBox *>(QStringLiteral("analysisDirection"));
     check(eyeDirection,"Eye direction control missing");
     eyeDirection->setCurrentIndex(1);
-    check(eye->status()==S::Stale && !eyeCsv->isEnabled() && !eyePng->isEnabled(),
+    check(eyeAnalysisWindow->status()==S::Stale && !eyeCsv->isEnabled() && !eyePng->isEnabled(),
           "Eye direction did not invalidate exports");
-    eye->runButton()->click();drain(manager.scheduler());
-    check(eye->status()==S::Warning,"reverse differential Eye failed");
+    eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
+    check(eyeAnalysisWindow->status()==S::Warning,"reverse differential Eye failed");
     const auto reverseEyePath=ildDir.filePath(QStringLiteral("eye-diff-reverse.csv"));
-    check(eye->saveEyeCsv(reverseEyePath),"reverse Eye export failed");
+    check(eyeAnalysisWindow->saveEyeCsv(reverseEyePath),"reverse Eye export failed");
     QFile reverseEyeRead(reverseEyePath);
     check(reverseEyeRead.open(QIODevice::ReadOnly),"reverse Eye readback");
     const auto reverseEyeData=reverseEyeRead.readAll();
@@ -1420,13 +1420,13 @@ int main(int argc, char **argv) {
     check(forwardHeight>0 && std::abs(reverseHeight-forwardHeight*0.625)<1e-7,
           "asymmetric nonadjacent Eye amplitude oracle");
     // Requested upper cap cannot silently exceed the measured source.
-    cap->setValue(15);
-    eye->runButton()->click();
+    analysisStopFrequencyControl->setValue(15);
+    eyeAnalysisWindow->runButton()->click();
     drain(manager.scheduler());
-    check(eye->status()==S::Error &&
-          !eye->saveEyeCsv(ildDir.filePath(QStringLiteral("unmeasured-cap.csv"))),
+    check(eyeAnalysisWindow->status()==S::Error &&
+          !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath(QStringLiteral("unmeasured-cap.csv"))),
           "Unmeasured Eye analysis cap did not fail closed");
-    cap->setValue(10);
+    analysisStopFrequencyControl->setValue(10);
 
     // 032_01: exercise the exact differential Sdd21 RX-range regression in
     // the real GUI. First publish a wide-range result, then narrow the declared
@@ -1464,15 +1464,15 @@ int main(int argc, char **argv) {
                             rxRangeCache->meta().sha256,1,1};
     });
     manager.setContext(rxRangeContext);
-    auto *rxRangeDirection=eye->findChild<QComboBox *>("analysisDirection");
+    auto *rxRangeDirection=eyeAnalysisWindow->findChild<QComboBox *>("analysisDirection");
     check(rxRangeDirection,"032_01 Eye direction control missing");
     rxRangeDirection->setCurrentIndex(0); // The prior GUI test leaves the shared control in Reverse.
-    auto *fftLength=eye->findChild<QComboBox *>("eyeFftLength");
-    auto *samplesPerUi=eye->findChild<QComboBox *>("eyeSamplesPerUi");
-    auto *pattern=eye->findChild<QComboBox *>("eyePattern");
+    auto *fftLength=eyeAnalysisWindow->findChild<QComboBox *>("eyeFftLength");
+    auto *samplesPerUi=eyeAnalysisWindow->findChild<QComboBox *>("eyeSamplesPerUi");
+    auto *pattern=eyeAnalysisWindow->findChild<QComboBox *>("eyePattern");
     check(fftLength && samplesPerUi && pattern,"032_01 Eye numerical controls missing");
     mode->setCurrentIndex(2);
-    baud->setValue(5.0);reference->setValue(2.5);cap->setValue(20.0);
+    baud->setValue(5.0);reference->setValue(2.5);analysisStopFrequencyControl->setValue(20.0);
     fftLength->setCurrentText(QStringLiteral("8192"));
     samplesPerUi->setCurrentText(QStringLiteral("8"));
     pattern->setCurrentIndex(0);
@@ -1480,19 +1480,19 @@ int main(int argc, char **argv) {
       QStringLiteral("100"),QStringLiteral("100"),QStringLiteral("0"),
       QStringLiteral("-1000"),QStringLiteral("1000")};
     for(int i=0;i<electricalNames.size();++i)
-      eye->findChild<QLineEdit *>(electricalNames[i])->setText(wideRxRange[i]);
-    eye->runButton()->click();drain(manager.scheduler());
-    auto *rxRangeBaselineStatus=eye->findChild<QLabel *>("analysisStatus");
-    if(eye->status()!=S::Warning)
-      std::cerr<<"032_01 wide-range baseline status="<<static_cast<int>(eye->status())
+      eyeAnalysisWindow->findChild<QLineEdit *>(electricalNames[i])->setText(wideRxRange[i]);
+    eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
+    auto *rxRangeBaselineStatus=eyeAnalysisWindow->findChild<QLabel *>("analysisStatus");
+    if(eyeAnalysisWindow->status()!=S::Warning)
+      std::cerr<<"032_01 wide-range baseline status="<<static_cast<int>(eyeAnalysisWindow->status())
         <<" diagnostic="<<(rxRangeBaselineStatus?rxRangeBaselineStatus->text().toStdString():"<missing>")<<std::endl;
-    check(eye->status()==S::Warning,"032_01 wide-range differential Eye baseline failed");
+    check(eyeAnalysisWindow->status()==S::Warning,"032_01 wide-range differential Eye baseline failed");
     check(metrics->text().contains(QStringLiteral("Original RX samples")) &&
           metrics->text().contains(QStringLiteral("Fourier-interpolated RX")),
           "032_01 GUI metrics did not distinguish original and interpolated RX extrema");
     const auto rxRangeCsv=ildDir.filePath(QStringLiteral("eye-rx-range-wide.csv"));
     const auto rxRangePng=ildDir.filePath(QStringLiteral("eye-rx-range-wide.png"));
-    check(eye->saveEyeCsv(rxRangeCsv) && eye->saveEyePng(rxRangePng),
+    check(eyeAnalysisWindow->saveEyeCsv(rxRangeCsv) && eyeAnalysisWindow->saveEyePng(rxRangePng),
           "032_01 wide-range CSV/PNG export failed");
     QFile rxRangeRead(rxRangeCsv);
     check(rxRangeRead.open(QIODevice::ReadOnly),"032_01 RX range CSV readback failed");
@@ -1515,22 +1515,22 @@ int main(int argc, char **argv) {
       QStringLiteral("100"),QStringLiteral("100"),QStringLiteral("0"),
       QStringLiteral("-200"),QStringLiteral("200")};
     for(int i=0;i<electricalNames.size();++i)
-      eye->findChild<QLineEdit *>(electricalNames[i])->setText(narrowRxRange[i]);
-    auto *rxRangeCsvButton=eye->findChild<QPushButton *>("analysisCsv");
-    auto *rxRangePngButton=eye->findChild<QPushButton *>("analysisPng");
+      eyeAnalysisWindow->findChild<QLineEdit *>(electricalNames[i])->setText(narrowRxRange[i]);
+    auto *rxRangeCsvButton=eyeAnalysisWindow->findChild<QPushButton *>("analysisCsv");
+    auto *rxRangePngButton=eyeAnalysisWindow->findChild<QPushButton *>("analysisPng");
     check(rxRangeCsvButton && rxRangePngButton &&
           !rxRangeCsvButton->isEnabled() && !rxRangePngButton->isEnabled(),
           "032_01 settings change retained a previous exportable result");
-    eye->runButton()->click();drain(manager.scheduler());
-    auto *rxRangeStatus=eye->findChild<QLabel *>("analysisStatus");
-    check(eye->status()==S::Error && rxRangeStatus &&
+    eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
+    auto *rxRangeStatus=eyeAnalysisWindow->findChild<QLabel *>("analysisStatus");
+    check(eyeAnalysisWindow->status()==S::Error && rxRangeStatus &&
           rxRangeStatus->text().contains(QStringLiteral("Fourier-interpolated RX waveform")) &&
           rxRangeStatus->text().contains(QStringLiteral("[-200, 200] mV")) &&
           rxRangeStatus->text().contains(QStringLiteral("actual minimum")),
           "032_01 interpolation range overflow did not report actual RX extrema");
     check(!rxRangeCsvButton->isEnabled() && !rxRangePngButton->isEnabled() &&
-          !eye->saveEyeCsv(ildDir.filePath(QStringLiteral("eye-rx-range-blocked.csv"))) &&
-          !eye->saveEyePng(ildDir.filePath(QStringLiteral("eye-rx-range-blocked.png"))),
+          !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath(QStringLiteral("eye-rx-range-blocked.csv"))) &&
+          !eyeAnalysisWindow->saveEyePng(ildDir.filePath(QStringLiteral("eye-rx-range-blocked.png"))),
           "032_01 failed interpolation result or previous result remained exportable");
 
     // Auto Preview uses the same RX range guard. Tune the differential gain so
@@ -1570,13 +1570,13 @@ int main(int argc, char **argv) {
     });
     manager.setContext(autoRxRangeContext);
     preview->click();drain(manager.scheduler());
-    auto *autoRangeStatus=eye->findChild<QLabel *>("analysisStatus");
-    check(eye->status()==S::Error && autoRangeStatus &&
+    auto *autoRangeStatus=eyeAnalysisWindow->findChild<QLabel *>("analysisStatus");
+    check(eyeAnalysisWindow->status()==S::Error && autoRangeStatus &&
           autoRangeStatus->text().contains(QStringLiteral("Fourier-interpolated RX waveform")) &&
           autoRangeStatus->text().contains(QStringLiteral("[-1000, 1000] mV")) &&
           autoRangeStatus->text().contains(QStringLiteral("actual minimum")) &&
-          !eye->saveEyeCsv(ildDir.filePath(QStringLiteral("eye-auto-rx-range-blocked.csv"))) &&
-          !eye->saveEyePng(ildDir.filePath(QStringLiteral("eye-auto-rx-range-blocked.png"))),
+          !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath(QStringLiteral("eye-auto-rx-range-blocked.csv"))) &&
+          !eyeAnalysisWindow->saveEyePng(ildDir.filePath(QStringLiteral("eye-auto-rx-range-blocked.png"))),
           "032_01 Auto Preview did not reject interpolated RX range overflow and block exports");
 
     // 016: a single four-port file has two mapped THRUs with a 2:1
@@ -1593,7 +1593,7 @@ int main(int argc, char **argv) {
          "ICN s4p fixture",icnCache->meta().sha256,1,1};
     });
     manager.setContext(eyeMultiContext);
-    auto *eyeVictim=eye->findChild<QComboBox *>("analysisVictim");
+    auto *eyeVictim=eyeAnalysisWindow->findChild<QComboBox *>("analysisVictim");
     check(eyeVictim && eyeVictim->count()==2,"Eye two-net mapping missing");
     eyeDirection->setCurrentIndex(0);
     double multiHeight[2]{};
@@ -1602,9 +1602,9 @@ int main(int argc, char **argv) {
       if(k)check(!eyeCsv->isEnabled() && !eyePng->isEnabled(),
                  "Eye net change retained prior result");
       preview->click();drain(manager.scheduler());
-      check(eye->status()==S::Warning,"Auto Eye mapped net failed");
+      check(eyeAnalysisWindow->status()==S::Warning,"Auto Eye mapped net failed");
       const auto autoPath=ildDir.filePath(QStringLiteral("eye-auto-net-%1.csv").arg(k));
-      check(eye->saveEyeCsv(autoPath),"Auto Eye mapped net export failed");
+      check(eyeAnalysisWindow->saveEyeCsv(autoPath),"Auto Eye mapped net export failed");
       QFile file(autoPath);
       check(file.open(QIODevice::ReadOnly),"Auto Eye mapped net readback");
       const auto bytes=file.readAll();
@@ -1612,10 +1612,10 @@ int main(int argc, char **argv) {
             bytes.contains("# input_mode,AUTO_PREVIEW_ASSUMED"),
             "Auto Eye mapped net provenance mismatch");
       multiHeight[k]=eyeHeightFromCsv(bytes);
-      eye->runButton()->click();drain(manager.scheduler());
-      check(eye->status()==S::Warning,"Auto Eye mapped net manual replay failed");
+      eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
+      check(eyeAnalysisWindow->status()==S::Warning,"Auto Eye mapped net manual replay failed");
       const auto replayPath=ildDir.filePath(QStringLiteral("eye-manual-net-%1.csv").arg(k));
-      check(eye->saveEyeCsv(replayPath),"Auto Eye mapped net replay export");
+      check(eyeAnalysisWindow->saveEyeCsv(replayPath),"Auto Eye mapped net replay export");
       sameNumericalCsv(autoPath,replayPath,"Time_ps,TX_mV,RX_mV,Impulse_Unit,Unit_Pulse");
     }
     check(multiHeight[0]>0 && std::abs(multiHeight[1]-.5*multiHeight[0])<1e-6,
@@ -1649,9 +1649,9 @@ int main(int argc, char **argv) {
     // must not round the auto-seeded rate or reference frequency.
     setLowSource(1000,5);
     preview->click();drain(manager.scheduler());
-    check(eye->status()==S::Warning,"Fractional-rate automatic Eye failed");
+    check(eyeAnalysisWindow->status()==S::Warning,"Fractional-rate automatic Eye failed");
     const auto exactAuto=ildDir.filePath("eye-fractional-auto.csv");
-    check(eye->saveEyeCsv(exactAuto),"Fractional-rate Auto CSV missing");
+    check(eyeAnalysisWindow->saveEyeCsv(exactAuto),"Fractional-rate Auto CSV missing");
     auto fieldFromCsv=[](const QString &path,const QByteArray &key) {
       QFile file(path);check(file.open(QIODevice::ReadOnly),"Fractional-rate CSV read");
       const auto bytes=file.readAll();const auto at=bytes.indexOf(key);
@@ -1660,13 +1660,13 @@ int main(int argc, char **argv) {
     };
     const auto autoRate=fieldFromCsv(exactAuto,"# bit_rate_gbps,");
     check(std::abs(autoRate.toDouble()-10.0/3.0)<1e-14,"Auto rate oracle");
-    auto *threshold=eye->findChild<QLineEdit *>("eyeRxThresholdMv");
+    auto *threshold=eyeAnalysisWindow->findChild<QLineEdit *>("eyeRxThresholdMv");
     check(threshold,"Manual threshold control missing");
     threshold->setText("10");
-    eye->runButton()->click();drain(manager.scheduler());
-    check(eye->status()==S::Warning,"Partial manual edit failed");
+    eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
+    check(eyeAnalysisWindow->status()==S::Warning,"Partial manual edit failed");
     const auto exactManual=ildDir.filePath("eye-fractional-manual.csv");
-    check(eye->saveEyeCsv(exactManual) &&
+    check(eyeAnalysisWindow->saveEyeCsv(exactManual) &&
           fieldFromCsv(exactManual,"# bit_rate_gbps,")==autoRate &&
           fieldFromCsv(exactManual,"# reference_frequency_ghz,")==
             fieldFromCsv(exactAuto,"# reference_frequency_ghz,") &&
@@ -1675,10 +1675,10 @@ int main(int argc, char **argv) {
 
     setLowSource(1000);
     preview->click();drain(manager.scheduler());
-    check(eye->status()==S::Warning && metrics->text().contains("EXTRAPOLATED DC"),
+    check(eyeAnalysisWindow->status()==S::Warning && metrics->text().contains("EXTRAPOLATED DC"),
           "1 kHz preview without DC must run automatically");
     const auto lowCsv=ildDir.filePath("dc-1k.csv"),lowPng=ildDir.filePath("dc-1k.png");
-    check(eye->saveEyeCsv(lowCsv)&&eye->saveEyePng(lowPng),"conditioned exports");
+    check(eyeAnalysisWindow->saveEyeCsv(lowCsv)&&eyeAnalysisWindow->saveEyePng(lowPng),"conditioned exports");
     QFile lowRead(lowCsv);check(lowRead.open(QIODevice::ReadOnly),"DC CSV read");
     const auto lowBytes=lowRead.readAll();
     check(lowBytes.contains("# effective_start_hz,1000") &&
@@ -1689,20 +1689,20 @@ int main(int argc, char **argv) {
           lowImage.text("EffectiveStartHz")=="1000","DC PNG provenance");
     // Explicitly restore the manual NRZ settings for this source.
     mode->setCurrentIndex(1);
-    baud->setValue(4.5);reference->setValue(2.25);cap->setValue(10);
+    baud->setValue(4.5);reference->setValue(2.25);analysisStopFrequencyControl->setValue(10);
     check(std::abs(baud->value()-4.5)<1e-9 && std::abs(reference->value()-2.25)<1e-9,
           "explicit manual DC fixture rate");
     for(int i=0;i<electricalNames.size();++i)
-      eye->findChild<QLineEdit *>(electricalNames[i])->setText(electricalValues[i]);
-    eye->runButton()->click();drain(manager.scheduler());
-    check(eye->status()==S::Warning && metrics->text().contains("EXTRAPOLATED DC"),
+      eyeAnalysisWindow->findChild<QLineEdit *>(electricalNames[i])->setText(electricalValues[i]);
+    eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
+    check(eyeAnalysisWindow->status()==S::Warning && metrics->text().contains("EXTRAPOLATED DC"),
           "manual Eye must use same DC policy");
     setLowSource(10001);
     for(bool accept:{false,true}) {
       preview->click();
       QPointer<QDialog> prompt;
       check(pumpUntil([&] {
-        prompt=eye->findChild<QDialog *>(QStringLiteral("eyeDcConsentDialog"));
+        prompt=eyeAnalysisWindow->findChild<QDialog *>(QStringLiteral("eyeDcConsentDialog"));
         return prompt && prompt->isVisible();
       }),"10 kHz+ preview must request consent within bounded time");
       auto *buttons=prompt->findChild<QDialogButtonBox *>();
@@ -1711,19 +1711,19 @@ int main(int argc, char **argv) {
       check(button,"DC consent action missing");
       button->click();
       check(pumpUntil([&] {
-        return eye->status()==(accept?S::Warning:S::Cancelled) && manager.scheduler().inFlight()==0;
+        return eyeAnalysisWindow->status()==(accept?S::Warning:S::Cancelled) && manager.scheduler().inFlight()==0;
       }),"DC consent decision did not complete within bounded time");
       check(pumpUntil([&]{
         QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
         return prompt.isNull();
       }),"DC consent dialog not retired");
       if(accept) {
-        check(eye->status()==S::Warning && eye->saveEyeCsv(ildDir.filePath("dc-ack.csv")),
+        check(eyeAnalysisWindow->status()==S::Warning && eyeAnalysisWindow->saveEyeCsv(ildDir.filePath("dc-ack.csv")),
               "accepted DC warning must run");
         QFile accepted(ildDir.filePath("dc-ack.csv"));
         check(accepted.open(QIODevice::ReadOnly)&&accepted.readAll().contains("# dc_acknowledged,true"),
               "DC consent export provenance");
-      } else check(eye->status()==S::Cancelled && !eye->saveEyeCsv(ildDir.filePath("dc-cancel.csv")),
+      } else check(eyeAnalysisWindow->status()==S::Cancelled && !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath("dc-cancel.csv")),
                    "cancelled DC warning cannot export");
     }
     // Changing the immutable source while consent is pending must dismiss it;
@@ -1731,7 +1731,7 @@ int main(int argc, char **argv) {
     preview->click();
     QPointer<QDialog> stalePrompt;
     check(pumpUntil([&]{
-      stalePrompt=eye->findChild<QDialog *>(QStringLiteral("eyeDcConsentDialog"));
+      stalePrompt=eyeAnalysisWindow->findChild<QDialog *>(QStringLiteral("eyeDcConsentDialog"));
       return stalePrompt && stalePrompt->isVisible();
     }),"pending DC confirmation missing");
     setLowSource(100000);
@@ -1739,13 +1739,13 @@ int main(int argc, char **argv) {
           QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
           return stalePrompt.isNull();
         }) &&
-          !eye->saveEyeCsv(ildDir.filePath("dc-stale-consent.csv")),
+          !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath("dc-stale-consent.csv")),
           "source change retained DC consent or allowed export");
     preview->click();drain(manager.scheduler());
-    check(eye->status()==S::Error && !eye->saveEyeCsv(ildDir.filePath("dc-blocked.csv")) &&
-          !eye->saveEyePng(ildDir.filePath("dc-blocked.png")),"100 kHz must block preview and exports");
-    eye->runButton()->click();drain(manager.scheduler());
-    check(eye->status()==S::Error && !eye->saveEyeCsv(ildDir.filePath("dc-blocked-manual.csv")),
+    check(eyeAnalysisWindow->status()==S::Error && !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath("dc-blocked.csv")) &&
+          !eyeAnalysisWindow->saveEyePng(ildDir.filePath("dc-blocked.png")),"100 kHz must block preview and exports");
+    eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
+    check(eyeAnalysisWindow->status()==S::Error && !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath("dc-blocked-manual.csv")),
           "100 kHz must block manual Eye");
 
     manager.setEyeSourceProvider({});
