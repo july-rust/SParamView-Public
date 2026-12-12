@@ -2657,7 +2657,6 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
      <<"# low_max_mv,"<<n(d.maximumLowV*1000)<<"\n"
      <<"# min_received_mv,"<<n(d.minimumReceivedV*1000)<<"\n"
      <<"# max_received_mv,"<<n(d.maximumReceivedV*1000)<<"\n"
-     <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n";
      <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n"
   for(const auto &field:eyeExportFields(d)) {
     out<<"# "<<field.key<<",";
@@ -2666,7 +2665,7 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
     out<<"\n";
   }
   out<<"# status,SIMULATED_ONLY\n"
-  out<<"Time_ps,TX_mV,RX_mV,Impulse_Unit,Unit_Pulse\n";
+     <<"Time_ps,TX_mV,RX_mV,Impulse_Unit,Unit_Pulse\n";
   for(size_t i=0;i<d.timeSeconds.size();++i)
     out<<n(d.timeSeconds[i]*1e12)<<","<<n(d.transmittedV[i]*1000)
        <<","<<n(d.receivedV[i]*1000)<<","<<n(d.impulse.values[i])
