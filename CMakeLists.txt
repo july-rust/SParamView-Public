@@ -92,7 +92,8 @@ install(TARGETS si_icn_tests RUNTIME DESTINATION tests)
 add_executable(si_eye_tests tests/channel_analysis/eye_tests.cpp)
 target_link_libraries(si_eye_tests PRIVATE si_channel_analysis)
 add_test(NAME channel_eye_numerics COMMAND si_eye_tests)
-set_tests_properties(channel_eye_numerics PROPERTIES TIMEOUT 90)
+# The full 1024..65536 FFT/Samples-per-UI matrix also runs under ASan/UBSan.
+set_tests_properties(channel_eye_numerics PROPERTIES TIMEOUT 300)
 install(TARGETS si_eye_tests RUNTIME DESTINATION tests)
 # 031_02: focused probe for sub-sample Eye Width and guarded phase interpolation.
 add_executable(si_eye_031_02_probe tests/audit031_02/probe.cpp)
