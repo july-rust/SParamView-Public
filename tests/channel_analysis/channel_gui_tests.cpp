@@ -1692,9 +1692,9 @@ int main(int argc, char **argv) {
       const QByteArray prefix="# "+key+",";
       const auto at=lowBytes.indexOf(prefix);
       check(at>=0,"Eye export metadata key missing");
-      QByteArray value=lowBytes.mid(at+prefix.size()).split('\\n').front().trimmed();
+      QByteArray value=lowBytes.mid(at+prefix.size()).split('\n').front().trimmed();
       if(value.size()>=2 && value.front()=='"' && value.back()=='"')
-        value=value.mid(1,value.size()-2).replace("\\"\\"", "\\"");
+        value=value.mid(1,value.size()-2).replace("\"\"", "\"");
       return value;
     };
     check(eyeMetadata("application_version")=="1.4.7" &&
