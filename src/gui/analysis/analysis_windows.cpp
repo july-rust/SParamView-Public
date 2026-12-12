@@ -2719,6 +2719,28 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
     .arg(eyeResult_->maximumReceivedV*1000,0,'g',9)
     .arg(eyeResult_->minimumInterpolatedReceivedV*1000,0,'g',9)
     .arg(eyeResult_->maximumInterpolatedReceivedV*1000,0,'g',9);
+  const QString applicationSummary=sparamview::ui_language::textFor(this,QStringLiteral("Application %1 | Algorithm %2 (%3)"))
+    .arg(QCoreApplication::applicationVersion(),QString::fromStdString(d.provenance.algorithm),
+         QString::fromStdString(d.provenance.version));
+  const QString gridSummary=sparamview::ui_language::textFor(this,QStringLiteral("\nFFT %1 | Original Samples/UI %2 | Sample interval %3 ps | Fourier factor %4x | Interpolated Samples/UI %5 | Grid %6 UI / %7 ps"))
+    .arg(qulonglong(d.fftLength)).arg(qulonglong(d.originalSamplesPerUI))
+    .arg(d.originalSampleIntervalSeconds*1e12,0,'g',12)
+    .arg(qulonglong(d.fourierInterpolationFactor)).arg(qulonglong(d.interpolatedSamplesPerUI))
+    .arg(d.interpolationGridIntervalUI,0,'g',12)
+    .arg(d.interpolationGridIntervalSeconds*1e12,0,'g',12);
+  const QString methodSummary=sparamview::ui_language::textFor(this,QStringLiteral("\nEye Width method: %1 | Threshold crossings: %2"))
+    .arg(sparamview::ui_language::textFor(this,QString::fromStdString(d.eyeWidthCalculationMethod)),
+         sparamview::ui_language::textFor(this,QString::fromStdString(d.thresholdCrossingMethod)))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nGrid interval is the sampling spacing, not the final Eye Width error bound."))+
+    sparamview::ui_language::textFor(this,QStringLiteral("\nFrequency cap: Brick-wall"));
+  const QString interpolationSummary=sparamview::ui_language::textFor(this,QStringLiteral("\nPhase-aware: %1 | Applied delay: %2 ps | Phase slope: %3 ps | Complex-linear fallback: %4 | RX range validation: %5"))
+    .arg(sparamview::ui_language::textFor(this,d.phaseAwareInterpolationUsed?QStringLiteral("YES"):QStringLiteral("NO")))
+    .arg(d.phaseAwareInterpolationUsed?QString::number(d.interpolationDelaySeconds*1e12,'g',12):
+         sparamview::ui_language::textFor(this,QStringLiteral("NOT_APPLIED")))
+    .arg(d.phaseSlopeDelaySeconds?QString::number(*d.phaseSlopeDelaySeconds*1e12,'g',12):
+         sparamview::ui_language::textFor(this,QStringLiteral("NOT_AVAILABLE")))
+    .arg(sparamview::ui_language::textFor(this,d.complexLinearFallbackUsed?QStringLiteral("YES"):QStringLiteral("NO")))
+    .arg(sparamview::ui_language::textFor(this,d.rxLinearRangeValidated?QStringLiteral("PASS"):QStringLiteral("NOT_VALIDATED")));
   const QString labeled=caption.arg(eyeSourceFilename_,
      QString::fromStdString(d.provenance.revision),
      QString::fromStdString(eyeResult_->victimId),
@@ -2727,6 +2749,7 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
      QString::number(eyeResult_->bitRateHz/1e9,'g',7),
      QString::number(eyeResult_->referenceFrequencyHz/1e9,'g',7),
      QString::number(eyeResult_->analysisStopHz/1e9,'g',7))+sparamview::ui_language::textFor(this,inputMode)+rangeSummary+
+    applicationSummary+gridSummary+methodSummary+interpolationSummary+
     sparamview::ui_language::textFor(this,QStringLiteral("\nDC: %1 | Original %2 Hz | Effective %3 Hz | %4"))
       .arg(sparamview::ui_language::textFor(this,QString::fromStdString(eyeResult_->dc.status)))
       .arg(eyeResult_->dc.originalStartHz,0,'g',12).arg(eyeResult_->dc.effectiveStartHz,0,'g',12)
