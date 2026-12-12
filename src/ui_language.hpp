@@ -252,6 +252,8 @@ inline const auto &catalogEntries() {
     {"NOT_AVAILABLE", "사용할 수 없음", "利用不可"},
     {"PASS", "통과", "合格"},
     {"NOT_VALIDATED", "검증되지 않음", "未検証"},
+    {"\nGrid interval is the sampling spacing, not the final Eye Width error bound.", "\n격자 간격은 샘플 간격이며 최종 Eye Width 오차 한계가 아닙니다.", "\n格子間隔はサンプリング間隔であり、最終Eye Widthの誤差上限ではありません。"},
+    {"\nFrequency cap: Brick-wall", "\n주파수 상한: Brick-wall", "\n周波数上限: Brick-wall"},
     {"VALID", "유효", "有効"},
     {"WARNING", "경고", "警告"},
     {"STALE", "이전 결과", "旧結果"},
