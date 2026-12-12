@@ -173,7 +173,16 @@ int main() {
     rangeSettings.fftLength=8192;
     rangeSettings.samplesPerUI=8;
     rangeSettings.electrical={-0.2,0.2,100.,100.,0.,-1.,1.};
-    const auto rangeSafe=calculateEye(rangeTrace,rangeSettings);
+    Provenance eyeProvenance;
+    eyeProvenance.sourceSha256="03202-source-sha256";
+    eyeProvenance.revision="03202-revision";
+    eyeProvenance.mappingIdentity="03202-mapping";
+    eyeProvenance.settingsIdentity="03202-settings";
+    eyeProvenance.algorithm="legacy-eye-algorithm";
+    eyeProvenance.version="012_54-ac-candidate";
+    eyeProvenance.workspaceGeneration=17;
+    eyeProvenance.mappingGeneration=23;
+    const auto rangeSafe=calculateEye(rangeTrace,rangeSettings,eyeProvenance);
     check(rangeSafe.usable(),"Wide-range RX interpolation reference must be usable");
     close(rangeSafe.value->minimumReceivedV,-0.18,1e-12,"original RX minimum");
     close(rangeSafe.value->maximumReceivedV,+0.18,1e-12,"original RX maximum");
@@ -185,6 +194,37 @@ int main() {
           +0.23740838091324162,2e-12,"Fourier-interpolated RX maximum");
     close(rangeSafe.value->eyeWidthUI,0.9965043100497664,1e-10,
           "pre-fix sub-sample Eye Width golden");
+    check(rangeSafe.value->provenance.algorithm==std::string(kEyeAlgorithmName) &&
+          rangeSafe.value->provenance.version==std::string(kEyeAlgorithmVersion) &&
+          rangeSafe.provenance.algorithm==std::string(kEyeAlgorithmName) &&
+          rangeSafe.provenance.version==std::string(kEyeAlgorithmVersion),
+          "Core did not replace stale Eye algorithm provenance");
+    check(rangeSafe.value->provenance.sourceSha256==eyeProvenance.sourceSha256 &&
+          rangeSafe.value->provenance.revision==eyeProvenance.revision &&
+          rangeSafe.value->provenance.mappingIdentity==eyeProvenance.mappingIdentity &&
+          rangeSafe.value->provenance.settingsIdentity==eyeProvenance.settingsIdentity &&
+          rangeSafe.value->provenance.workspaceGeneration==17 &&
+          rangeSafe.value->provenance.mappingGeneration==23 &&
+          rangeSafe.provenance.sourceSha256==eyeProvenance.sourceSha256,
+          "Eye result did not preserve source/mapping/revision/settings identity");
+    check(rangeSafe.value->fftLength==8192 &&
+          rangeSafe.value->originalSamplesPerUI==8 &&
+          rangeSafe.value->fourierInterpolationFactor==32 &&
+          rangeSafe.value->interpolatedSamplesPerUI==256 &&
+          rangeSafe.value->rxLinearRangeValidated &&
+          rangeSafe.value->complexLinearFallbackUsed,
+          "Core Eye interpolation metadata is incomplete for the 8192-point fallback case");
+    close(rangeSafe.value->originalSampleIntervalSeconds,1./(5e9*8),1e-24,
+          "original sample interval");
+    close(rangeSafe.value->originalGridIntervalUI,1./8.,1e-15,
+          "original UI grid interval");
+    close(rangeSafe.value->interpolationGridIntervalUI,1./256.,1e-15,
+          "interpolated UI grid interval");
+    close(rangeSafe.value->interpolationGridIntervalSeconds,1./(5e9*256),1e-24,
+          "interpolated time grid interval");
+    check(rangeSafe.value->eyeWidthCalculationMethod==std::string(kEyeWidthCalculationMethod) &&
+          rangeSafe.value->thresholdCrossingMethod==std::string(kEyeThresholdCrossingMethod),
+          "Core Eye calculation method identifiers are missing");
     check(!rangeSafe.value->phaseAwareInterpolationUsed,
           "Nyquist-included case must retain complex-linear interpolation policy");
 
@@ -261,12 +301,32 @@ int main() {
               std::isfinite(result.value->maximumInterpolatedReceivedV) &&
               std::isfinite(result.value->eyeWidthUI),
               "valid FFT/Samples-per-UI range matrix failed");
+        const size_t expectedFactor=std::min<size_t>(32,(1u<<20)/fftLength);
+        check(result.value->fftLength==fftLength &&
+              result.value->originalSamplesPerUI==samplesPerUI &&
+              result.value->fourierInterpolationFactor==expectedFactor &&
+              result.value->interpolatedSamplesPerUI==samplesPerUI*expectedFactor &&
+              result.value->rxLinearRangeValidated &&
+              result.value->complexLinearFallbackUsed!=result.value->phaseAwareInterpolationUsed,
+              "FFT/Samples/UI interpolation provenance mismatch");
+        close(result.value->originalGridIntervalUI,1./double(samplesPerUI),1e-15,
+              "matrix original UI grid interval");
+        close(result.value->interpolationGridIntervalUI,
+              1./double(samplesPerUI*expectedFactor),1e-15,
+              "matrix interpolation UI grid interval");
+        close(result.value->originalSampleIntervalSeconds,
+              1./(matrix.bitRateHz*double(samplesPerUI)),1e-24,
+              "matrix original sample interval");
+        close(result.value->interpolationGridIntervalSeconds,
+              1./(matrix.bitRateHz*double(samplesPerUI*expectedFactor)),1e-24,
+              "matrix interpolation time grid interval");
       }
     }
     auto nyquistExcluded=rangeSettings;
     nyquistExcluded.analysisStopHz=19.995e9;
     const auto phaseAware=calculateEye(rangeTrace,nyquistExcluded);
     check(phaseAware.usable() && phaseAware.value->phaseAwareInterpolationUsed &&
+          !phaseAware.value->complexLinearFallbackUsed &&
           std::isfinite(phaseAware.value->minimumInterpolatedReceivedV) &&
           std::isfinite(phaseAware.value->maximumInterpolatedReceivedV),
           "Nyquist-excluded constant-phase case did not use phase-aware interpolation and validate RX extrema");
@@ -427,7 +487,7 @@ int main() {
     brokenBracket.transfer.back()*=std::polar(1.,0.6);
     const auto broken=calculateEye(brokenBracket,offGrid);
     check(broken.usable() && broken.value->phaseSlopeDelaySeconds.has_value() &&
-          !broken.value->phaseAwareInterpolationUsed &&
+          !broken.value->phaseAwareInterpolationUsed && broken.value->complexLinearFallbackUsed &&
           std::isfinite(broken.value->minimumInterpolatedReceivedV) &&
           std::isfinite(broken.value->maximumInterpolatedReceivedV),
           "off-grid phase-break complex-linear fallback validates RX extrema");
