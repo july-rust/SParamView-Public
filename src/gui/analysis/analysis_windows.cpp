@@ -2657,7 +2657,7 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
      <<"# low_max_mv,"<<n(d.maximumLowV*1000)<<"\n"
      <<"# min_received_mv,"<<n(d.minimumReceivedV*1000)<<"\n"
      <<"# max_received_mv,"<<n(d.maximumReceivedV*1000)<<"\n"
-     <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n"
+     <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n";
   for(const auto &field:eyeExportFields(d)) {
     out<<"# "<<field.key<<",";
     if(field.quote) out<<safe(field.value.toStdString());
