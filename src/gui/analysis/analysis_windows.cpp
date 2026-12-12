@@ -1881,7 +1881,10 @@ bool AnalysisWindow::saveIldCsv(const QString &name) {
     if(!trimmed.isEmpty() && QStringLiteral("=+-@").contains(trimmed.front()))v.prepend(QLatin1Char('\''));
     return QStringLiteral("\"")+v+QStringLiteral("\"");
   };
+  out<<"# source_sha256,"<<safe(ildProvenance_.sourceSha256)<<"\n"
+     <<"# revision,"<<safe(ildProvenance_.revision)<<"\n"
      <<"# mapping,"<<safe(ildProvenance_.mappingIdentity)<<"\n"
+     <<"# settings_identity,"<<safe(ildProvenance_.settingsIdentity)<<"\n"
      <<"# parameter,"<<safe(d.parameter)<<"\n"
      <<"# algorithm,"<<safe(ildProvenance_.algorithm)<<"\n"
      <<"# algorithm_version,"<<safe(ildProvenance_.version)<<"\n"
@@ -2193,7 +2196,10 @@ bool AnalysisWindow::saveIcnCsv(const QString &name) {
     return QStringLiteral("\"")+v+QStringLiteral("\"");
   };
   const auto n=[](double v){return QString::number(v,'g',17);};
+  out<<"# source_sha256,"<<safe(icnProvenance_.sourceSha256)<<"\n"
+     <<"# revision,"<<safe(icnProvenance_.revision)<<"\n"
      <<"# mapping,"<<safe(icnProvenance_.mappingIdentity)<<"\n"
+     <<"# settings_identity,"<<safe(icnProvenance_.settingsIdentity)<<"\n"
      <<"# algorithm,"<<safe(icnProvenance_.algorithm)<<"\n"
      <<"# version,"<<safe(icnProvenance_.version)<<"\n"
      <<"# model,"<<safe(d.model)<<"\n"
@@ -2208,6 +2214,8 @@ bool AnalysisWindow::saveIcnCsv(const QString &name) {
      <<"# tx_peak_to_peak_v,"<<n(d.settings.txPeakToPeakV)<<"\n"
      <<"# rise_time_10_90_s,"<<n(d.settings.riseTimeSeconds)<<"\n"
      <<"# rx_bandwidth_hz,"<<n(d.settings.rxBandwidthHz)<<"\n"
+     <<"# workspace_generation,"<<qulonglong(icnProvenance_.workspaceGeneration)<<"\n"
+     <<"# mapping_generation,"<<qulonglong(icnProvenance_.mappingGeneration)<<"\n"
      <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n"
      <<"# actual_start_hz,"<<n(d.actualStartHz)<<"\n"
      <<"# actual_stop_hz,"<<n(d.actualStopHz)<<"\n"
