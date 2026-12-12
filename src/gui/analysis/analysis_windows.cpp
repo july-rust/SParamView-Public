@@ -2452,13 +2452,16 @@ void AnalysisWindow::renderEyeMetrics() {
   eyeMetrics_->setText(assumption+dcText+sparamview::ui_language::textFor(this,QStringLiteral("Coupling model: %1 (not physical topology proof)\n")).arg(sparamview::ui_language::textFor(this,QString::fromStdString(d.dc.couplingModel)))+acText+longText+sparamview::ui_language::textFor(this,QStringLiteral(
     "Simulated Channel Eye — Not Measured / Not PHY Compliance\n"
     "Height %1 mV | Width %2 ps (%3 UI) | Max-height phase %4 UI | Frame alignment %5 ps\n"
-    "Low maximum %6 mV | High minimum %7 mV | Received [%8, %9] mV\n"
-    "Bit rate %10 Gbps | Reference %11 GHz | Analysis cap %12 GHz"))
+    "Low maximum %6 mV | High minimum %7 mV\n"
+    "Original RX samples [%8, %9] mV | Fourier-interpolated RX [%10, %11] mV\n"
+    "Bit rate %12 Gbps | Reference %13 GHz | Analysis cap %14 GHz"))
     .arg(d.eyeHeightV*1000,0,'g',7).arg(d.eyeWidthSeconds*1e12,0,'g',7)
     .arg(d.eyeWidthUI,0,'g',7).arg(d.samplingPhaseUI,0,'g',7)
     .arg(d.estimatedDelaySeconds*1e12,0,'g',7)
     .arg(d.maximumLowV*1000,0,'g',7).arg(d.minimumHighV*1000,0,'g',7)
     .arg(d.minimumReceivedV*1000,0,'g',7).arg(d.maximumReceivedV*1000,0,'g',7)
+    .arg(d.minimumInterpolatedReceivedV*1000,0,'g',7)
+    .arg(d.maximumInterpolatedReceivedV*1000,0,'g',7)
     .arg(d.bitRateHz/1e9,0,'g',7).arg(d.referenceFrequencyHz/1e9,0,'g',7)
     .arg(d.analysisStopHz/1e9,0,'g',7)+
     sparamview::ui_language::textFor(this,QStringLiteral("\nAbsolute transit delay: NOT QUALIFIED; frame alignment is circular."))+
@@ -2574,6 +2577,11 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
      <<"# rx_threshold_mv,"<<n(eyeSettings.electrical.rxThresholdV*1000)<<"\n"
      <<"# rx_input_min_mv,"<<n(eyeSettings.electrical.rxInputMinimumV*1000)<<"\n"
      <<"# rx_input_max_mv,"<<n(eyeSettings.electrical.rxInputMaximumV*1000)<<"\n"
+     <<"# rx_range_tolerance_mv,"<<n(si::channel::kEyeRxRangeToleranceV*1000)<<"\n"
+     <<"# original_rx_min_mv,"<<n(d.minimumReceivedV*1000)<<"\n"
+     <<"# original_rx_max_mv,"<<n(d.maximumReceivedV*1000)<<"\n"
+     <<"# interpolated_rx_min_mv,"<<n(d.minimumInterpolatedReceivedV*1000)<<"\n"
+     <<"# interpolated_rx_max_mv,"<<n(d.maximumInterpolatedReceivedV*1000)<<"\n"
      <<"# eye_height_mv,"<<n(d.eyeHeightV*1000)<<"\n"
      <<"# eye_width_ui,"<<n(d.eyeWidthUI)<<"\n"
      <<"# eye_width_ps,"<<n(d.eyeWidthSeconds*1e12)<<"\n"
@@ -2634,6 +2642,12 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
     "Bit rate: %6 Gbps | Reference: %7 GHz | Cap: %8 GHz"));
   const QString inputMode=eyeProvenance_.settingsIdentity.ends_with("|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp")?
     QStringLiteral("\nAUTO PREVIEW: assumed 400 mVpp / matched Zref / PRBS7; not actual PHY settings."):QStringLiteral("\nMANUAL SETTINGS");
+  const QString rangeSummary=sparamview::ui_language::textFor(this,QStringLiteral(
+    "\nOriginal RX samples [%1, %2] mV | Fourier-interpolated RX [%3, %4] mV"))
+    .arg(eyeResult_->minimumReceivedV*1000,0,'g',9)
+    .arg(eyeResult_->maximumReceivedV*1000,0,'g',9)
+    .arg(eyeResult_->minimumInterpolatedReceivedV*1000,0,'g',9)
+    .arg(eyeResult_->maximumInterpolatedReceivedV*1000,0,'g',9);
   const QString labeled=caption.arg(eyeSourceFilename_,
      QString::fromStdString(eyeProvenance_.revision),
      QString::fromStdString(eyeResult_->victimId),
@@ -2641,7 +2655,7 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
      QString::fromStdString(eyeProvenance_.sourceSha256),
      QString::number(eyeResult_->bitRateHz/1e9,'g',7),
      QString::number(eyeResult_->referenceFrequencyHz/1e9,'g',7),
-     QString::number(eyeResult_->analysisStopHz/1e9,'g',7))+sparamview::ui_language::textFor(this,inputMode)+
+     QString::number(eyeResult_->analysisStopHz/1e9,'g',7))+sparamview::ui_language::textFor(this,inputMode)+rangeSummary+
     sparamview::ui_language::textFor(this,QStringLiteral("\nDC: %1 | Original %2 Hz | Effective %3 Hz | %4"))
       .arg(sparamview::ui_language::textFor(this,QString::fromStdString(eyeResult_->dc.status)))
       .arg(eyeResult_->dc.originalStartHz,0,'g',12).arg(eyeResult_->dc.effectiveStartHz,0,'g',12)
@@ -2670,6 +2684,11 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
   p.end();
   output.setText(QStringLiteral("AbsoluteDelayStatus"),QStringLiteral("NOT_QUALIFIED"));
   output.setText(QStringLiteral("FrameAlignmentPs"),QString::number(eyeResult_->estimatedDelaySeconds*1e12,'g',17));
+  output.setText(QStringLiteral("OriginalRxMinimumMv"),QString::number(eyeResult_->minimumReceivedV*1000,'g',17));
+  output.setText(QStringLiteral("OriginalRxMaximumMv"),QString::number(eyeResult_->maximumReceivedV*1000,'g',17));
+  output.setText(QStringLiteral("InterpolatedRxMinimumMv"),QString::number(eyeResult_->minimumInterpolatedReceivedV*1000,'g',17));
+  output.setText(QStringLiteral("InterpolatedRxMaximumMv"),QString::number(eyeResult_->maximumInterpolatedReceivedV*1000,'g',17));
+  output.setText(QStringLiteral("RxRangeToleranceMv"),QString::number(si::channel::kEyeRxRangeToleranceV*1000,'g',17));
   output.setText(QStringLiteral("UnmeasuredDCStatus"),eyeResult_->dc.originalStartHz>0?QStringLiteral("BELOW_BAND_UNIDENTIFIABLE"):QStringLiteral("MEASURED_DC_PRESENT"));
   output.setText(QStringLiteral("SourceSHA256"),
                  QString::fromStdString(eyeProvenance_.sourceSha256));

@@ -9,6 +9,7 @@ on:
       - 'tests/channel_analysis/eye_tests.cpp'
       - 'tests/audit031_02/**'
       - 'tests/audit031/**'
+      - 'tests/audit032_01/**'
       - '.github/workflows/audit-031-02-eye.yml'
 permissions:
   contents: read
@@ -28,11 +29,25 @@ jobs:
       - name: Build Eye core and independent probe
         run: |
           cmake -S . -B build-031-02 -DSI_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-031-02 --target si_eye_tests si_eye_031_02_probe -j2
+          cmake --build build-031-02 --target si_eye_tests si_eye_031_02_probe si_eye_032_01_probe -j2
           ctest --test-dir build-031-02 -R '^channel_eye_numerics$' --output-on-failure
       - name: Independent high-resolution Eye width and phase interpolation reference
         run: |
           python tests/audit031_02/qualify.py --probe build-031-02/si_eye_031_02_probe --out build-031-02/evidence
+      - name: Independent NumPy RX range and Fourier interpolation oracle
+        run: python tests/audit032_01/qualify_rx_range.py --probe build-031-02/si_eye_032_01_probe
+      - name: Validate EN/KR/JP localization catalog
+        run: python tests/check_localization_catalog.py
+      - name: Install Qt for Eye GUI regression
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev fonts-nanum fonts-noto-cjk
+      - name: Build Eye GUI regression target
+        run: |
+          cmake -S . -B build-031-02 -DSI_BUILD_GUI=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-031-02 --target si_channel_gui_tests --parallel 2
+      - name: Run Eye GUI RX range and export regressions
+        run: ctest --test-dir build-031-02 -R '^channel_analysis_window_lifecycle$' --output-on-failure
       - name: Validate pinned measured TE Connectivity S4P
         run: |
           curl --fail --location --retry 2 --silent --show-error 'https://raw.githubusercontent.com/savob/statopt-python/1cf410350d1c57b4a785bbcade99bc0e51e074a6/channels/TEC_Whisper27in_THRU_G14G15_07202016.s4p' -o "$RUNNER_TEMP/measured.s4p"

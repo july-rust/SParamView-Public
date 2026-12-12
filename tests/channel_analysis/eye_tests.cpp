@@ -9,6 +9,7 @@
 #include <limits>
 #include <numbers>
 #include <stdexcept>
+#include <string>
 using namespace si;
 using namespace si::channel;
 namespace {
@@ -24,6 +25,10 @@ template<class Fn> void reject(Fn fn,const char *why) {
   try {fn();} catch(const Error&) {caught=true;}
   check(caught,why);
 }
+template<class Fn> std::string rejectMessage(Fn fn,const char *why) {
+  try {fn();} catch(const Error &error) {return error.what();}
+  throw std::runtime_error(why);
+}
 ComplexTrace thru(double fmax=16e9, double delaySeconds=0,
                   double gain=1, bool differential=true) {
   ComplexTrace t;
@@ -35,6 +40,18 @@ ComplexTrace thru(double fmax=16e9, double delaySeconds=0,
     t.transfer.push_back(gain*std::polar(1.,-2*std::acos(-1.)*f*delaySeconds));
   }
   return t;
+}
+ComplexTrace constantGainTrace(double gain) {
+  ComplexTrace trace;
+  trace.parameter="Sdd21";
+  trace.stimulusOhm=trace.responseOhm=100.;
+  trace.frequencyHz.reserve(8001);
+  trace.transfer.reserve(8001);
+  for(size_t i=0;i<=8000;++i) {
+    trace.frequencyHz.push_back(double(i)*10e6);
+    trace.transfer.emplace_back(gain,0.);
+  }
+  return trace;
 }
 ComplexTrace gridAlignedDelay(const EyeSettings &s, double delaySeconds) {
   ComplexTrace t;
@@ -143,6 +160,116 @@ int main() {
       1e-10,"ideal sub-sample width oracle");
     check(std::abs(ideal.value->eyeWidthUI-1.0)<=0.01,
           "ideal Through retains a near-one-UI eye opening");
+
+    close(kEyeRxRangeToleranceV,1e-10,0.,"documented absolute RX range tolerance");
+
+    // 032_01: the discrete RX samples fit ±200 mV, but the full Fourier
+    // interpolation used by Eye Width reaches beyond both declared limits.
+    const auto rangeTrace=constantGainTrace(0.9);
+    auto rangeSettings=exact();
+    rangeSettings.bitRateHz=5e9;
+    rangeSettings.referenceFrequencyHz=2.5e9;
+    rangeSettings.analysisStopHz=20e9;
+    rangeSettings.fftLength=8192;
+    rangeSettings.samplesPerUI=8;
+    rangeSettings.electrical={-0.2,0.2,100.,100.,0.,-1.,1.};
+    const auto rangeSafe=calculateEye(rangeTrace,rangeSettings);
+    check(rangeSafe.usable(),"Wide-range RX interpolation reference must be usable");
+    close(rangeSafe.value->minimumReceivedV,-0.18,1e-12,"original RX minimum");
+    close(rangeSafe.value->maximumReceivedV,+0.18,1e-12,"original RX maximum");
+    close(rangeSafe.value->eyeHeightV,0.36,1e-12,
+          "existing Eye Height definition remains unchanged");
+    close(rangeSafe.value->minimumInterpolatedReceivedV,
+          -0.23635116080345667,2e-12,"Fourier-interpolated RX minimum");
+    close(rangeSafe.value->maximumInterpolatedReceivedV,
+          +0.23740838091324162,2e-12,"Fourier-interpolated RX maximum");
+    close(rangeSafe.value->eyeWidthUI,0.9965043100497664,1e-10,
+          "pre-fix sub-sample Eye Width golden");
+    check(!rangeSafe.value->phaseAwareInterpolationUsed,
+          "Nyquist-included case must retain complex-linear interpolation policy");
+
+    auto upperOnly=rangeSettings;
+    upperOnly.electrical.rxInputMinimumV=-0.3;
+    upperOnly.electrical.rxInputMaximumV=+0.2;
+    const auto upperError=rejectMessage([&]{(void)calculateEye(rangeTrace,upperOnly);},
+      "upper-only Fourier RX overflow was accepted");
+    check(upperError.find("Fourier-interpolated RX waveform")!=std::string::npos &&
+          upperError.find("[-300, 200] mV")!=std::string::npos &&
+          upperError.find("actual minimum")!=std::string::npos &&
+          upperError.find("maximum")!=std::string::npos,
+          "upper-only RX diagnostic omitted declared range or actual extrema");
+    auto lowerOnly=rangeSettings;
+    lowerOnly.electrical.rxInputMinimumV=-0.2;
+    lowerOnly.electrical.rxInputMaximumV=+0.3;
+    reject([&]{(void)calculateEye(rangeTrace,lowerOnly);},
+           "lower-only Fourier RX overflow was accepted");
+    auto bothSides=rangeSettings;
+    bothSides.electrical.rxInputMinimumV=-0.2;
+    bothSides.electrical.rxInputMaximumV=+0.2;
+    reject([&]{(void)calculateEye(rangeTrace,bothSides);},
+           "two-sided Fourier RX overflow was accepted");
+    auto asymmetric=rangeSettings;
+    asymmetric.electrical.rxInputMinimumV=-0.24;
+    asymmetric.electrical.rxInputMaximumV=+0.25;
+    check(calculateEye(rangeTrace,asymmetric).usable(),
+          "asymmetric RX range containing the full interpolated waveform rejected");
+
+    // The exact interpolated extrema are inclusive. A half-tolerance excursion
+    // is accepted; an excursion beyond the same absolute tolerance is rejected.
+    auto exactBoundary=rangeSettings;
+    exactBoundary.electrical.rxInputMinimumV=rangeSafe.value->minimumInterpolatedReceivedV;
+    exactBoundary.electrical.rxInputMaximumV=rangeSafe.value->maximumInterpolatedReceivedV;
+    check(calculateEye(rangeTrace,exactBoundary).usable(),
+          "exact Fourier-interpolated RX range boundary rejected");
+    auto withinTolerance=exactBoundary;
+    withinTolerance.electrical.rxInputMinimumV+=0.5*kEyeRxRangeToleranceV;
+    withinTolerance.electrical.rxInputMaximumV-=0.5*kEyeRxRangeToleranceV;
+    check(calculateEye(rangeTrace,withinTolerance).usable(),
+          "RX range excursion within shared absolute tolerance rejected");
+    auto beyondUpperTolerance=exactBoundary;
+    beyondUpperTolerance.electrical.rxInputMaximumV-=2*kEyeRxRangeToleranceV;
+    reject([&]{(void)calculateEye(rangeTrace,beyondUpperTolerance);},
+           "RX upper excursion beyond shared tolerance accepted");
+    auto beyondLowerTolerance=exactBoundary;
+    beyondLowerTolerance.electrical.rxInputMinimumV+=2*kEyeRxRangeToleranceV;
+    reject([&]{(void)calculateEye(rangeTrace,beyondLowerTolerance);},
+           "RX lower excursion beyond shared tolerance accepted");
+    auto originalOutOfRange=rangeSettings;
+    originalOutOfRange.electrical.rxInputMaximumV=
+      rangeSafe.value->maximumReceivedV-2*kEyeRxRangeToleranceV;
+    const auto originalError=rejectMessage(
+      [&]{(void)calculateEye(rangeTrace,originalOutOfRange);},
+      "original sampled RX range check was removed");
+    check(originalError.find("Original RX waveform")!=std::string::npos &&
+          originalError.find("maximum")!=std::string::npos,
+          "original RX range diagnostic did not identify the discrete waveform");
+
+    // Exercise every valid FFT/Samples-per-UI pairing. The engine requires
+    // at least 32 PRBS symbols, so combinations below that ratio are invalid.
+    for(size_t fftLength:{size_t(1024),size_t(2048),size_t(4096),size_t(8192),
+                          size_t(16384),size_t(32768),size_t(65536)}) {
+      for(size_t samplesPerUI:{size_t(8),size_t(16),size_t(32),size_t(64),size_t(128)}) {
+        if(fftLength/samplesPerUI<32) continue;
+        auto matrix=rangeSettings;
+        matrix.fftLength=fftLength;
+        matrix.samplesPerUI=samplesPerUI;
+        matrix.electrical.rxInputMinimumV=-1.;
+        matrix.electrical.rxInputMaximumV=+1.;
+        const auto result=calculateEye(rangeTrace,matrix);
+        check(result.usable() &&
+              std::isfinite(result.value->minimumInterpolatedReceivedV) &&
+              std::isfinite(result.value->maximumInterpolatedReceivedV) &&
+              std::isfinite(result.value->eyeWidthUI),
+              "valid FFT/Samples-per-UI range matrix failed");
+      }
+    }
+    auto nyquistExcluded=rangeSettings;
+    nyquistExcluded.analysisStopHz=19.995e9;
+    const auto phaseAware=calculateEye(rangeTrace,nyquistExcluded);
+    check(phaseAware.usable() && phaseAware.value->phaseAwareInterpolationUsed &&
+          std::isfinite(phaseAware.value->minimumInterpolatedReceivedV) &&
+          std::isfinite(phaseAware.value->maximumInterpolatedReceivedV),
+          "Nyquist-excluded constant-phase case did not use phase-aware interpolation and validate RX extrema");
     // A two-pole low-pass can produce an opening whose midpoint is just
     // before phase zero while the actual valid interval overlaps the central
     // decision-phase range. Both crossings must be retained.
@@ -292,19 +419,25 @@ int main() {
       bracket.transfer.push_back(0.9*std::polar(1.,-2.*std::numbers::pi*hz*250e-12));
     }
     const auto validBracket=calculateEye(bracket,offGrid);
-    check(validBracket.usable() && validBracket.value->phaseAwareInterpolationUsed,
-          "off-grid cap with qualified upper endpoint uses phase interpolation");
+    check(validBracket.usable() && validBracket.value->phaseAwareInterpolationUsed &&
+          std::isfinite(validBracket.value->minimumInterpolatedReceivedV) &&
+          std::isfinite(validBracket.value->maximumInterpolatedReceivedV),
+          "off-grid cap with qualified upper endpoint uses phase interpolation and validates RX extrema");
     auto brokenBracket=bracket;
     brokenBracket.transfer.back()*=std::polar(1.,0.6);
     const auto broken=calculateEye(brokenBracket,offGrid);
     check(broken.usable() && broken.value->phaseSlopeDelaySeconds.has_value() &&
-          !broken.value->phaseAwareInterpolationUsed,
-          "off-grid cap with phase break at upper endpoint falls back");
+          !broken.value->phaseAwareInterpolationUsed &&
+          std::isfinite(broken.value->minimumInterpolatedReceivedV) &&
+          std::isfinite(broken.value->maximumInterpolatedReceivedV),
+          "off-grid phase-break complex-linear fallback validates RX extrema");
     brokenBracket.transfer.back()={0.,0.};
     const auto nullBracket=calculateEye(brokenBracket,offGrid);
     check(nullBracket.usable() && nullBracket.value->phaseSlopeDelaySeconds.has_value() &&
-          !nullBracket.value->phaseAwareInterpolationUsed,
-          "off-grid cap with null upper endpoint falls back");
+          !nullBracket.value->phaseAwareInterpolationUsed &&
+          std::isfinite(nullBracket.value->minimumInterpolatedReceivedV) &&
+          std::isfinite(nullBracket.value->maximumInterpolatedReceivedV),
+          "off-grid null-endpoint complex-linear fallback validates RX extrema");
     // 4.5 Gb/s / 2.25 GHz / 10 GHz with fully supplied user electrical input.
     auto m=s;
     m.bitRateHz=4.5e9;
@@ -586,6 +719,9 @@ int main() {
     close(std::sqrt(mse/acRef.value->receivedV.size()),0,0.004,"AC coupling waveform RMSE");
     close(acEx.value->eyeHeightV,acRef.value->eyeHeightV,0.004,"AC coupling height comparison");
     close(acEx.value->eyeWidthUI,acRef.value->eyeWidthUI,0.01,"AC coupling width comparison");
+    check(std::isfinite(acEx.value->minimumInterpolatedReceivedV) &&
+          std::isfinite(acEx.value->maximumInterpolatedReceivedV),
+          "AC-coupled interpolated RX extrema must remain finite");
     // Analytic H(f) evaluated on the exact FFT grid, with independent direct
     // inverse DFT and explicit pattern convolution, not production interpolation.
     auto modelSettings=echo;modelSettings.analysisStopHz=10e9;
@@ -723,6 +859,12 @@ int main() {
       const auto manualEye=calculateEye(autoTrace,explicitSettings);
       close(autoEye.value->eyeHeightV,manualEye.value->eyeHeightV,1e-12,"auto/manual Eye height");
       close(autoEye.value->eyeWidthUI,manualEye.value->eyeWidthUI,1e-12,"auto/manual Eye width");
+      close(autoEye.value->minimumInterpolatedReceivedV,
+            manualEye.value->minimumInterpolatedReceivedV,1e-12,
+            "auto/manual interpolated RX minimum");
+      close(autoEye.value->maximumInterpolatedReceivedV,
+            manualEye.value->maximumInterpolatedReceivedV,1e-12,
+            "auto/manual interpolated RX maximum");
       close(autoEye.value->bitRateHz,4.5e9,0,"assumed rate cap");
       auto amplitude=automatic;amplitude.electrical.txLowV*=1.1;amplitude.electrical.txHighV*=1.1;
       close(calculateEye(autoTrace,amplitude).value->eyeHeightV,
