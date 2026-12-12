@@ -1464,6 +1464,9 @@ int main(int argc, char **argv) {
                             rxRangeCache->meta().sha256,1,1};
     });
     manager.setContext(rxRangeContext);
+    auto *rxRangeDirection=eye->findChild<QComboBox *>("analysisDirection");
+    check(rxRangeDirection,"032_01 Eye direction control missing");
+    rxRangeDirection->setCurrentIndex(0); // The prior GUI test leaves the shared control in Reverse.
     auto *fftLength=eye->findChild<QComboBox *>("eyeFftLength");
     auto *samplesPerUi=eye->findChild<QComboBox *>("eyeSamplesPerUi");
     auto *pattern=eye->findChild<QComboBox *>("eyePattern");
