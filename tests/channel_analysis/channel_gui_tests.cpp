@@ -1479,6 +1479,10 @@ int main(int argc, char **argv) {
     for(int i=0;i<electricalNames.size();++i)
       eye->findChild<QLineEdit *>(electricalNames[i])->setText(wideRxRange[i]);
     eye->runButton()->click();drain(manager.scheduler());
+    auto *rxRangeBaselineStatus=eye->findChild<QLabel *>("analysisStatus");
+    if(eye->status()!=S::Warning)
+      std::cerr<<"032_01 wide-range baseline status="<<static_cast<int>(eye->status())
+        <<" diagnostic="<<(rxRangeBaselineStatus?rxRangeBaselineStatus->text().toStdString():"<missing>")<<std::endl;
     check(eye->status()==S::Warning,"032_01 wide-range differential Eye baseline failed");
     check(metrics->text().contains(QStringLiteral("Original RX samples")) &&
           metrics->text().contains(QStringLiteral("Fourier-interpolated RX")),

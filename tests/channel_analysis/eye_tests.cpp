@@ -161,6 +161,8 @@ int main() {
     check(std::abs(ideal.value->eyeWidthUI-1.0)<=0.01,
           "ideal Through retains a near-one-UI eye opening");
 
+    close(kEyeRxRangeToleranceV,1e-10,0.,"documented absolute RX range tolerance");
+
     // 032_01: the discrete RX samples fit ±200 mV, but the full Fourier
     // interpolation used by Eye Width reaches beyond both declared limits.
     const auto rangeTrace=constantGainTrace(0.9);
