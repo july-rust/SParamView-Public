@@ -163,7 +163,6 @@ private:
   QWidget *eyeGraph_ = nullptr;
   EyeSourceProvider eyeProvider_;
   std::shared_ptr<const si::channel::EyeData> eyeResult_;
-  si::channel::Provenance eyeProvenance_;
   QString eyeSourceFilename_;
   QString statusDetailsSource_;
   bool summaryStatus_ = false;

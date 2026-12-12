@@ -916,3 +916,23 @@ v1.4.7 evaluates Eye Width from the periodic received waveform on a bounded Four
 When measured phase passes the strict linear-phase qualification, the engine may remove the qualified delay, interpolate and restore the phase. It uses the upper bracketing source sample for an off-grid analysis cap. The phase-aware path is disabled when the cap includes discrete Nyquist; complex-linear interpolation remains the fallback. Existing sampled Eye Height, DC conditioning and analysis-cap behavior are unchanged.
 
 The diagnostics identify the sub-sample Width method, state whether phase-aware interpolation was actually used, and explain FFT/UI, the Brick-wall analysis cap and the band-limited simulation assumption. These results are simulated NRZ engineering references, not measured BER or PHY compliance. See the [v1.4.7 release notes](Release_1.4.7.md) and [independent numerical qualification](qualification/031_02_Eye_Accuracy_Qualification.md).
+
+
+Eye CSV and PNG exports use the Core `EyeData` result as the source of calculation metadata. Both formats carry the same canonical metadata keys for application version, algorithm name/version, FFT length, original samples/UI and sample interval, the actual Fourier interpolation factor, interpolated samples/UI, grid intervals, width/crossing methods, phase-aware status and delays, complex-linear fallback, analysis cap, original/interpolated RX extrema, RX range validation, and the existing source/mapping/revision/settings identities. The legacy CSV `width_resolution_ui` key now correctly represents the **Fourier interpolation grid interval**; `original_grid_interval_ui` records the original \(1/M\) sample grid separately. The original `samples_per_ui` field remains available.
+
+For v1.4.7, the Application Version is `1.4.7`, the Algorithm Name is `Phase-preserving deterministic NRZ Eye`, and the Algorithm Version is `031_02-sub-sample-phase-aware-v1`. The algorithm version identifies the numerical Eye calculation path and is independent of the application version.
+
+For \(M\) original samples/UI and the actual Core interpolation factor \(K\):
+
+\[
+\Delta t_{\mathrm{original}}=\frac{1}{R_b M},\qquad
+\Delta UI_{\mathrm{original}}=\frac{1}{M},\qquad
+\Delta UI_{\mathrm{interpolated}}=\frac{1}{M K},\qquad
+\Delta t_{\mathrm{interpolated}}=\frac{1}{R_b M K}.
+\]
+
+The Core uses \(K=32\) for FFT lengths through 32768 and \(K=16\) for FFT length 65536. For example, at 5 Gb/s and 32 samples/UI, the original grid is 0.03125 UI with a 6.25 ps sample interval. FFT 8192 or 32768 gives a 0.0009765625 UI / 0.1953125 ps interpolation grid; FFT 65536 gives a 0.001953125 UI / 0.390625 ps grid.
+
+**The interpolation grid interval is not the final Eye Width error or accuracy bound.** The engine linearly refines each threshold crossing between adjacent fine-grid signed margins, so the reported width is not restricted to integer multiples of the grid interval. The exported method identifiers make this calculation path explicit.
+
+A numeric `actual_interpolation_delay_ps` is present only when phase-aware interpolation was actually applied; `NOT_APPLIED` is distinct from an applied zero delay. `phase_slope_delay_ps` uses `NOT_AVAILABLE` when no qualified estimate exists. `complex_linear_fallback_used` explicitly records the fallback path. `rx_linear_range_validation_status=PASS` is emitted only after both original and Fourier-interpolated RX waveforms pass the Core range check. These metadata additions do not change the project file format or the existing numerical data rows.
