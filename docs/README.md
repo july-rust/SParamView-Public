@@ -1,14 +1,14 @@
 # SParamView documentation / 문서 색인
 
-**v1.4.6 release notes / 릴리즈 노트:** [v1.4.6](Release_1.4.6.md).
+**v1.4.7 release notes / 릴리즈 노트:** [v1.4.7](Release_1.4.7.md).
 
-**Version documented / 문서 적용 버전:** [v1.4.6](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.6). [Latest published release / 최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest). Previous tags and original release assets remain immutable.
+**Version documented / 문서 적용 버전:** [v1.4.7](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.7). [Latest published release / 최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest). Previous tags and original release assets remain immutable.
 
 ## Current user documentation / 현재 사용자 문서
 
 - [English User Guide](USER_GUIDE_EN.md) · [한국어 사용자 설명서](USER_GUIDE_KO.md)
 - [English README](../README_EN.md) · [한국어 README](../README_KO.md)
-- [v1.4.6 release notes](Release_1.4.6.md) · [v1.4.5 release notes](Release_1.4.5.md) · [v1.4.4 historical notes](Release_1.4.4.md) · [021 qualification](021_Source_Cache_Integrity.md) · [Revision History](Revision_History.md)
+- [v1.4.7 release notes](Release_1.4.7.md) · [v1.4.6 release notes](Release_1.4.6.md) · [v1.4.5 release notes](Release_1.4.5.md) · [v1.4.4 historical notes](Release_1.4.4.md) · [021 qualification](021_Source_Cache_Integrity.md) · [Revision History](Revision_History.md)
 - [v1.4.3 final record](Final_Release_1.4.3.md) (historical)
 - [Temporary cache policy](Temporary_Cache_Cleanup.md) · [Screenshot provenance](images/README.md)
 - [Examples and synthetic fixture provenance](../examples/README.txt)

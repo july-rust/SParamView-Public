@@ -382,6 +382,20 @@ class ReleaseSafety(unittest.TestCase):
             self.assertTrue(all(len(call.args) == 1 for call in api.call_args_list))
             gh.assert_not_called()
 
+    def test_031_05_v147_release_inherits_required_package_gates(self):
+        self.assertIn('1.4.7', publisher.ORIGINAL_019_REPLAY_RELEASES)
+        self.assertIn('1.4.7', publisher.QT_SOURCE_VERIFIED_RELEASES)
+        self.assertIn('1.4.7', publisher.NATIVE_STARTUP_VERIFIED_RELEASES)
+
+    def test_031_05_v146_predecessor_snapshot_is_pinned(self):
+        root = Path(__file__).resolve().parents[1]
+        entry = json.loads((root/'docs/qualification/031_05_v146_predecessor.json').read_text(encoding='utf-8'))
+        self.assertEqual(entry['tag'], 'v1.4.6')
+        self.assertEqual(entry['release_id'], 474858857)
+        self.assertEqual(entry['ref']['sha'], '7947e81808b9ab3729b2f4734bcdd0a2b913c0d6')
+        self.assertEqual(len(entry['assets']), 26)
+        self.assertTrue(all(asset['digest'].startswith('sha256:') for asset in entry['assets']))
+
     def test_documentation_current_release_links_and_artifacts(self):
         """The release version cannot advance without synchronized user docs.
 

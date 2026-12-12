@@ -1,6 +1,6 @@
-# SParamView v1.4.6
+# SParamView v1.4.7
 
-[v1.4.6 다운로드](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.6) · [v1.4.6 릴리즈 노트](docs/Release_1.4.6.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [전체 문서](docs/README.md)
+[v1.4.7 다운로드](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.7) · [v1.4.7 릴리즈 노트](docs/Release_1.4.7.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [전체 문서](docs/README.md)
 
 SParamView는 Touchstone S-parameter 데이터를 열고 채널 기준으로 분석하는 C++20 / Qt 6 데스크톱 프로그램입니다.
 
@@ -27,6 +27,13 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 - [전체 변경 이력](docs/Revision_History.md)
 - [개발 이력 (COM 보류)](docs/Channel_Analysis_Development_Plan.md)
 - [v1.4.0 개발 이력 및 012_62 마무리](docs/Development_Plan_012_v1.4.0.md)
+
+### v1.4.7 변경 사항
+
+- 제한된 Fourier Sub-sample 보간과 임계값 교차점 보정을 통해 NRZ Eye Width 계산 정밀도를 개선합니다. 선형 위상이 엄격히 검증된 경우 위상 인지 보간을 사용하고, 조건을 충족하지 않으면 복소 선형 보간으로 Fallback합니다.
+- Eye 진단에 실제 위상 보간 사용 여부, FFT/UI 및 Brick-wall 시뮬레이션 한계를 명확히 표시하고 EN/KR/JP 표현을 정리했습니다.
+- 숨겨진 TDR Reflection CheckBox의 Qt 소유권 결함을 수정했습니다. 기존 Eye Height, TDR, ILD 및 ICN 수치 동작은 유지합니다.
+- [릴리즈 노트](docs/Release_1.4.7.md) · [독립 Eye 수치 검증](docs/qualification/031_02_Eye_Accuracy_Qualification.md).
 
 ### v1.4.6 변경 사항
 
@@ -69,9 +76,9 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 
 **적용 범위:** 엔지니어링 참고용입니다. COM은 개발 보류되어 메뉴에 없으며 IEEE/SNIA/MIPI 적합성, 측정 BER, 모든 물리 장치/HiDPI 검증을 보증하지 않습니다.
 
-## 이 소스의 배포 버전 — v1.4.6
+## 이 소스의 배포 버전 — v1.4.7
 
-[**v1.4.6 다운로드 및 체크섬**](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.6) · [릴리즈 노트](docs/Release_1.4.6.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest)
+[**v1.4.7 다운로드 및 체크섬**](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.7) · [릴리즈 노트](docs/Release_1.4.7.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest)
 
 - **v1.3.5:** Mapping CSV v3로 스프레드시트 재저장 시 텍스트 손실을 수정하고 가져오기 성공 안내를 갱신합니다. 별도 프로세스의 시작 오류·치명적 종료·캐시 복구 및 네이티브 GUI 시험을 추가했습니다. v1.3.4의 시작·캐시 보호는 유지합니다.
 - **v1.3.3:** PowerSI 포트 인덱스와 Mixed-Mode 포트 번호를 엄격히 정수 검증하고, Touchstone 포트명과 채널 레이블의 정규식 기반 처리를 선형 파싱으로 변경했습니다. 기존 정상 포트명과 차동 매핑 정책을 유지합니다.
@@ -113,7 +120,7 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
-v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-09 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리즈 검증 결과에 별도로 기록합니다. 기존 v1.4.5 및 이전 배포 파일은 변경하지 않습니다.
+v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-12 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리즈 검증 결과에 별도로 기록합니다. 기존 v1.4.6 및 이전 배포 파일은 변경하지 않습니다.
 
 릴리스 CI는 빌드 전에 Core header, CMake metadata, Windows VERSIONINFO의 버전 일치를 확인합니다. Windows ARM64는 cross-build 후 native ARM64 runner에서 실행 검증하고, macOS는 Apple Silicon runner에서 빌드와 테스트를 수행합니다.
 
@@ -127,7 +134,7 @@ v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 �
 - CMake
 - Qt 6 개발 패키지: Core, Gui, Widgets, Concurrent
 
-v1.4.6 릴리즈 CI는 v1.4.5에서 사용한 보안 Backport 적용 Qt 6.8.5를 유지합니다.
+v1.4.7 릴리즈 CI는 v1.4.5에서 사용한 보안 Backport 적용 Qt 6.8.5를 유지합니다.
 
 일반적인 CMake 빌드 흐름:
 
@@ -160,4 +167,4 @@ SParamView 프로그램 소스는 MIT License를 사용합니다. Third-party co
 Mapping CSV v3(`v3-text-percent`)는 네 텍스트 열에 `text:` 접두어를 붙이고 공백·제어 문자·%를 퍼센트 인코딩합니다. 예: `00123` → `text:00123`, 줄바꿈 → `%0A`, `%` → `%25`. 포트 번호는 정수입니다. CSV를 직접 편집할 때 접두어와 인코딩을 유지하고, 일반 편집은 Channel Mapping 창을 사용하십시오. 구형 v1/v2 CSV는 읽을 수 있지만 **v1.3.4는 새 v3 CSV를 읽을 수 없습니다**. Linux LibreOffice GUI 왕복에서 확인한 범위와 Excel·플랫폼별 미검증 제한은 [검증 범위](docs/Final_Qualification_1.3.5.md)를 참고하십시오.
 
 
-[v1.4.7 개발 Eye 검증 (미릴리즈)](docs/qualification/031_02_Eye_Accuracy_Qualification.md)
+[v1.4.7 Eye 수치 정확도 검증](docs/qualification/031_02_Eye_Accuracy_Qualification.md)

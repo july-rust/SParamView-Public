@@ -1,13 +1,13 @@
 # SParamView 사용자 설명서
 
-**적용 기준:** SParamView **v1.4.6**
-**릴리즈 안내:** [v1.4.6 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.6) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [릴리즈 노트](Release_1.4.6.md). CheckBox 대비를 개선하고 이전 실행에서 남은 Cache 정리를 대화형 창 생성 이후로 분리합니다. 계산 알고리즘, 기본 설정 및 파일 형식은 변경하지 않습니다. 기존 Screenshot의 실제 버전은 보존합니다.
+**적용 기준:** SParamView **v1.4.7**
+**릴리즈 안내:** [v1.4.7 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.7) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [릴리즈 노트](Release_1.4.7.md). NRZ Eye Width 정확도와 진단 표시를 개선하고 숨겨진 TDR 위젯의 Qt 소유권 결함을 수정합니다. 기존 Screenshot의 실제 버전은 보존합니다.
 **지원 플랫폼:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
-v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-09 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리즈 검증 결과에 별도로 기록합니다. 기존 v1.4.5 및 이전 배포 파일은 변경하지 않습니다.
-**문서 갱신:** 2026-12-09 (KST). 버전별 출처가 명시된 화면, 상세 사용법, 구현 수식 및 계산 예시·해석 한계 반영.
+v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-12 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리즈 검증 결과에 별도로 기록합니다. 기존 v1.4.6 및 이전 배포 파일은 변경하지 않습니다.
+**문서 갱신:** 2026-12-12 (KST). 버전별 출처가 명시된 화면, 상세 사용법, 구현 수식 및 계산 예시·해석 한계 반영.
 
-[English User Guide](USER_GUIDE_EN.md) | [한국어 README](../README_KO.md) | [v1.4.6 Release Notes](Release_1.4.6.md) | [전체 문서 색인](README.md)
+[English User Guide](USER_GUIDE_EN.md) | [한국어 README](../README_KO.md) | [v1.4.7 Release Notes](Release_1.4.7.md) | [전체 문서 색인](README.md)
 
 ---
 
@@ -43,15 +43,15 @@ GitHub Releases에서 사용 중인 시스템에 맞는 패키지를 선택합�
 
 | 시스템 | 권장 패키지 |
 |---|---|
-| Windows x64 | `SParamView_Windows_x64_v1.4.6.zip` |
-| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.6.zip` |
-| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.6.dmg` 또는 `.zip` |
+| Windows x64 | `SParamView_Windows_x64_v1.4.7.zip` |
+| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.7.zip` |
+| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.7.dmg` 또는 `.zip` |
 
 릴리스에는 SHA-256 확인용 파일도 함께 제공됩니다. 다운로드 무결성을 확인하려면 Windows PowerShell에서 `Get-FileHash <파일명> -Algorithm SHA256`, macOS Terminal에서 `shasum -a 256 <파일명>`을 실행한 뒤 릴리스의 `.sha256` 값과 비교할 수 있습니다.
 
 ### 2.2 Windows
 
-ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니다. CLI는 `tools/`에 있습니다. v1.4.6 릴리즈의 테스트 EXE와 검증 명령은 별도 전체 QA ZIP에 포함됩니다. 운영체제의 평판 또는 보안 경고가 표시될 수 있으므로, 다운로드 위치와 파일의 SHA-256을 확인한 뒤 조직의 보안 정책에 따라 실행 여부를 결정하십시오.
+ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니다. CLI는 `tools/`에 있습니다. v1.4.7 릴리즈의 테스트 EXE와 검증 명령은 별도 전체 QA ZIP에 포함됩니다. 운영체제의 평판 또는 보안 경고가 표시될 수 있으므로, 다운로드 위치와 파일의 SHA-256을 확인한 뒤 조직의 보안 정책에 따라 실행 여부를 결정하십시오.
 
 ### 2.3 macOS Apple Silicon
 
@@ -85,7 +85,7 @@ ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니
 
 ### 4.1 상단 바로가기
 
-v1.4.6에는 다음 상단 버튼이 유지됩니다. 위 이미지는 후보 QA 캡처이며, OS, DPI 및 창 크기에 따라 배치가 달라질 수 있습니다.
+v1.4.7에는 다음 상단 버튼이 유지됩니다. 위 이미지는 후보 QA 캡처이며, OS, DPI 및 창 크기에 따라 배치가 달라질 수 있습니다.
 
 - **+ Open Touchstone**: Touchstone 파일 열기
 - **Open Project**: `.siproject` 프로젝트 열기
@@ -567,7 +567,7 @@ SParamView 소스는 MIT License로 배포됩니다. Third-party component와 fo
 
 ## 22. 문서 검증 근거
 
-v1.2.1에서 도입된 과거 기능은 [v1.2.1 릴리스 노트](Release_1.2.1.md)와 다음 소스 자료를 참고했습니다. 이 버전은 [v1.4.6 릴리즈 노트](Release_1.4.6.md), [임시 캐시 정리](Temporary_Cache_Cleanup.md), [변경 이력](Revision_History.md) 및 [v1.4.6 소스](https://github.com/july-rust/SParamView-Public/tree/v1.4.6)를 참고하십시오. 이전 v1.2.4a 검증 기록은 [이전 릴리스 노트](Release_1.2.4a.md)에 보존되어 있습니다.
+v1.2.1에서 도입된 과거 기능은 [v1.2.1 릴리스 노트](Release_1.2.1.md)와 다음 소스 자료를 참고했습니다. 이 버전은 [v1.4.7 릴리즈 노트](Release_1.4.7.md), [임시 캐시 정리](Temporary_Cache_Cleanup.md), [변경 이력](Revision_History.md) 및 [v1.4.7 소스](https://github.com/july-rust/SParamView-Public/tree/v1.4.7)를 참고하십시오. 이전 v1.2.4a 검증 기록은 [이전 릴리스 노트](Release_1.2.4a.md)에 보존되어 있습니다.
 
 - [TDR 초기 축 범위 및 자동 스케일](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/plot.cpp)
 - [그래프 조작 및 초기 화면 복귀](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/navigation.cpp)
@@ -766,7 +766,7 @@ $$UI=1/R_b,\quad f_{\rm ref}=R_b/2,\quad f_s=MR_b,\quad \Delta t=1/f_s,\quad \De
 
 정방향/역방향은 확인된 Mapping의 S21/S12(Single-ended) 또는 Sdd21/Sdd12(Differential) 복소 전달값을 사용하며 dB 크기만 사용하지 않습니다. TX Low/High는 Reference Plane의 Incident Wave 전압이며 비정합 드라이버 출력 전압이 아닙니다. 동일한 실수 TX/RX Reference Impedance와 정합 조건이 필요합니다. Manual에서 TX High는 Low보다 커야 하고 RX Minimum < Threshold < Maximum이어야 합니다. 유한하지 않은 입력 또는 선언한 RX 선형 범위를 벗어나는 파형은 차단합니다.
 
-FFT Length는 1024~65536의 2의 거듭제곱, Samples/UI는 8~128의 2의 거듭제곱이며 N/M은 32 이상의 정수여야 합니다. Cap은 Reference Frequency와 첫 양의 측정 주파수 이상, 측정 최대 주파수와 시뮬레이션 Nyquist 이하(경계 포함)여야 합니다. Analysis Cap은 Reference Frequency와 독립적이며 측정 데이터 및 시뮬레이션 Nyquist 범위 안에 있어야 합니다. v1.4.7 개발 소스는 엄격한 선형 위상 검증(격자 밖 Cap의 상단 보간 샘플 포함)을 통과하면 위상을 제거한 뒤 보간하고 복원합니다. 그 외에는 복소 선형 보간을 사용하며 Cap이 이산 Nyquist를 포함할 때도 Fallback합니다. DC 조건화와 Hermitian Spectrum은 유지하고 Cap을 초과하는 FFT Bin은 0으로 둡니다. Cap과 일치하는 Bin은 유지합니다. Forward FFT는 스케일링하지 않고 IFFT는 N으로 나눕니다. 이는 실제 대역 밖 측정값이 아니라 이상적인 대역 제한 **시뮬레이션 가정**입니다. 구성한 전달 함수 $H[k]$로부터
+FFT Length는 1024~65536의 2의 거듭제곱, Samples/UI는 8~128의 2의 거듭제곱이며 N/M은 32 이상의 정수여야 합니다. Cap은 Reference Frequency와 첫 양의 측정 주파수 이상, 측정 최대 주파수와 시뮬레이션 Nyquist 이하(경계 포함)여야 합니다. Analysis Cap은 Reference Frequency와 독립적이며 측정 데이터 및 시뮬레이션 Nyquist 범위 안에 있어야 합니다. v1.4.7 소스는 엄격한 선형 위상 검증(격자 밖 Cap의 상단 보간 샘플 포함)을 통과하면 위상을 제거한 뒤 보간하고 복원합니다. 그 외에는 복소 선형 보간을 사용하며 Cap이 이산 Nyquist를 포함할 때도 Fallback합니다. DC 조건화와 Hermitian Spectrum은 유지하고 Cap을 초과하는 FFT Bin은 0으로 둡니다. Cap과 일치하는 Bin은 유지합니다. Forward FFT는 스케일링하지 않고 IFFT는 N으로 나눕니다. 이는 실제 대역 밖 측정값이 아니라 이상적인 대역 제한 **시뮬레이션 가정**입니다. 구성한 전달 함수 $H[k]$로부터
 
 $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k])\}.$$
 
@@ -776,7 +776,7 @@ $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k
 
 $$\text{Eye Height}=\max_p[H_{\min}(p)-L_{\max}(p)],$$
 
-v1.4.7 개발 소스의 Width는 주기적 RX 파형을 Fourier 보간한 세밀 격자에서 계산합니다. $N\le32768$이면 $K=32$, $N=65536$이면 $K=16$입니다. 고정된 Bit 대응 관계를 유지하는 비순환 3 UI 위상 구간에서 $\tilde y_i(q)$는 Bit $i$의 위상 인덱스 $q$에 대한 보간 RX 값입니다.
+v1.4.7 소스의 Width는 주기적 RX 파형을 Fourier 보간한 세밀 격자에서 계산합니다. $N\le32768$이면 $K=32$, $N=65536$이면 $K=16$입니다. 고정된 Bit 대응 관계를 유지하는 비순환 3 UI 위상 구간에서 $\tilde y_i(q)$는 Bit $i$의 위상 인덱스 $q$에 대한 보간 RX 값입니다.
 
 $$g(q)=\min\left(\min_{b_i=1}(\tilde y_i(q)-V_{\rm th}),\ \min_{b_i=0}(V_{\rm th}-\tilde y_i(q))\right),\qquad
 \text{Eye Width}_{UI}=\min\left(1,\max\left(0,\frac{q_R-q_L}{MK}\right)\right).$$
@@ -890,7 +890,7 @@ v1.2.0의 기능별 소스 분할은 내부 코드 구조 변경입니다. 사�
 - **수치 데이터 형식:** Hz/kHz/MHz/GHz, RI/MA/DB, Full/Lower/Upper 행렬, 포트 기준 임피던스, 2포트 순서 및 Mixed-Mode 순서 중 구현된 S-파라미터 범위를 지원합니다. P/N 및 Near/Far의 물리적 연결은 원본과 비교해 확인해야 합니다.
 - **포트 이름:** `! Port 1 = J1-A1 NET_P` 및 제조사 확장 `! Port1_J1_A1::NET_P` 주석을 읽습니다. `!.DiffChannels`는 공식 Touchstone 키워드가 아닌 제조사 주석으로, `[Mixed-Mode Order]`와 구별합니다. 포트 인덱스·NET·컴포넌트/핀·극성이 불일치하면 자동 확정하지 않고 수동 확인을 요구합니다.
 - **캐시:** v1.3.0에서 캐시 메타데이터 형식을 변경하여 이전 버전의 빈 포트 이름이 재사용되지 않도록 했습니다. 종료 시 임시 캐시를 안전하게 정리하는 v1.2.5 정책은 유지합니다.
-- **Windows 압축 배포본:** 최상위 EXE는 `SParamView.exe` 하나이며 Qt와 필수 MSVC DLL은 실행파일 옆에 둡니다. CLI는 `tools/si_cli.exe`에 유지합니다. 2장에서 설명한 v1.4.6 릴리즈의 테스트 실행파일(`tests/si_*.exe`)과 `Run_Windows_Verification.cmd`는 별도 전체 QA ZIP에 포함하며 일반 사용자 ZIP에는 포함하지 않습니다.
+- **Windows 압축 배포본:** 최상위 EXE는 `SParamView.exe` 하나이며 Qt와 필수 MSVC DLL은 실행파일 옆에 둡니다. CLI는 `tools/si_cli.exe`에 유지합니다. 2장에서 설명한 v1.4.7 릴리즈의 테스트 실행파일(`tests/si_*.exe`)과 `Run_Windows_Verification.cmd`는 별도 전체 QA ZIP에 포함하며 일반 사용자 ZIP에는 포함하지 않습니다.
 
 규격 출처: [IBIS Touchstone v2.1 공식 문서](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). [v1.3.0 CI 검증](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
 
@@ -909,3 +909,12 @@ v1.2.0의 기능별 소스 분할은 내부 코드 구조 변경입니다. 사�
 ## 26. v1.4.6 — UI 및 실행 안정성 개선
 
 CheckBox는 18 논리 픽셀 크기로 선택, 미선택, 부분 선택, 비활성 상태를 명확히 표시합니다. 대화형 실행은 메인 창 표시 이후 소유권을 확인하며 이전 Cache를 정리하고, 정상 종료는 Cache Worker가 끝난 뒤 자체 Session을 정리합니다. 시작 지연 가능성을 줄이는 수정이며 모든 UI 미표시 사례의 원인을 확정한 것은 아닙니다. [릴리즈 노트](Release_1.4.6.md) 및 [캐시 정책](Temporary_Cache_Cleanup.md)을 참고하십시오.
+
+
+## 27. v1.4.7 — Eye 수치 정확도 및 진단 개선
+
+v1.4.7은 주기적인 수신 파형을 제한된 Fourier 보간 격자에서 평가하여 Eye Width를 계산합니다. Eye FFT가 32768 포인트 이하일 때 보간 배수는 32x이며, 최대 65536 포인트에서는 16x를 사용하여 기존 임시 FFT 자원 한계를 지킵니다. 비순환 3 UI 위상 구간에서 Bit 대응 관계를 고정하고, 세밀한 격자 사이의 양쪽 임계값 교차점을 선형 보정합니다.
+
+측정 위상이 엄격한 선형 위상 검증을 통과하면 검증된 지연을 제거한 뒤 보간하고 위상을 복원할 수 있습니다. Analysis Cap이 측정 주파수 사이에 있을 때 상단 보간 샘플도 검증합니다. Cap이 이산 Nyquist를 포함하면 위상 인지 경로를 비활성화하며 기존 복소 선형 보간을 Fallback으로 사용합니다. 기존 샘플 격자 기반 Eye Height, DC 조건화 및 Analysis Cap 동작은 변경하지 않았습니다.
+
+진단 화면은 Sub-sample Width 계산 방법과 위상 인지 보간의 실제 사용 여부를 표시하고 FFT/UI, Brick-wall Analysis Cap 및 대역 제한 시뮬레이션 가정을 설명합니다. 결과는 NRZ 시뮬레이션 기반 엔지니어링 참고 자료이며 측정 BER이나 PHY 적합성 인증이 아닙니다. [v1.4.7 릴리즈 노트](Release_1.4.7.md)와 [독립 수치 검증](qualification/031_02_Eye_Accuracy_Qualification.md)을 참고하십시오.

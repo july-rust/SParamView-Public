@@ -7,6 +7,11 @@ import subprocess
 import tempfile
 import zipfile
 
+# Exact release gates inherited by v1.4.7 package publication.
+ORIGINAL_019_REPLAY_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7'})
+QT_SOURCE_VERIFIED_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7'})
+NATIVE_STARTUP_VERIFIED_RELEASES = frozenset({'1.4.6', '1.4.7'})
+
 
 def sha(path):
     with open(path, 'rb') as source:
@@ -157,7 +162,7 @@ def smoke_windows_candidate(folder, version, arch, evidence):
         for name in ('LOCALAPPDATA','APPDATA','USERPROFILE'):
             Path(env[name]).mkdir()
         startup = None
-        if version == '1.4.6':
+        if version in NATIVE_STARTUP_VERIFIED_RELEASES:
             from startup_windows import qualify
             startup = qualify(root/'SParamView.exe', env, evidence, version, 5 if arch == 'x64' else 2)
         command = [str(root/'SParamView.exe'), '--selftest', str(root/'examples'), str(evidence/'selftest')]
@@ -406,7 +411,7 @@ def main():
     jobs = api(f'{endpoint}/actions/runs/{os.environ["GITHUB_RUN_ID"]}/jobs?per_page=100')['jobs']
     required = ['Version and release consistency', 'Core quality gates', 'Windows x64',
                 'Windows ARM64', 'Native Windows ARM64 packaged-binary gate', 'macOS Apple Silicon arm64']
-    if version in ('1.4.5', '1.4.6'):
+    if version in ORIGINAL_019_REPLAY_RELEASES:
         required.append('Original 019 Linux GUI and export replay')
     gates = {}
     for name in required:
@@ -422,7 +427,7 @@ def main():
 
     output = Path('release-assets')
     output.mkdir(exist_ok=True)
-    if version in ('1.4.5', '1.4.6'):
+    if version in QT_SOURCE_VERIFIED_RELEASES:
         from qt_release_runtime import DIFFS, SOURCE_NAME, verify_zip
         source = Path('package/macos') / SOURCE_NAME
         source_receipt = json.loads(source.with_name(SOURCE_NAME+'.json').read_text(encoding='utf-8'))
@@ -439,7 +444,7 @@ def main():
     for arch in ('x64', 'ARM64'):
         folder = Path('package/windows-' + arch.lower())
         user, qa = verify_windows_candidate(folder, version, commit, arch)
-        if version in ('1.4.5', '1.4.6'):
+        if version in QT_SOURCE_VERIFIED_RELEASES:
             for package in (user, qa):
                 verify_zip(package, 'windows-'+arch.lower(), commit, os.environ['GITHUB_RUN_ID'])
         evidence_root = Path('package/evidence')
@@ -447,7 +452,7 @@ def main():
         matching = [r for r in receipts if r.get('platform') == arch]
         if len(matching) != 1 or matching[0].get('commit') != commit or matching[0].get('version') != version or matching[0].get('sha256') != sha(user) or matching[0].get('exit') != 0:
             raise RuntimeError('Missing exact user ZIP native execution receipt: '+arch)
-        if version == '1.4.6':
+        if version in NATIVE_STARTUP_VERIFIED_RELEASES:
             trials = matching[0].get('interactive_startup', [])
             expected_trials = 5 if arch == 'x64' else 2
             if len(trials) != expected_trials or any(r.get('visible_responsive') is not True or r.get('exit') != 0 for r in trials):
@@ -472,7 +477,7 @@ def main():
         shutil.copyfile(source, output/name)
     with zipfile.ZipFile(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip') as archive:
         check_provenance(json.loads(archive.read('SParamView.app/Contents/Resources/build-provenance.json')), version, commit)
-    if version in ('1.4.5', '1.4.6'):
+    if version in QT_SOURCE_VERIFIED_RELEASES:
         verify_zip(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip', 'macos-arm64', commit, os.environ['GITHUB_RUN_ID'])
     for language in ('EN', 'KO'):
         shutil.copyfile(f'docs/USER_GUIDE_{language}.md', output/f'SParamView_User_Guide_{language}_v{version}.md')
