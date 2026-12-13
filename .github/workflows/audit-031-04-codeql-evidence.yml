@@ -48,6 +48,54 @@ jobs:
                 html_url
               }' >> codeql-alert-audit/alerts.jsonl
           done
+      - name: Retrieve CodeQL alert states for PR #158 merge ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="codeql-alert-audit/pr158-merge-alerts.jsonl"
+          : > "$out"
+          status=ok
+          for state in open dismissed fixed; do
+            echo "Retrieving PR #158 merge-ref state: $state"
+            tmp=$(mktemp)
+            if gh api --paginate "repos/$GH_REPO/code-scanning/alerts?ref=refs%2Fpull%2F158%2Fmerge&tool_name=CodeQL&state=$state&per_page=100" \
+                --jq '.[] | {
+                  number,
+                  state,
+                  rule_id: (.rule.id // null),
+                  severity: (.rule.severity // null),
+                  security_severity_level: (.rule.security_severity_level // null),
+                  rule_description: (.rule.description // null),
+                  tool_name: (.tool.name // null),
+                  commit_sha: (.most_recent_instance.commit_sha // null),
+                  ref: (.most_recent_instance.ref // null),
+                  file: (.most_recent_instance.location.path // null),
+                  start_line: (.most_recent_instance.location.start_line // null),
+                  start_column: (.most_recent_instance.location.start_column // null),
+                  end_line: (.most_recent_instance.location.end_line // null),
+                  end_column: (.most_recent_instance.location.end_column // null),
+                  message: (.most_recent_instance.message.text // null),
+                  dismissed_reason,
+                  dismissed_comment,
+                  dismissed_at,
+                  dismissed_by: (.dismissed_by.login // null),
+                  created_at,
+                  updated_at,
+                  html_url
+                }' > "$tmp"; then
+              cat "$tmp" >> "$out"
+            else
+              status="query_failed:$state"
+              rm -f "$tmp"
+              break
+            fi
+            rm -f "$tmp"
+          done
+          printf '%s\\n' "$status" > codeql-alert-audit/pr158-merge.status
+
       - name: Build complete CSV and Markdown inventory
         shell: bash
         run: |
@@ -110,6 +158,50 @@ jobs:
               commit = (r.get("commit_sha") or "")[:12]
               lines.append(f"| {r.get('number')} | {r.get('severity') or 'unspecified'} | {r.get('rule_id') or ''} | {file_line} | {message} | {commit} |")
           (root / "alerts.md").write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+
+          # PR merge-ref inventory is independent of the default-branch snapshot.
+          pr_status = (root / "pr158-merge.status").read_text(encoding="utf-8").strip()
+          pr_file = root / "pr158-merge-alerts.jsonl"
+          pr_records = [json.loads(line) for line in pr_file.read_text(encoding="utf-8").splitlines() if line.strip()] if pr_file.exists() else []
+          pr_fields = fields
+          if pr_status == "ok":
+              pr_records.sort(key=lambda r: ({"open": 0, "dismissed": 1, "fixed": 2}.get(r.get("state"), 3),
+                                             {"error": 0, "warning": 1, "note": 2}.get(r.get("severity"), 3),
+                                             r.get("rule_id") or "", r.get("number") or 0))
+              with (root / "pr158-merge-alerts.csv").open("w", newline="", encoding="utf-8-sig") as f:
+                  writer = csv.DictWriter(f, fieldnames=pr_fields, extrasaction="ignore")
+                  writer.writeheader()
+                  writer.writerows(pr_records)
+              pr_state = collections.Counter(r.get("state") for r in pr_records)
+              pr_severity = collections.Counter((r.get("state"), r.get("severity") or "unspecified") for r in pr_records)
+              pr_rule = collections.Counter((r.get("state"), r.get("rule_id") or "(missing rule)") for r in pr_records)
+              pr_lines = [
+                  "# SParamView CodeQL alert inventory — PR #158 merge ref",
+                  "",
+                  "Scope: refs/pull/158/merge; states open, dismissed, fixed.",
+                  f"- Total records: {len(pr_records)}",
+                  f"- Open: {pr_state.get('open', 0)}",
+                  f"- Dismissed: {pr_state.get('dismissed', 0)}",
+                  f"- Fixed: {pr_state.get('fixed', 0)}",
+                  "",
+                  "## Open alerts — complete detail",
+                  "",
+                  "| Alert | Severity | Rule | File:Line | Message | Commit |",
+                  "|---:|---|---|---|---|---|",
+              ]
+              for r in pr_records:
+                  if r.get("state") != "open":
+                      continue
+                  file_line = f"{r.get('file') or '(no file)'}:{r.get('start_line') or '?'}"
+                  message = (r.get("message") or "").replace("|", "\\\\|").replace("\\n", " ")
+                  commit = (r.get("commit_sha") or "")[:12]
+                  pr_lines.append(f"| {r.get('number')} | {r.get('severity') or 'unspecified'} | {r.get('rule_id') or ''} | {file_line} | {message} | {commit} |")
+              (root / "pr158-merge-alerts.md").write_text("\\n".join(pr_lines) + "\\n", encoding="utf-8")
+          else:
+              pr_state = collections.Counter()
+              pr_severity = collections.Counter()
+              pr_rule = collections.Counter()
+
           summary = [
               "## Complete CodeQL alert inventory",
               "",
@@ -125,6 +217,23 @@ jobs:
           ]
           for (state, severity), count in sorted(by_state_severity.items()):
               summary.append(f"| {state} | {severity} | {count} |")
+          summary += [
+              "",
+              "## PR #158 merge-ref inventory",
+              "",
+              f"- Query status: **{pr_status}**",
+              f"- Total: **{len(pr_records)}**",
+              f"- Open: **{pr_state.get('open', 0)}**",
+              f"- Dismissed: **{pr_state.get('dismissed', 0)}**",
+              f"- Fixed: **{pr_state.get('fixed', 0)}**",
+          ]
+          if pr_status == "ok":
+              summary += ["", "| State | Severity | Count |", "|---|---|---:|"]
+              for (state, severity), count in sorted(pr_severity.items()):
+                  summary.append(f"| {state} | {severity} | {count} |")
+              summary += ["", "| State | Rule | Count |", "|---|---|---:|"]
+              for (state, rule), count in sorted(pr_rule.items()):
+                  summary.append(f"| {state} | {rule} | {count} |")
           print("\\n".join(summary))
           with open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
               f.write("\\n".join(summary) + "\\n")
