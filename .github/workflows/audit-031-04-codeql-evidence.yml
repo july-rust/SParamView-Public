@@ -1,4 +1,4 @@
-name: "031_04 targeted CodeQL evidence (read only)"
+name: "032_04 complete CodeQL alert inventory (read only)"
 on:
   push:
     branches: [qualification/031-04-codeql-targeted-evidence]
@@ -9,16 +9,130 @@ permissions:
 jobs:
   evidence:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Retrieve only the two requested CodeQL rule results
+      - name: Retrieve all CodeQL alert states for main
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p codeql-alert-audit
+          : > codeql-alert-audit/alerts.jsonl
           for state in open dismissed fixed; do
-            echo "State: $state"
-            gh api --paginate "repos/$GH_REPO/code-scanning/alerts?ref=refs%2Fheads%2Fmain&tool_name=CodeQL&state=$state&per_page=100" --jq '.[] | select(.rule.id == "cpp/resource-not-released-in-destructor" or .rule.id == "cpp/missing-return") | {number,state,rule:.rule.id,severity:.rule.severity,commit:.most_recent_instance.commit_sha,ref:.most_recent_instance.ref,location:.most_recent_instance.location,message:.most_recent_instance.message.text,dismissed_reason}' 
+            echo "Retrieving state: $state"
+            gh api --paginate "repos/$GH_REPO/code-scanning/alerts?ref=refs%2Fheads%2Fmain&tool_name=CodeQL&state=$state&per_page=100" \
+              --jq '.[] | {
+                number,
+                state,
+                rule_id: (.rule.id // null),
+                severity: (.rule.severity // null),
+                security_severity_level: (.rule.security_severity_level // null),
+                rule_description: (.rule.description // null),
+                tool_name: (.tool.name // null),
+                commit_sha: (.most_recent_instance.commit_sha // null),
+                ref: (.most_recent_instance.ref // null),
+                file: (.most_recent_instance.location.path // null),
+                start_line: (.most_recent_instance.location.start_line // null),
+                start_column: (.most_recent_instance.location.start_column // null),
+                end_line: (.most_recent_instance.location.end_line // null),
+                end_column: (.most_recent_instance.location.end_column // null),
+                message: (.most_recent_instance.message.text // null),
+                dismissed_reason,
+                dismissed_comment,
+                dismissed_at,
+                dismissed_by: (.dismissed_by.login // null),
+                created_at,
+                updated_at,
+                html_url
+              }' >> codeql-alert-audit/alerts.jsonl
           done
+      - name: Build complete CSV and Markdown inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import collections
+          import csv
+          import json
+          from pathlib import Path
+
+          root = Path("codeql-alert-audit")
+          records = [json.loads(line) for line in (root / "alerts.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+          fields = [
+              "number", "state", "rule_id", "severity", "security_severity_level",
+              "rule_description", "tool_name", "file", "start_line", "start_column",
+              "end_line", "end_column", "message", "commit_sha", "ref",
+              "dismissed_reason", "dismissed_comment", "dismissed_at", "dismissed_by",
+              "created_at", "updated_at", "html_url"
+          ]
+          records.sort(key=lambda r: ({"open": 0, "dismissed": 1, "fixed": 2}.get(r.get("state"), 3),
+                                      {"error": 0, "warning": 1, "note": 2}.get(r.get("severity"), 3),
+                                      r.get("rule_id") or "", r.get("number") or 0))
+          with (root / "alerts.csv").open("w", newline="", encoding="utf-8-sig") as f:
+              writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+              writer.writeheader()
+              writer.writerows(records)
+
+          by_state = collections.Counter(r.get("state") for r in records)
+          by_state_severity = collections.Counter((r.get("state"), r.get("severity") or "unspecified") for r in records)
+          by_state_rule = collections.Counter((r.get("state"), r.get("rule_id") or "(missing rule)") for r in records)
+          lines = [
+              "# SParamView CodeQL alert inventory",
+              "",
+              "Scope: CodeQL alerts on refs/heads/main; states open, dismissed, fixed.",
+              "The inventory is a point-in-time API snapshot, not a claim that SARIF raw-result counts equal alert counts.",
+              "",
+              f"- Total records: {len(records)}",
+              "",
+              "## State totals",
+              "",
+              "| State | Count |",
+              "|---|---:|",
+          ]
+          for state in ("open", "dismissed", "fixed"):
+              lines.append(f"| {state} | {by_state.get(state, 0)} |")
+          lines += ["", "## State / severity totals", "", "| State | Severity | Count |", "|---|---|---:|"]
+          for (state, severity), count in sorted(by_state_severity.items()):
+              lines.append(f"| {state} | {severity} | {count} |")
+          lines += ["", "## State / rule totals", "", "| State | Rule | Count |", "|---|---|---:|"]
+          for (state, rule), count in sorted(by_state_rule.items()):
+              lines.append(f"| {state} | {rule} | {count} |")
+          lines += ["", "## Open alerts — complete detail", "",
+                    "| Alert | Severity | Rule | File:Line | Message | Commit |",
+                    "|---:|---|---|---|---|---|"]
+          for r in records:
+              if r.get("state") != "open":
+                  continue
+              file_line = f"{r.get('file') or '(no file)'}:{r.get('start_line') or '?'}"
+              message = (r.get("message") or "").replace("|", "\\|").replace("\\n", " ")
+              commit = (r.get("commit_sha") or "")[:12]
+              lines.append(f"| {r.get('number')} | {r.get('severity') or 'unspecified'} | {r.get('rule_id') or ''} | {file_line} | {message} | {commit} |")
+          (root / "alerts.md").write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          summary = [
+              "## Complete CodeQL alert inventory",
+              "",
+              f"- Total: **{len(records)}**",
+              f"- Open: **{by_state.get('open', 0)}**",
+              f"- Dismissed: **{by_state.get('dismissed', 0)}**",
+              f"- Fixed: **{by_state.get('fixed', 0)}**",
+              "",
+              "The full per-alert CSV/Markdown/JSONL inventory is attached as the workflow artifact.",
+              "",
+              "| State | Severity | Count |",
+              "|---|---|---:|",
+          ]
+          for (state, severity), count in sorted(by_state_severity.items()):
+              summary.append(f"| {state} | {severity} | {count} |")
+          print("\\n".join(summary))
+          with open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("\\n".join(summary) + "\\n")
+          PY
+      - name: Upload complete alert inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-alert-inventory
+          path: codeql-alert-audit/
+          if-no-files-found: error
+          retention-days: 30
