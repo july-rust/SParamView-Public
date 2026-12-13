@@ -21,6 +21,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       full_ci: ${{ steps.scope.outputs.full_ci }}
+      rss_ci: ${{ steps.scope.outputs.rss_ci }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -111,9 +112,22 @@ jobs:
           base = event.get('pull_request', {}).get('base', {}).get('sha') if event_name == 'pull_request' else event.get('before')
           full = True
           reason = 'manual, unknown, product, dependency or CI change'
+          rss_paths = {
+              'scripts/stress_test.py',
+              'tests/test_stress_test.py',
+              '.github/workflows/release-3platform.yml',
+          }
+          rss_ci = event_name not in ('push', 'pull_request')
           try:
               if event_name in ('push', 'pull_request') and base and set(base) != {'0'}:
                   changed = {p.decode('utf-8') for p in git('diff', '--name-only', '--no-renames', '-z', base, 'HEAD').split(b'\0') if p}
+                  rss_ci = bool(changed & rss_paths)
+                  rss_only_paths = rss_paths | {'.github/workflows/codeql-cpp.yml'}
+                  if changed and changed <= rss_only_paths and bool(
+                      changed & {'scripts/stress_test.py', 'tests/test_stress_test.py'}
+                  ):
+                      full = False
+                      reason = 'RSS stress-test and targeted CodeQL diagnostics only; focused RSS matrix and CodeQL analysis cover all changed files'
                   non_docs = {p for p in changed if not is_doc(p)}
                   if changed and (not non_docs or is_routing_migration(base, non_docs)):
                       if not publication_needed(os.environ['GITHUB_REPOSITORY'], os.environ['SPARAMVIEW_VERSION']):
@@ -124,11 +138,14 @@ jobs:
                   print('Changed files:', sorted(changed))
           except Exception as exc:
               print('Scope detection failed; full CI retained:', repr(exc))
+              rss_ci = True
           print('Full CI:', full, '-', reason)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write('full_ci=' + str(full).lower() + '\n')
+              out.write('rss_ci=' + str(rss_ci).lower() + '\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
               out.write('Validation scope: ' + reason + '\n')
+              out.write('RSS measurement CI: ' + str(rss_ci) + '\n')
           PY
 
       - name: Documentation links, images and bilingual display equations
@@ -1205,10 +1222,37 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+  rss-measurement:
+    name: Stress-test RSS regression (${{ matrix.os }})
+    needs: prepare
+    if: needs.prepare.outputs.rss_ci == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install RSS measurement dependency
+        run: python -m pip install --disable-pip-version-check "psutil>=5.9,<8"
+
+      - name: Run RSS measurement regression tests
+        run: python -m unittest discover -s tests -p "test_stress_test.py" -v
+
   release-codeql:
     name: Release CodeQL
     needs: prepare
-    if: needs.prepare.outputs.full_ci == 'true' && (github.ref == 'refs/heads/main' || github.base_ref == 'main')
+    if: (needs.prepare.outputs.full_ci == 'true' || needs.prepare.outputs.rss_ci == 'true') && (github.ref == 'refs/heads/main' || github.base_ref == 'main')
     permissions:
       contents: read
       actions: read

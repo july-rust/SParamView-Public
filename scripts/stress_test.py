@@ -1,41 +1,296 @@
-"""Generate actual S-parameter ASCII bytes, import/cache-read, record RSS. No sparse padding."""
-import argparse, pathlib, math, subprocess, time, json, platform, threading, sys
+"""Generate actual S-parameter ASCII bytes, import/cache-read, and record RSS."""
+
+import argparse
+import json
+import math
+import pathlib
+import platform
+import subprocess
+import sys
+import time
+
 import psutil
-p=argparse.ArgumentParser();p.add_argument('--cli',required=True);p.add_argument('--gib',type=float,default=5);p.add_argument('--workdir',default='stress-work');p.add_argument('--reuse-source',action='store_true');args=p.parse_args()
-root=pathlib.Path(args.workdir).resolve();root.mkdir(parents=True,exist_ok=True);cli=str(pathlib.Path(args.cli).resolve());n=128
-src=root/'stress.s128p';zero='0.000000000000e+00 0.000000000000e+00 '
-rows=[]
-for i in range(n):
- values=[zero]*n
- values[i]='5.000000000000e-02 0.000000000000e+00 '
- values[(i+n//2)%n]='9.000000000000e-01 0.000000000000e+00 '
- rows.append((' '.join(values)+'\n').encode())
-frame=b''.join(rows);points=math.ceil(args.gib*(1024**3)/len(frame));begin=time.perf_counter()
-if not(args.reuse_source and src.exists()):
- with src.open('wb') as out:
-  out.write(f'[Version] 2.1\n# Hz S RI R 50\n[Number of Ports] {n}\n[Number of Frequencies] {points}\n[Network Data]\n'.encode())
-  for k in range(points):out.write(f'{k*1000000} '.encode());out.write(frame)
-  out.write(b'[End]\n')
-print(json.dumps(dict(stage='generated',bytes=src.stat().st_size,points=points,seconds=time.perf_counter()-begin)),flush=True)
-results=[]
-def measure(label,cmd):
- t=time.perf_counter()
- if platform.system()=='Linux':
-  helper="import subprocess,resource,json,sys; r=subprocess.run(sys.argv[1:],capture_output=True,text=True); print(json.dumps(dict(returncode=r.returncode,stdout=r.stdout,stderr=r.stderr,peak_rss_bytes=resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss*1024)))"
-  child=subprocess.run([sys.executable,'-c',helper,*cmd],capture_output=True,text=True,check=True)
-  r=json.loads(child.stdout)
- else:
-  proc=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True);peak=0
-  while proc.poll() is None:
-   try:peak=max(peak,psutil.Process(proc.pid).memory_info().rss)
-   except psutil.Error:pass
-   time.sleep(.05)
-  stdout,stderr=proc.communicate();r=dict(peak_rss_bytes=peak,returncode=proc.returncode,stdout=stdout,stderr=stderr)
- r.update(test=label,seconds=time.perf_counter()-t)
- results.append(r);print(json.dumps(r),flush=True)
- if r['returncode']:raise RuntimeError(label+' failed')
-measure('Initial import',[cli,'inspect',str(src),str(root/'cache')])
-measure('Valid cache reopen',[cli,'inspect',str(src),str(root/'cache')])
-measure('Single trace read with process startup',[cli,'trace',str(src),'65','1',str(root/'trace.csv'),str(root/'cache')])
-report=dict(platform=platform.platform(),cpu_count=psutil.cpu_count(),source_bytes=src.stat().st_size,ports=n,points=points,results=results)
-(root/'stress_result.json').write_text(json.dumps(report,indent=2))
+
+
+def _record_rss_failure(failure_reasons, exc):
+    """Count a failed RSS sample and retain its exception type and example."""
+    name = type(exc).__name__
+    entry = failure_reasons.setdefault(name, {"count": 0, "example": str(exc)})
+    entry["count"] += 1
+
+
+def _confirm_process_exit(proc):
+    """Confirm a psutil NoSuchProcess race even if Popen.poll() lags behind."""
+    if proc.poll() is not None:
+        return True
+    try:
+        proc.wait(timeout=0.25)
+    except subprocess.TimeoutExpired:
+        # Catch an exit that happened just as the bounded wait expired.
+        return proc.poll() is not None
+    return proc.returncode is not None
+
+
+def _terminate_and_reap(proc):
+    """Stop a still-running child and always collect its pipes before returning."""
+    if proc.poll() is None:
+        try:
+            proc.terminate()
+        except OSError:
+            # The child may have exited between poll() and terminate().
+            if proc.poll() is None:
+                raise
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                proc.kill()
+            except OSError:
+                # The child may have exited between the timeout and kill().
+                if proc.poll() is None:
+                    raise
+            proc.wait()
+    proc.communicate()
+
+
+def _measure_linux(cmd):
+    """Keep the legacy Linux getrusage(RUSAGE_CHILDREN) measurement path."""
+    helper = (
+        "import subprocess,resource,json,sys; "
+        "r=subprocess.run(sys.argv[1:],capture_output=True,text=True); "
+        "print(json.dumps(dict(returncode=r.returncode,stdout=r.stdout,"
+        "stderr=r.stderr,peak_rss_bytes="
+        "resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss*1024)))"
+    )
+    child = subprocess.run(
+        [sys.executable, "-c", helper, *cmd],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    result = json.loads(child.stdout)
+    peak = result.get("peak_rss_bytes")
+    valid = isinstance(peak, int) and peak > 0
+    result.update(
+        peak_rss_bytes=peak if valid else None,
+        rss_valid_sample_count=1 if valid else 0,
+        rss_failed_sample_count=0,
+        rss_failure_reasons={},
+        rss_exit_race_count=0,
+        rss_measurement_status="success" if valid else "unavailable",
+        rss_measurement_success=valid,
+        rss_measurement_note="" if valid else "Linux getrusage returned no positive RSS value",
+    )
+    result["process_success"] = result["returncode"] == 0
+    result["overall_success"] = result["process_success"] and result["rss_measurement_success"]
+    return result
+
+
+def _measure_with_psutil(cmd, sample_interval):
+    """Sample a child on Windows/macOS without converting failures into zero RSS."""
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    peak = None
+    valid_sample_count = 0
+    failed_sample_count = 0
+    failure_reasons = {}
+    exit_race_count = 0
+    process = None
+
+    try:
+        try:
+            process = psutil.Process(proc.pid)
+        except psutil.NoSuchProcess as exc:
+            if _confirm_process_exit(proc):
+                # wait() also covers platforms where poll() briefly lags process exit.
+                exit_race_count += 1
+            else:
+                _record_rss_failure(failure_reasons, exc)
+                failed_sample_count += 1
+        except psutil.AccessDenied as exc:
+            _record_rss_failure(failure_reasons, exc)
+            failed_sample_count += 1
+        except psutil.Error as exc:
+            _record_rss_failure(failure_reasons, exc)
+            failed_sample_count += 1
+
+        while proc.poll() is None:
+            if process is not None:
+                try:
+                    rss = process.memory_info().rss
+                    peak = rss if peak is None else max(peak, rss)
+                    valid_sample_count += 1
+                except psutil.NoSuchProcess as exc:
+                    if _confirm_process_exit(proc):
+                        # Normal exit race: psutil saw exit before Popen.poll().
+                        exit_race_count += 1
+                        break
+                    _record_rss_failure(failure_reasons, exc)
+                    failed_sample_count += 1
+                    process = None
+                except psutil.AccessDenied as exc:
+                    _record_rss_failure(failure_reasons, exc)
+                    failed_sample_count += 1
+                except psutil.Error as exc:
+                    _record_rss_failure(failure_reasons, exc)
+                    failed_sample_count += 1
+            time.sleep(sample_interval)
+
+        stdout, stderr = proc.communicate()
+    except BaseException:
+        # Do not leak a stress-test child if sampling or pipe handling raises.
+        _terminate_and_reap(proc)
+        raise
+
+    if valid_sample_count == 0:
+        status = "failed" if failed_sample_count else "unavailable"
+        note = (
+            "all RSS sample attempts failed"
+            if failed_sample_count
+            else "process exited before a valid RSS sample was collected"
+        )
+    elif failed_sample_count:
+        status = "partial"
+        note = "one or more RSS sample attempts failed; peak may be incomplete"
+    else:
+        status = "success"
+        note = ""
+
+    result = {
+        "peak_rss_bytes": peak if valid_sample_count else None,
+        "returncode": proc.returncode,
+        "stdout": stdout,
+        "stderr": stderr,
+        "rss_valid_sample_count": valid_sample_count,
+        "rss_failed_sample_count": failed_sample_count,
+        "rss_failure_reasons": failure_reasons,
+        "rss_exit_race_count": exit_race_count,
+        "rss_measurement_status": status,
+        "rss_measurement_success": status == "success",
+        "rss_measurement_note": note,
+    }
+    result["process_success"] = result["returncode"] == 0
+    result["overall_success"] = result["process_success"] and result["rss_measurement_success"]
+    return result
+
+
+def measure(label, cmd, sample_interval=0.05):
+    """Run one stress-test command and report process and RSS status separately."""
+    started = time.perf_counter()
+    if platform.system() == "Linux":
+        result = _measure_linux(cmd)
+    else:
+        result = _measure_with_psutil(cmd, sample_interval)
+    result.update(test=label, seconds=time.perf_counter() - started)
+    return result
+
+
+def _ensure_success(result):
+    """Reject either process failure or incomplete/failed required RSS measurement."""
+    if not result["overall_success"]:
+        raise RuntimeError(
+            f"{result.get('test', 'stress test')} failed: "
+            f"process_success={result['process_success']}, "
+            f"rss_measurement_status={result['rss_measurement_status']}, "
+            f"valid_samples={result['rss_valid_sample_count']}, "
+            f"failed_samples={result['rss_failed_sample_count']}"
+        )
+
+
+def _generate_source(root, gib, reuse_source):
+    n = 128
+    src = root / "stress.s128p"
+    zero = "0.000000000000e+00 0.000000000000e+00 "
+    rows = []
+    for i in range(n):
+        values = [zero] * n
+        values[i] = "5.000000000000e-02 0.000000000000e+00 "
+        values[(i + n // 2) % n] = "9.000000000000e-01 0.000000000000e+00 "
+        rows.append((" ".join(values) + "\n").encode())
+    frame = b"".join(rows)
+    points = math.ceil(gib * (1024**3) / len(frame))
+    started = time.perf_counter()
+    if not (reuse_source and src.exists()):
+        with src.open("wb") as out:
+            out.write(
+                f"[Version] 2.1\n# Hz S RI R 50\n[Number of Ports] {n}\n"
+                f"[Number of Frequencies] {points}\n[Network Data]\n".encode()
+            )
+            for k in range(points):
+                out.write(f"{k * 1000000} ".encode())
+                out.write(frame)
+            out.write(b"[End]\n")
+    print(
+        json.dumps(
+            dict(
+                stage="generated",
+                bytes=src.stat().st_size,
+                points=points,
+                seconds=time.perf_counter() - started,
+            )
+        ),
+        flush=True,
+    )
+    return src, n, points
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cli", required=True)
+    parser.add_argument("--gib", type=float, default=5)
+    parser.add_argument("--workdir", default="stress-work")
+    parser.add_argument("--reuse-source", action="store_true")
+    args = parser.parse_args(argv)
+
+    root = pathlib.Path(args.workdir).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    cli = str(pathlib.Path(args.cli).resolve())
+    results = []
+    src, ports, points = _generate_source(root, args.gib, args.reuse_source)
+    cases = [
+        ("Initial import", [cli, "inspect", str(src), str(root / "cache")]),
+        ("Valid cache reopen", [cli, "inspect", str(src), str(root / "cache")]),
+        (
+            "Single trace read with process startup",
+            [cli, "trace", str(src), "65", "1", str(root / "trace.csv"), str(root / "cache")],
+        ),
+    ]
+
+    try:
+        for label, command in cases:
+            try:
+                result = measure(label, command)
+            except Exception as exc:
+                result = {
+                    "test": label,
+                    "process_success": None,
+                    "rss_measurement_success": False,
+                    "rss_measurement_status": "exception",
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+                results.append(result)
+                print(json.dumps(result), flush=True)
+                raise
+            results.append(result)
+            print(json.dumps(result), flush=True)
+            _ensure_success(result)
+    finally:
+        report = dict(
+            platform=platform.platform(),
+            cpu_count=psutil.cpu_count(),
+            source_bytes=src.stat().st_size,
+            ports=ports,
+            points=points,
+            results=results,
+        )
+        (root / "stress_result.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
