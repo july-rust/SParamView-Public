@@ -89,7 +89,7 @@ jobs:
               f"- SARIF files: {len(files)}",
               f"- Raw results (may include diagnostics): {sum(by_rule.values())}",
               f"- Levels: {dict(by_level)}",
-              "- Most frequent rule IDs:",
+              "- All rule IDs (complete):",
           ]
           lines += [f"  - {rule}: {count}" for rule, count in sorted(by_rule.items())]
           lines.append("- py/empty-except locations:")
@@ -111,7 +111,7 @@ jobs:
         run: |
           set -euo pipefail
           db="${RUNNER_TEMP}/codeql_databases/cpp"
-          codeql_cli="$(find "${RUNNER_TOOL_CACHE}/CodeQL" -type f -path '*/x64/codeql/codeql' | sort -V | tail -n 1)"
+          codeql_cli="$(find "${RUNNER_TOOL_CACHE}/CodeQL" -path '*/x64/codeql/codeql' | sort -V | tail -n 1)"
           test -n "${codeql_cli}"
           for query in ExtractedFiles ExtractionWarnings FailedExtractorInvocations; do
             bqrs="${db}/results/codeql/cpp-queries/Diagnostics/${query}.bqrs"
