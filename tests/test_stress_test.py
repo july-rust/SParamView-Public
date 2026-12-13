@@ -49,7 +49,9 @@ class FakePopen:
     def wait(self, timeout=None):
         self.waited = True
         if self.returncode is None:
-            self.returncode = -15
+            if self.final_returncode is None:
+                raise stress_test.subprocess.TimeoutExpired("fake-child", timeout)
+            self.returncode = self.final_returncode
         return self.returncode
 
     def kill(self):
@@ -117,7 +119,7 @@ class StressTestRssTests(unittest.TestCase):
         self.assertFalse(result["overall_success"])
 
     def test_no_such_process_after_exit_is_a_race_not_a_psutil_failure(self):
-        proc = FakePopen([0])
+        proc = FakePopen([None], returncode=0)
         missing = psutil.NoSuchProcess(proc.pid)
         result, _ = self.run_fake(proc, process_side_effect=missing)
         self.assertEqual(result["returncode"], 0)
@@ -129,7 +131,7 @@ class StressTestRssTests(unittest.TestCase):
         self.assertFalse(result["rss_measurement_success"])
 
     def test_no_such_process_while_subprocess_still_running_is_recorded(self):
-        proc = FakePopen([None, None, 0])
+        proc = FakePopen([None, None, None, 0], returncode=None)
         missing = psutil.NoSuchProcess(proc.pid)
         result, _ = self.run_fake(proc, FakeProcess([missing]))
         self.assertEqual(result["rss_failed_sample_count"], 1)

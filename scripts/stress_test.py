@@ -19,6 +19,18 @@ def _record_rss_failure(failure_reasons, exc):
     entry["count"] += 1
 
 
+def _confirm_process_exit(proc):
+    """Confirm a psutil NoSuchProcess race even if Popen.poll() lags behind."""
+    if proc.poll() is not None:
+        return True
+    try:
+        proc.wait(timeout=0.25)
+    except subprocess.TimeoutExpired:
+        # Catch an exit that happened just as the bounded wait expired.
+        return proc.poll() is not None
+    return proc.returncode is not None
+
+
 def _terminate_and_reap(proc):
     """Stop a still-running child and always collect its pipes before returning."""
     if proc.poll() is None:
@@ -93,8 +105,8 @@ def _measure_with_psutil(cmd, sample_interval):
         try:
             process = psutil.Process(proc.pid)
         except psutil.NoSuchProcess as exc:
-            if proc.poll() is not None:
-                # The child exited between Popen() and psutil.Process().
+            if _confirm_process_exit(proc):
+                # wait() also covers platforms where poll() briefly lags process exit.
                 exit_race_count += 1
             else:
                 _record_rss_failure(failure_reasons, exc)
@@ -113,9 +125,8 @@ def _measure_with_psutil(cmd, sample_interval):
                     peak = rss if peak is None else max(peak, rss)
                     valid_sample_count += 1
                 except psutil.NoSuchProcess as exc:
-                    if proc.poll() is not None:
-                        # Normal exit race: the OS has removed the process after
-                        # the loop's first poll but before memory_info().
+                    if _confirm_process_exit(proc):
+                        # Normal exit race: psutil saw exit before Popen.poll().
                         exit_race_count += 1
                         break
                     _record_rss_failure(failure_reasons, exc)
