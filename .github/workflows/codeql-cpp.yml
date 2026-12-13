@@ -66,6 +66,7 @@ jobs:
               raise SystemExit(f"No SARIF found at {folder}")
           by_rule = collections.Counter()
           by_level = collections.Counter()
+          empty_except_locations = set()
           for file in files:
               data = json.loads(file.read_text(encoding="utf-8"))
               for run in data.get("runs", []):
@@ -73,6 +74,16 @@ jobs:
                       rule = result.get("ruleId") or "(missing rule)"
                       by_rule[rule] += 1
                       by_level[result.get("level", "unspecified")] += 1
+                      if rule == "py/empty-except":
+                          for location in result.get("locations", []):
+                              physical = location.get("physicalLocation", {})
+                              artifact = physical.get("artifactLocation", {})
+                              uri = artifact.get("uri")
+                              region = physical.get("region", {})
+                              if uri:
+                                  empty_except_locations.add(
+                                      f"{uri}:{region.get('startLine', '?')}"
+                                  )
           lines = [
               f"### CodeQL {os.environ['SCAN_LANGUAGE']} — raw SARIF summary",
               f"- SARIF files: {len(files)}",
@@ -81,6 +92,10 @@ jobs:
               "- Most frequent rule IDs:",
           ]
           lines += [f"  - {rule}: {count}" for rule, count in by_rule.most_common(15)]
+          lines.append("- py/empty-except locations:")
+          lines += [f"  - {location}" for location in sorted(empty_except_locations)]
+          if not empty_except_locations:
+              lines.append("  - none")
           report = "\n".join(lines) + "\n"
           print(report)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
