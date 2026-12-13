@@ -5,7 +5,7 @@ import pathlib
 import sys
 import unittest
 from types import SimpleNamespace
-from unittest import mock
+import unittest.mock as mock
 
 import psutil
 
