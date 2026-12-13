@@ -55,7 +55,7 @@ CodeQL Advanced run #224 also completed successfully. A separate C++ extraction-
 | Alert(s) | Current-main location / issue | Verdict | Evidence and disposition |
 |---|---|---|---|
 | #31 | `src/app.hpp:17`, `ss(QString)` missing-return report | FALSE POSITIVE | The inline function has an unconditional explicit `return s.toUtf8().toStdString();`. Existing workspace regression checks empty string, UTF-8 and embedded NUL. No source workaround or dismissal. |
-| #28 | `src/channel_analysis/com_equalizer_search.cpp:181`, `bins <= 32769` | INTENTIONAL | This is the COM equalizer's explicit 32,769-bin one-sided FFT preflight cap. The generic direct-grid validator permits up to 65,536 points; the tighter algorithm-specific cap is not a duplicate and avoids entering candidate work that cannot be processed downstream. |
+| #28 | `src/channel_analysis/com_equalizer_search.cpp:181`, `bins <= 32769` | INTENTIONAL | This is the COM equalizer's explicit 32,769-bin one-sided FFT preflight cap. The generic direct-grid validator permits up to 65,536 points; the tighter algorithm-specific cap is not a duplicate and avoids entering candidate work that cannot be processed downstream. `tests/channel_analysis/com_equalizer_search_tests.cpp` constructs 32,770 points and verifies rejection. |
 | #30 | `src/touchstone.cpp:930`, `p >= 0` | FIXED | `p` is an unsigned `uint64_t) map key. Removed the always-true nonnegative comparison and retained the upper-bound check before vector indexing. |
 | #911 | `tests/workspace_tests.cpp:854`, `boundedDialogs >= 4` | FALSE POSITIVE | The counter is incremented in a Qt `QTimer::timeout` callback. The test starts the timer, opens the dialogs, and calls `settle(w)`, which processes Qt events before checking the count. Static analysis does not model that callback side effect. |
 | #62, #63, #64, #67, #69, #71, #72, #73, #75, #76, #791, #792 | `src/window_ui.cpp`, Qt widgets owned through parent widgets/layouts | FALSE POSITIVE | The widgets are descendants of `MainWindow` through Qt parent/layout ownership. The existing `widgetOwnershipQualification()` test checks all tracked widgets with `QPointer`, verifies MainWindow ancestry, and verifies null pointers after MainWindow destruction. No manual deletes were added. |
@@ -64,6 +64,7 @@ CodeQL Advanced run #224 also completed successfully. A separate C++ extraction-
 | #1052 | `terminationSummary`, same widget as #65 | FIXED (PR pending reanalysis) | Same rule, file, line and message as #65. The API timestamps show #1052 was created at 2026-12-11 05:39:29 UTC, before #65 was fixed at 10:32:52 UTC; it was not created after closure. Added an explicit `tdrSegment` QObject parent. This is safe and does not add manual deletion. |
 | #667 | `scripts/stress_test.py`, empty exception handler | FIXED | Fixed on main by commit `bdc181d691a4ca2c6cb2c08ff85777e8cf83ffd0`. RSS regression tests passed on Ubuntu, macOS and Windows in run `49059669239`. |
 | #1048 | `src/channel_analysis/eye.cpp:572`, floating equality | INTENTIONAL | Exact equality identifies whether the `lower_bound` result is an original frequency node exactly at the requested analysis stop. Epsilon substitution could change node identity and interpolation behavior. |
+| #292 | `src/window_ui.cpp:31`, unused static `tdrViewIdentity` helper | FIXED | The internal-linkage helper had no call sites in the translation unit. Removed the dead helper; no behavior or public interface changes. |
 | #248 | `src/touchstone.cpp`, empty `S` option branch | FIXED (PR pending reanalysis) | The `S` token is recognized and intentionally leaves the default network parameter unchanged. Added an explanatory comment; parser behavior is unchanged. |
 | #984 | `tests/audit022/eye/reference.py:81`, mixed return | INTENTIONAL | The rejected-input path returns `None`; the valid path returns the generated waveform. This is an intentional optional-result contract in the SHA-256-pinned reference fixture. The original file is preserved unchanged; the audit fixture must not be edited to silence this note. |
 | #1005 | `tests/audit022/benchmark_native_navigation.py:137` | FIXED (PR pending reanalysis) | A bounded `TimeoutExpired` during polling is normal. The handler now documents that condition and continues polling. |
@@ -93,7 +94,7 @@ The following register covers every one of the 621 Open alerts in the API snapsh
 | `cpp/resource-not-released-in-destructor` | Warning | 13 | #62–#64, #67, #69, #71–#73, #75–#76, #791–#792, #1052 | Mixed: FALSE POSITIVE / FIXED | Parent/layout-owned Qt widgets are covered by QPointer destruction qualification; #1052 receives explicit parent in this PR. |
 | `cpp/short-global-name` | Note | 196 | #98–#99, #102–#111, #114–#116, #118–#119, #123–#126, #129–#153, #156, #159–#162, #164–#169, #172–#180, #183–#189, #191–#202, #204, #211–#247, #708–#709, #753–#754, #756, #788, #794–#796, #798–#801, #843–#860, #872, #904–#910, #913–#914, #918, #930–#932, #935–#936, #953–#954, #956–#971, #1013–#1020 | MAINTAINABILITY | Short local/parameter names are a readability concern, not a functional defect. No mass renaming. |
 | `cpp/trivial-switch` | Note | 1 | #78 | FALSE POSITIVE | The termination metric switch covers the defined enum cases; fallback return is defensive. |
-| `cpp/unused-static-variable` | Note | 15 | #249, #251, #254–#255, #272–#273, #277–#278, #292, #300, #747, #797, #861, #934, #1058 | FALSE POSITIVE | The reported names are used symbols, functions, type/namespace tokens or values read later in the same code. The most recent #1058 `liveStatus` is read by the GUI test. |
+| `cpp/unused-static-variable` | Note | 15 | #249, #251, #254–#255, #272–#273, #277–#278, #292, #300, #747, #797, #861, #934, #1058 | Mixed: FIXED / FALSE POSITIVE | #292 was an unreferenced static `tdrViewIdentity` helper and is removed. The other 14 alerts refer to used symbols/functions, type or namespace tokens, or values read later; e.g. `cacheOpenMutex`, `uniquePnDifference`, `parsePortComment`, `fft`, `fontRule`, and `liveStatus`. |
 | `py/empty-except` | Note | 3 | #1005, #1008–#1009 | FIXED | Normal bounded polling timeout now continues; optional diagnostic failures are logged while the original test failure is preserved. |
 | `py/import-and-import-from` | Note | 4 | #655–#656, #1004, #1044 | MAINTAINABILITY | Mixed ctypes import style; no runtime failure or test integrity defect identified. |
 | `py/mixed-returns` | Note | 1 | #984 | INTENTIONAL | Explicit None versus waveform return is the reference harness's optional-result contract; the SHA-256-pinned file remains unchanged. |
@@ -105,7 +106,7 @@ The following register covers every one of the 621 Open alerts in the API snapsh
 
 ## 6. Source changes in this PR
 
-- `src/window_ui.cpp`: explicitly parent `terminationSummary` to `tdrSegment`; no manual delete.
+- `src/window_ui.cpp`: explicitly parent `terminationSummary` to `tdrSegment`; remove the unused static `tdrViewIdentity` helper; no manual delete.
 - `src/touchstone.cpp`: remove unsigned `p >= 0) comparison; document the intentional no-op `S` option branch.
 - `src/tdr.cpp`: rename the inner shadowing variable `values` to `slopeValues`.
 - `tests/audit022/benchmark_native_navigation.py`: document normal polling timeout and continue.
@@ -118,7 +119,7 @@ This report is an evidence-backed inventory and disposition register. Final comp
 
 1. The C++ extraction diagnostics identify and explain the five-file coverage difference (192/197 in the prior run).
 2. C/C++, Python and Actions CodeQL reanalysis succeeds.
-3. The expected alert transitions occur for #30, #1052, #248, #997, #1005, #1008 and #1009; #984 remains open as an intentional reference-fixture return contract. Unrelated alerts do not regress.
+3. The expected alert transitions occur for #30, #1052, #248, #292, #997, #1005, #1008 and #1009; #984 remains open as an intentional reference-fixture return contract. Unrelated alerts do not regress.
 4. Existing parser, TDR, GUI/workspace and audit test suites pass.
 5. The three-platform CI passes.
 6. The PR is merged to main and the post-merge Code Scanning inventory is checked again.
