@@ -80,8 +80,7 @@ def cyc(x,h):
     return np.convolve(np.tile(x,2),h)[n:2*n]
 def verify(tag,fun,d,cap, *, taps=None,lo=-.2,hi=.2,th=0,nonuniform=False,pattern=bits):
     if 'reject' in d:
-        eqword(tag,'run','accepted',d['reject'],'valid synthetic input')
-        return None
+        eqword(tag,'run','accepted',d['reject'],'valid synthetic input');return
     x=np.repeat(np.where(pattern,hi,lo),M)
     hspec=np.array(fun(F),dtype=complex)+np.zeros(F.shape,complex)
     hspec[F>cap]=0
