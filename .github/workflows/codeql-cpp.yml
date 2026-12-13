@@ -59,7 +59,7 @@ jobs:
             -DSI_BUILD_GUI=ON \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           cmake --build build-codeql --parallel 2
-          cmake --build build-codeql --target si_audit022_physical si_codeql_qualification_sources --parallel 2
+          cmake --build build-codeql --target si_audit022_physical si_codeql_qualification_sources si_codeql_windows_short_write_sources --parallel 2
 
       # CodeQL 2.27.6's C++ pre-finalize hook scans this directory even
       # when trap-cache writes are disabled; create the empty directory up front.
