@@ -59,7 +59,7 @@ jobs:
             -DSI_BUILD_GUI=ON \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           cmake --build build-codeql --parallel 2
-          cmake --build build-codeql --target si_audit022_physical --parallel 2
+          cmake --build build-codeql --target si_audit022_physical si_codeql_qualification_sources --parallel 2
 
       - name: Analyze and upload results
         id: analyze
@@ -144,6 +144,7 @@ jobs:
           python3 - <<'PY'
           import csv
           import os
+          import subprocess
           from pathlib import Path
 
           workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
@@ -159,22 +160,22 @@ jobs:
                   for row in rows[1:]:
                       if not row or not row[0].strip():
                           continue
-                      candidate = Path(row[0])
+                      candidate = Path(row[0].replace(chr(92), "/"))
                       try:
                           extracted.add(candidate.resolve().relative_to(workspace).as_posix())
                       except ValueError:
-                          extracted.add(row[0].replace(chr(92), "/"))
+                          extracted.add(candidate.as_posix())
               elif path.name == "cpp-FailedExtractorInvocations.csv":
                   failures = [row for row in rows[1:] if row and any(cell.strip() for cell in row)]
 
-          required_sources = {
-              "src/gui/analysis/analysis_windows.cpp",
-              "src/navigation.cpp",
-          }
-          missing = sorted(required_sources - extracted)
+          tracked = subprocess.run(
+              ["git", "ls-files", "*.c", "*.cc", "*.cpp", "*.cxx"],
+              check=True, capture_output=True, text=True,
+          ).stdout.splitlines()
+          missing = sorted(set(tracked) - extracted)
           if missing:
-              raise SystemExit(f"Required GUI translation units were not extracted: {missing}")
+              raise SystemExit(f"Tracked C/C++ translation units not extracted ({len(missing)}): {missing}")
           if failures:
               raise SystemExit(f"CodeQL C++ extractor reported failed compiler invocations: {failures}")
-          print("C++ extraction diagnostics PASS: required GUI translation units present; no failed invocations.")
+          print(f"C++ extraction diagnostics PASS: all {len(tracked)} tracked C/C++ translation units extracted; no failed invocations.")
           PY
