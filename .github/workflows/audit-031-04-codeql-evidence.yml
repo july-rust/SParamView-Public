@@ -48,14 +48,14 @@ jobs:
                 html_url
               }' >> codeql-alert-audit/alerts.jsonl
           done
-      - name: Retrieve CodeQL alert states for PR #158 merge ref
+      - name: Retrieve CodeQL alert states for PR #158 head branch
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          out="codeql-alert-audit/pr158-merge-alerts.jsonl"
+          out="codeql-alert-audit/pr158-head-alerts.jsonl"
           : > "$out"
           status=ok
           for state in open dismissed fixed; do
@@ -94,7 +94,7 @@ jobs:
             fi
             rm -f "$tmp"
           done
-          printf '%s\n' "$status" > codeql-alert-audit/pr158-merge.status
+          printf '%s\n' "$status" > codeql-alert-audit/pr158-head.status
 
       - name: Build complete CSV and Markdown inventory
         shell: bash
@@ -160,15 +160,15 @@ jobs:
           (root / "alerts.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
           # PR merge-ref inventory is independent of the default-branch snapshot.
-          pr_status = (root / "pr158-merge.status").read_text(encoding="utf-8").strip()
-          pr_file = root / "pr158-merge-alerts.jsonl"
+          pr_status = (root / "pr158-head.status").read_text(encoding="utf-8").strip()
+          pr_file = root / "pr158-head-alerts.jsonl"
           pr_records = [json.loads(line) for line in pr_file.read_text(encoding="utf-8").splitlines() if line.strip()] if pr_file.exists() else []
           pr_fields = fields
           if pr_status == "ok":
               pr_records.sort(key=lambda r: ({"open": 0, "dismissed": 1, "fixed": 2}.get(r.get("state"), 3),
                                              {"error": 0, "warning": 1, "note": 2}.get(r.get("severity"), 3),
                                              r.get("rule_id") or "", r.get("number") or 0))
-              with (root / "pr158-merge-alerts.csv").open("w", newline="", encoding="utf-8-sig") as f:
+              with (root / "pr158-head-alerts.csv").open("w", newline="", encoding="utf-8-sig") as f:
                   writer = csv.DictWriter(f, fieldnames=pr_fields, extrasaction="ignore")
                   writer.writeheader()
                   writer.writerows(pr_records)
@@ -176,9 +176,9 @@ jobs:
               pr_severity = collections.Counter((r.get("state"), r.get("severity") or "unspecified") for r in pr_records)
               pr_rule = collections.Counter((r.get("state"), r.get("rule_id") or "(missing rule)") for r in pr_records)
               pr_lines = [
-                  "# SParamView CodeQL alert inventory — PR #158 merge ref",
+                  "# SParamView CodeQL alert inventory — PR #158 head branch",
                   "",
-                  "Scope: refs/pull/158/merge; states open, dismissed, fixed.",
+                  "Scope: refs/heads/audit/032-04-codeql-alert-inventory; states open, dismissed, fixed.",
                   f"- Total records: {len(pr_records)}",
                   f"- Open: {pr_state.get('open', 0)}",
                   f"- Dismissed: {pr_state.get('dismissed', 0)}",
@@ -196,7 +196,7 @@ jobs:
                   message = (r.get("message") or "").replace("|", "\\|").replace("\n", " ")
                   commit = (r.get("commit_sha") or "")[:12]
                   pr_lines.append(f"| {r.get('number')} | {r.get('severity') or 'unspecified'} | {r.get('rule_id') or ''} | {file_line} | {message} | {commit} |")
-              (root / "pr158-merge-alerts.md").write_text("\n".join(pr_lines) + "\n", encoding="utf-8")
+              (root / "pr158-head-alerts.md").write_text("\n".join(pr_lines) + "\n", encoding="utf-8")
           else:
               pr_state = collections.Counter()
               pr_severity = collections.Counter()
