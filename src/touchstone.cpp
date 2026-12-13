@@ -689,6 +689,7 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
           else if (w == "ghz")
             scale = 1e9;
           else if (w == "s") {
+            // "S" is a recognized no-op token; network parameter is the default.
           } else if (w == "ri")
             m.format = "RI";
           else if (w == "ma")
@@ -927,8 +928,8 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
       throw Error("Too many differential channel hints");
     m.labels.resize(m.ports);
     for (auto &[p, s] : labels)
-      if (p >= 0 && uint64_t(p) < m.ports)
-        m.labels[p] = s;
+      if (p < m.ports)
+        m.labels[static_cast<size_t>(p)] = s;
     m.sha256 = scan.digest();
     if (fs::file_size(source) != m.sourceSize ||
         fs::last_write_time(source).time_since_epoch().count() != m.modified ||

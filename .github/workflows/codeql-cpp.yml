@@ -25,20 +25,52 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [c-cpp, python, actions]
+        include:
+          - language: c-cpp
+            build-mode: manual
+          - language: python
+            build-mode: none
+          - language: actions
+            build-mode: none
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
 
-      # Buildless C++ intentionally includes both GUI and Qt-free sources.
-      # It is not identical to build-aware coverage; the existing CI performs
-      # actual builds and tests on Linux, Windows x64/ARM64 and macOS.
+      # Use the real CMake/C++20 build for complete Qt GUI and core extraction.
+      - name: Install Qt development dependencies
+        if: matrix.language == 'c-cpp'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev fonts-nanum fonts-noto-cjk
+
       - name: Initialize CodeQL
+        id: init
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
-          build-mode: none
+          build-mode: ${{ matrix.build-mode }}
           queries: security-and-quality
+
+      - name: Build all C++ targets for CodeQL extraction
+        if: matrix.language == 'c-cpp'
+        run: |
+          cmake -S . -B build-codeql \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSI_BUILD_GUI=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake --build build-codeql --parallel 2
+          cmake --build build-codeql --target si_audit022_physical si_codeql_qualification_sources si_codeql_windows_short_write_sources --parallel 2
+
+      # CodeQL 2.27.6's C++ pre-finalize hook scans this directory even
+      # when trap-cache writes are disabled; create the empty directory up front.
+      - name: Prepare CodeQL C++ trap-cache directory
+        if: matrix.language == 'c-cpp'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache_dir="${CODEQL_EXTRACTOR_CPP_OPTION_TRAP_CACHE_DIR:?CodeQL C++ trap-cache path is missing}"
+          mkdir -p "${cache_dir}/tarballs"
+          test -d "${cache_dir}/tarballs"
 
       - name: Analyze and upload results
         id: analyze
@@ -89,9 +121,9 @@ jobs:
               f"- SARIF files: {len(files)}",
               f"- Raw results (may include diagnostics): {sum(by_rule.values())}",
               f"- Levels: {dict(by_level)}",
-              "- Most frequent rule IDs:",
+              "- All rule IDs (complete):",
           ]
-          lines += [f"  - {rule}: {count}" for rule, count in by_rule.most_common(15)]
+          lines += [f"  - {rule}: {count}" for rule, count in sorted(by_rule.items())]
           lines.append("- py/empty-except locations:")
           lines += [f"  - {location}" for location in sorted(empty_except_locations)]
           if not empty_except_locations:
@@ -100,4 +132,61 @@ jobs:
           print(report)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write(report)
+          PY
+
+      # Decode CodeQL's existing extraction diagnostics before the analyze
+      # action's post-step removes the database. This identifies source files
+      # that were not extracted; it does not change analysis scope or queries.
+      - name: Report C++ extraction coverage diagnostics
+        if: matrix.language == 'c-cpp'
+        shell: bash
+        env:
+          CODEQL_CLI: ${{ steps.init.outputs.codeql-path }}
+        run: |
+          set -euo pipefail
+          db="${RUNNER_TEMP}/codeql_databases/cpp"
+          codeql_cli="${CODEQL_CLI:?Initialize CodeQL did not export codeql-path}"
+          test -x "${codeql_cli}"
+          for query in ExtractedFiles ExtractionWarnings FailedExtractorInvocations; do
+            bqrs="${db}/results/codeql/cpp-queries/Diagnostics/${query}.bqrs"
+            test -f "${bqrs}"
+            "${codeql_cli}" bqrs decode --format=csv --output="${RUNNER_TEMP}/cpp-${query}.csv" -- "${bqrs}"
+          done
+          python3 - <<'PY'
+          import csv
+          import os
+          import subprocess
+          from pathlib import Path
+
+          workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+          extracted = set()
+          failures = []
+          for path in sorted(Path(os.environ["RUNNER_TEMP"]).glob("cpp-*.csv")):
+              with path.open(encoding="utf-8", newline="") as stream:
+                  rows = list(csv.reader(stream))
+              print(f"### {path.name}: {max(0, len(rows) - 1)} rows")
+              for row in rows:
+                  print(" | ".join(row))
+              if path.name == "cpp-ExtractedFiles.csv":
+                  for row in rows[1:]:
+                      if not row or not row[0].strip():
+                          continue
+                      candidate = Path(row[0].replace(chr(92), "/"))
+                      try:
+                          extracted.add(candidate.resolve().relative_to(workspace).as_posix())
+                      except ValueError:
+                          extracted.add(candidate.as_posix())
+              elif path.name == "cpp-FailedExtractorInvocations.csv":
+                  failures = [row for row in rows[1:] if row and any(cell.strip() for cell in row)]
+
+          tracked = subprocess.run(
+              ["git", "ls-files", "*.c", "*.cc", "*.cpp", "*.cxx"],
+              check=True, capture_output=True, text=True,
+          ).stdout.splitlines()
+          missing = sorted(set(tracked) - extracted)
+          if missing:
+              raise SystemExit(f"Tracked C/C++ translation units not extracted ({len(missing)}): {missing}")
+          if failures:
+              raise SystemExit(f"CodeQL C++ extractor reported failed compiler invocations: {failures}")
+          print(f"C++ extraction diagnostics PASS: all {len(tracked)} tracked C/C++ translation units extracted; no failed invocations.")
           PY

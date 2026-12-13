@@ -410,6 +410,33 @@ if(SI_BUILD_GUI)
   target_link_libraries(si_failure_probe PRIVATE si_core si_qt_workers si_analysis_gui Qt6::Widgets)
   install(TARGETS si_failure_probe RUNTIME DESTINATION tests)
 
+  # Compile standalone historical qualification probes for CodeQL. Keep them
+  # out of normal builds and avoid linking their independent main() functions.
+  add_library(si_codeql_qualification_sources OBJECT EXCLUDE_FROM_ALL
+    tests/audit022/advanced/driver.cpp
+    tests/audit022/eye/mapping_probe.cpp
+    tests/audit022/eye/probe.cpp
+    tests/audit022/perf_eye.cpp
+    tests/audit022/perf_icn.cpp
+    tests/audit031/measured_probe.cpp
+    tests/audit031_02/measured_probe.cpp
+    tests/audit_019_original/core_probe.cpp
+    tests/open_all.cpp
+    tests/ui_capture.cpp
+    tests/touchstone_fuzz.cpp)
+  target_include_directories(si_codeql_qualification_sources PRIVATE src include tests)
+  target_link_libraries(si_codeql_qualification_sources PRIVATE
+    si_core si_channel_analysis si_qt_workers si_analysis_gui Qt6::Widgets Qt6::Concurrent)
+
+  # Compile the Windows-only short-write fallback path on Linux for CodeQL.
+  # This static-only target exercises the test macro without running the probe.
+  add_library(si_codeql_windows_short_write_sources OBJECT EXCLUDE_FROM_ALL
+    src/core.cpp
+    tests/file_preservation_020_short_write.cpp)
+  target_include_directories(si_codeql_windows_short_write_sources PRIVATE src include tests)
+  target_compile_definitions(si_codeql_windows_short_write_sources PRIVATE SI_020_MAPPING_SHORT_WRITE_TEST=1)
+  target_link_libraries(si_codeql_windows_short_write_sources PRIVATE Threads::Threads)
+
   if(MINGW)
     target_compile_options(SParamView PRIVATE -fstack-protector-strong)
     target_link_options(SParamView PRIVATE -fstack-protector-strong)

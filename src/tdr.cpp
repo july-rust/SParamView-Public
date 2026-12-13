@@ -116,8 +116,8 @@ static Tdr nonuniformStep(const Trace &t, const Settings &set, Control *control,
     return slope;
   };
   const auto sr = slopes(false), si = slopes(true);
-  for (const auto *values : {&sr, &si})
-    for (double v : *values)
+  for (const auto *slopeValues : {&sr, &si})
+    for (double v : *slopeValues)
       if (!std::isfinite(v)) return fail("nonfinite interpolation slope");
   static constexpr double x8[] = {-.9602898564975363, -.7966664774136267,
       -.5255324099163290, -.1834346424956498, .1834346424956498,
