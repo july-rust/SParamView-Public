@@ -25,20 +25,41 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [c-cpp, python, actions]
+        include:
+          - language: c-cpp
+            build-mode: manual
+          - language: python
+            build-mode: none
+          - language: actions
+            build-mode: none
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
 
-      # Buildless C++ intentionally includes both GUI and Qt-free sources.
-      # It is not identical to build-aware coverage; the existing CI performs
-      # actual builds and tests on Linux, Windows x64/ARM64 and macOS.
+      # Use the real CMake/C++20 build for complete Qt GUI and core extraction.
+      - name: Install Qt development dependencies
+        if: matrix.language == 'c-cpp'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev fonts-nanum fonts-noto-cjk
+
       - name: Initialize CodeQL
+        id: init
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
-          build-mode: none
+          build-mode: ${{ matrix.build-mode }}
           queries: security-and-quality
+
+      - name: Build all C++ targets for CodeQL extraction
+        if: matrix.language == 'c-cpp'
+        run: |
+          cmake -S . -B build-codeql \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSI_BUILD_GUI=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake --build build-codeql --parallel 2
+          cmake --build build-codeql --target si_audit022_physical --parallel 2
 
       - name: Analyze and upload results
         id: analyze
@@ -108,11 +129,13 @@ jobs:
       - name: Report C++ extraction coverage diagnostics
         if: matrix.language == 'c-cpp'
         shell: bash
+        env:
+          CODEQL_CLI: ${{ steps.init.outputs.codeql-path }}
         run: |
           set -euo pipefail
           db="${RUNNER_TEMP}/codeql_databases/cpp"
-          codeql_cli="$(find "${RUNNER_TOOL_CACHE}/CodeQL" -path '*/x64/codeql/codeql' | sort -V | tail -n 1)"
-          test -n "${codeql_cli}"
+          codeql_cli="${CODEQL_CLI:?Initialize CodeQL did not export codeql-path}"
+          test -x "${codeql_cli}"
           for query in ExtractedFiles ExtractionWarnings FailedExtractorInvocations; do
             bqrs="${db}/results/codeql/cpp-queries/Diagnostics/${query}.bqrs"
             test -f "${bqrs}"
@@ -123,10 +146,35 @@ jobs:
           import os
           from pathlib import Path
 
+          workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+          extracted = set()
+          failures = []
           for path in sorted(Path(os.environ["RUNNER_TEMP"]).glob("cpp-*.csv")):
               with path.open(encoding="utf-8", newline="") as stream:
                   rows = list(csv.reader(stream))
               print(f"### {path.name}: {max(0, len(rows) - 1)} rows")
               for row in rows:
                   print(" | ".join(row))
+              if path.name == "cpp-ExtractedFiles.csv":
+                  for row in rows[1:]:
+                      if not row or not row[0].strip():
+                          continue
+                      candidate = Path(row[0])
+                      try:
+                          extracted.add(candidate.resolve().relative_to(workspace).as_posix())
+                      except ValueError:
+                          extracted.add(row[0].replace("\\\\", "/"))
+              elif path.name == "cpp-FailedExtractorInvocations.csv":
+                  failures = [row for row in rows[1:] if row and any(cell.strip() for cell in row)]
+
+          required_sources = {
+              "src/gui/analysis/analysis_windows.cpp",
+              "src/navigation.cpp",
+          }
+          missing = sorted(required_sources - extracted)
+          if missing:
+              raise SystemExit(f"Required GUI translation units were not extracted: {missing}")
+          if failures:
+              raise SystemExit(f"CodeQL C++ extractor reported failed compiler invocations: {failures}")
+          print("C++ extraction diagnostics PASS: required GUI translation units present; no failed invocations.")
           PY
