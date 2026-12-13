@@ -1,0 +1,144 @@
+name: 032_04 CodeQL alert inventory (one-time audit)
+on:
+  push:
+    branches:
+      - audit/032-04-codeql-alert-inventory
+
+permissions:
+  contents: read
+  security-events: read
+
+jobs:
+  inventory:
+    name: Export Code Scanning alerts for main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Export all Code Scanning alert states
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit-output
+          for state in open fixed dismissed; do
+            gh api --paginate --slurp \
+              -H "Accept: application/vnd.github+json" \
+              "repos/${GITHUB_REPOSITORY}/code-scanning/alerts?state=${state}&ref=refs/heads/main&per_page=100" \
+              > "audit-output/${state}-pages.json"
+          done
+
+          python3 - <<'PY'
+          import collections
+          import csv
+          import json
+          from pathlib import Path
+
+          root = Path("audit-output")
+          alerts = []
+          for state in ("open", "fixed", "dismissed"):
+              pages = json.loads((root / f"{state}-pages.json").read_text(encoding="utf-8"))
+              if not isinstance(pages, list):
+                  raise SystemExit(f"Unexpected GitHub API pagination payload for {state}")
+              flattened = []
+              for page in pages:
+                  if isinstance(page, list):
+                      flattened.extend(page)
+                  elif isinstance(page, dict):
+                      flattened.append(page)
+                  else:
+                      raise SystemExit(f"Unexpected alert record type for {state}: {type(page).__name__}")
+              for alert in flattened:
+                  alert["_inventory_state_query"] = state
+                  alerts.append(alert)
+
+          by_number = {}
+          for alert in alerts:
+              number = alert.get("number")
+              if not isinstance(number, int):
+                  raise SystemExit("GitHub returned an alert without a numeric alert number")
+              if number in by_number:
+                  raise SystemExit(f"Duplicate alert number across state queries: #{number}")
+              by_number[number] = alert
+
+          if not by_number:
+              raise SystemExit("No Code Scanning alerts returned; refusing to treat an empty response as a complete inventory")
+
+          rows = []
+          for number, alert in sorted(by_number.items()):
+              rule = alert.get("rule") or {}
+              instance = alert.get("most_recent_instance") or {}
+              location = instance.get("location") or {}
+              dismissed_by = alert.get("dismissed_by") or {}
+              rows.append({
+                  "alert_number": number,
+                  "rule_id": rule.get("id"),
+                  "rule_name": rule.get("name"),
+                  "rule_description": rule.get("description"),
+                  "severity": rule.get("severity"),
+                  "security_severity_level": rule.get("security_severity_level"),
+                  "state": alert.get("state"),
+                  "file": location.get("path"),
+                  "start_line": (location.get("start_line") or location.get("start_line")),
+                  "end_line": location.get("end_line"),
+                  "message": (instance.get("message") or {}).get("text"),
+                  "tool_name": (instance.get("tool") or {}).get("name"),
+                  "ref": instance.get("ref"),
+                  "commit_sha": instance.get("commit_sha"),
+                  "analysis_key": instance.get("analysis_key"),
+                  "created_at": alert.get("created_at"),
+                  "fixed_at": alert.get("fixed_at"),
+                  "dismissed_at": alert.get("dismissed_at"),
+                  "dismissed_reason": alert.get("dismissed_reason"),
+                  "dismissed_comment": alert.get("dismissed_comment"),
+                  "dismissed_by": dismissed_by.get("login"),
+                  "html_url": alert.get("html_url"),
+                  "inventory_state_query": alert.get("_inventory_state_query"),
+              })
+
+          (root / "alert-inventory.json").write_text(
+              json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          fields = list(rows[0])
+          with (root / "alert-inventory.csv").open("w", encoding="utf-8-sig", newline="") as stream:
+              writer = csv.DictWriter(stream, fieldnames=fields)
+              writer.writeheader()
+              writer.writerows(rows)
+
+          state_counts = collections.Counter(row["state"] for row in rows)
+          severity_counts = collections.Counter(row["severity"] or "unspecified" for row in rows)
+          rule_counts = collections.Counter(row["rule_id"] or "(missing rule)" for row in rows)
+          lines = [
+              "# Code Scanning Alert Inventory — main",
+              "",
+              "- Target ref: `refs/heads/main`",
+              "- Source: GitHub Code Scanning Alerts REST API",
+              "- States queried separately: open, fixed, dismissed",
+              f"- Total unique alerts: {len(rows)}",
+              f"- State counts: {dict(sorted(state_counts.items()))}",
+              f"- Severity counts: {dict(sorted(severity_counts.items()))}",
+              "",
+              "## Counts by rule",
+              "",
+              "| Rule ID | Count |",
+              "|---|---:|",
+          ]
+          lines.extend(f"| `{rule}` | {count} |" for rule, count in sorted(rule_counts.items()))
+          (root / "alert-summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print(f"Unique Code Scanning alerts for main: {len(rows)}")
+          print(f"States: {dict(sorted(state_counts.items()))}")
+          print(f"Severities: {dict(sorted(severity_counts.items()))}")
+          print(f"Distinct rules: {len(rule_counts)}")
+          PY
+
+      - name: Upload complete alert inventory
+        uses: actions/upload-artifact@v6
+        with:
+          name: 032-04-codeql-alert-inventory-main
+          path: audit-output/
+          if-no-files-found: error
+          retention-days: 7
