@@ -236,8 +236,8 @@ def build(target, src, out, work, app, sdk_only=False):
                 checked([exe, "-o", str(out / "markdown-direct.txt") + ",txt",
                          "-o", str(out / "markdown-direct.xml") + ",xml", "-v1"],
                         test_dir, out, "markdown-direct", base_test_env)
-            except (OSError, subprocess.SubprocessError):
-                pass
+            except (OSError, subprocess.SubprocessError) as capture_error:
+                print(f"Optional Windows Markdown fallback capture failed: {capture_error}", file=sys.stderr)
             for file in test_dir.glob("*Wrapper*.cmake"):
                 shutil.copy2(file, out / file.name)
         raise
@@ -306,8 +306,8 @@ def build(target, src, out, work, app, sdk_only=False):
                 checked([exe, "-o", str(out / "svg-direct.txt") + ",txt",
                          "-o", str(out / "svg-direct.xml") + ",xml", "-v1"],
                         test_dir, out, "svg-direct", base_test_env)
-            except (OSError, subprocess.SubprocessError):
-                pass
+            except (OSError, subprocess.SubprocessError) as capture_error:
+                print(f"Optional Windows SVG fallback capture failed: {capture_error}", file=sys.stderr)
             for file in test_dir.glob("*Wrapper*.cmake"):
                 shutil.copy2(file, out / file.name)
         raise
