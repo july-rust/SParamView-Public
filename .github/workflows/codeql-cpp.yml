@@ -163,7 +163,7 @@ jobs:
                       try:
                           extracted.add(candidate.resolve().relative_to(workspace).as_posix())
                       except ValueError:
-                          extracted.add(row[0].replace("\\\\", "/"))
+                          extracted.add(row[0].replace(chr(92), "/"))
               elif path.name == "cpp-FailedExtractorInvocations.csv":
                   failures = [row for row in rows[1:] if row and any(cell.strip() for cell in row)]
 
