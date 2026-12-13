@@ -135,7 +135,8 @@ def run_windows_measured(command, work, env, log, timeout):
                 try:
                     proc.wait(timeout=min(0.02, remaining))
                 except subprocess.TimeoutExpired:
-                    pass
+                    # The bounded polling interval expired; continue sampling the child.
+                    continue
             final_query = sample(False)
             if not samples or peak <= 0:
                 raise ValueError('No valid Windows child-process memory samples')
