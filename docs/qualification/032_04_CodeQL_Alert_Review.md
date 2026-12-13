@@ -65,7 +65,7 @@ CodeQL Advanced run #224 also completed successfully. A separate C++ extraction-
 | #667 | `scripts/stress_test.py`, empty exception handler | FIXED | Fixed on main by commit `bdc181d691a4ca2c6cb2c08ff85777e8cf83ffd0`. RSS regression tests passed on Ubuntu, macOS and Windows in run `49059669239`. |
 | #1048 | `src/channel_analysis/eye.cpp:572`, floating equality | INTENTIONAL | Exact equality identifies whether the `lower_bound` result is an original frequency node exactly at the requested analysis stop. Epsilon substitution could change node identity and interpolation behavior. |
 | #248 | `src/touchstone.cpp`, empty `S` option branch | FIXED (PR pending reanalysis) | The `S` token is recognized and intentionally leaves the default network parameter unchanged. Added an explanatory comment; parser behavior is unchanged. |
-| #984 | `tests/audit022/eye/reference.py:81`, mixed return | FIXED (PR pending reanalysis) | The rejected-input path now explicitly returns `None`; the valid path returns the generated waveform. The optional result contract is unchanged but no longer relies on an implicit return. |
+| #984 | `tests/audit022/eye/reference.py:81`, mixed return | INTENTIONAL | The rejected-input path returns `None`; the valid path returns the generated waveform. This is an intentional optional-result contract in the SHA-256-pinned reference fixture. The original file is preserved unchanged; the audit fixture must not be edited to silence this note. |
 | #1005 | `tests/audit022/benchmark_native_navigation.py:137` | FIXED (PR pending reanalysis) | A bounded `TimeoutExpired` during polling is normal. The handler now documents that condition and continues polling. |
 | #1008, #1009 | `tests/audit022/qt_685_native_build.py` | FIXED (PR pending reanalysis) | Optional fallback-capture errors are now written to stderr. The original CTest failure is still re-raised; fallback failure cannot turn a failing test into PASS. |
 | #1059 | `tests/test_stress_test.py:6`, duplicate ctypes import style | FIXED | GitHub state is Fixed at 2026-12-13 03:05:53 UTC by commit `f7428acca8fa18fda525dc681a333e4417eb955d`. |
@@ -96,7 +96,7 @@ The following register covers every one of the 621 Open alerts in the API snapsh
 | `cpp/unused-static-variable` | Note | 15 | #249, #251, #254–#255, #272–#273, #277–#278, #292, #300, #747, #797, #861, #934, #1058 | FALSE POSITIVE | The reported names are used symbols, functions, type/namespace tokens or values read later in the same code. The most recent #1058 `liveStatus` is read by the GUI test. |
 | `py/empty-except` | Note | 3 | #1005, #1008–#1009 | FIXED | Normal bounded polling timeout now continues; optional diagnostic failures are logged while the original test failure is preserved. |
 | `py/import-and-import-from` | Note | 4 | #655–#656, #1004, #1044 | MAINTAINABILITY | Mixed ctypes import style; no runtime failure or test integrity defect identified. |
-| `py/mixed-returns` | Note | 1 | #984 | FIXED | Explicit `None` rejection return documents the optional result path. |
+| `py/mixed-returns` | Note | 1 | #984 | INTENTIONAL | Explicit None versus waveform return is the reference harness's optional-result contract; the SHA-256-pinned file remains unchanged. |
 | `py/polluting-import` | Note | 1 | #987 | TEST QUALITY ISSUE | Star import is confined to the reference test harness; no application runtime path. |
 | `py/print-during-import` | Note | 2 | #985–#986 | TEST QUALITY ISSUE | Reference harness emits results at module import because the companion audit script reuses its test definitions; no product runtime path. |
 | `py/unused-global-variable` | Note | 3 | #668–#669, #989 | MAINTAINABILITY | Unused test/diagnostic globals; no product behavior impact. |
@@ -108,7 +108,6 @@ The following register covers every one of the 621 Open alerts in the API snapsh
 - `src/window_ui.cpp`: explicitly parent `terminationSummary` to `tdrSegment`; no manual delete.
 - `src/touchstone.cpp`: remove unsigned `p >= 0) comparison; document the intentional no-op `S` option branch.
 - `src/tdr.cpp`: rename the inner shadowing variable `values` to `slopeValues`.
-- `tests/audit022/eye/reference.py`: make the rejected-input `None` return explicit.
 - `tests/audit022/benchmark_native_navigation.py`: document normal polling timeout and continue.
 - `tests/audit022/qt_685_native_build.py`: log optional fallback-capture errors without masking the original CTest failure.
 - `.github/workflows/codeql-cpp.yml`: print all SARIF rule counts (not only the top 15) and decode C++ extraction diagnostics. Analysis queries and language scope are unchanged.
@@ -119,7 +118,7 @@ This report is an evidence-backed inventory and disposition register. Final comp
 
 1. The C++ extraction diagnostics identify and explain the five-file coverage difference (192/197 in the prior run).
 2. C/C++, Python and Actions CodeQL reanalysis succeeds.
-3. The expected alert transitions occur for #30, #1052, #248, #984, #997, #1005, #1008 and #1009; unrelated alerts do not regress.
+3. The expected alert transitions occur for #30, #1052, #248, #997, #1005, #1008 and #1009; #984 remains open as an intentional reference-fixture return contract. Unrelated alerts do not regress.
 4. Existing parser, TDR, GUI/workspace and audit test suites pass.
 5. The three-platform CI passes.
 6. The PR is merged to main and the post-merge Code Scanning inventory is checked again.
