@@ -122,6 +122,12 @@ jobs:
               if event_name in ('push', 'pull_request') and base and set(base) != {'0'}:
                   changed = {p.decode('utf-8') for p in git('diff', '--name-only', '--no-renames', '-z', base, 'HEAD').split(b'\0') if p}
                   rss_ci = bool(changed & rss_paths)
+                  rss_only_paths = rss_paths | {'.github/workflows/codeql-cpp.yml'}
+                  if changed and changed <= rss_only_paths and bool(
+                      changed & {'scripts/stress_test.py', 'tests/test_stress_test.py'}
+                  ):
+                      full = False
+                      reason = 'RSS stress-test and targeted CodeQL diagnostics only; focused RSS matrix and CodeQL analysis cover all changed files'
                   non_docs = {p for p in changed if not is_doc(p)}
                   if changed and (not non_docs or is_routing_migration(base, non_docs)):
                       if not publication_needed(os.environ['GITHUB_REPOSITORY'], os.environ['SPARAMVIEW_VERSION']):
@@ -1246,7 +1252,7 @@ jobs:
   release-codeql:
     name: Release CodeQL
     needs: prepare
-    if: needs.prepare.outputs.full_ci == 'true' && (github.ref == 'refs/heads/main' || github.base_ref == 'main')
+    if: (needs.prepare.outputs.full_ci == 'true' || needs.prepare.outputs.rss_ci == 'true') && (github.ref == 'refs/heads/main' || github.base_ref == 'main')
     permissions:
       contents: read
       actions: read
