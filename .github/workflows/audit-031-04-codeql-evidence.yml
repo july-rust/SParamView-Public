@@ -94,7 +94,7 @@ jobs:
             fi
             rm -f "$tmp"
           done
-          printf '%s\\n' "$status" > codeql-alert-audit/pr158-merge.status
+          printf '%s\n' "$status" > codeql-alert-audit/pr158-merge.status
 
       - name: Build complete CSV and Markdown inventory
         shell: bash
@@ -154,10 +154,10 @@ jobs:
               if r.get("state") != "open":
                   continue
               file_line = f"{r.get('file') or '(no file)'}:{r.get('start_line') or '?'}"
-              message = (r.get("message") or "").replace("|", "\\|").replace("\\n", " ")
+              message = (r.get("message") or "").replace("|", "\\|").replace("\n", " ")
               commit = (r.get("commit_sha") or "")[:12]
               lines.append(f"| {r.get('number')} | {r.get('severity') or 'unspecified'} | {r.get('rule_id') or ''} | {file_line} | {message} | {commit} |")
-          (root / "alerts.md").write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          (root / "alerts.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
           # PR merge-ref inventory is independent of the default-branch snapshot.
           pr_status = (root / "pr158-merge.status").read_text(encoding="utf-8").strip()
@@ -193,10 +193,10 @@ jobs:
                   if r.get("state") != "open":
                       continue
                   file_line = f"{r.get('file') or '(no file)'}:{r.get('start_line') or '?'}"
-                  message = (r.get("message") or "").replace("|", "\\\\|").replace("\\n", " ")
+                  message = (r.get("message") or "").replace("|", "\\|").replace("\n", " ")
                   commit = (r.get("commit_sha") or "")[:12]
                   pr_lines.append(f"| {r.get('number')} | {r.get('severity') or 'unspecified'} | {r.get('rule_id') or ''} | {file_line} | {message} | {commit} |")
-              (root / "pr158-merge-alerts.md").write_text("\\n".join(pr_lines) + "\\n", encoding="utf-8")
+              (root / "pr158-merge-alerts.md").write_text("\n".join(pr_lines) + "\n", encoding="utf-8")
           else:
               pr_state = collections.Counter()
               pr_severity = collections.Counter()
@@ -234,9 +234,9 @@ jobs:
               summary += ["", "| State | Rule | Count |", "|---|---|---:|"]
               for (state, rule), count in sorted(pr_rule.items()):
                   summary.append(f"| {state} | {rule} | {count} |")
-          print("\\n".join(summary))
+          print("\n".join(summary))
           with open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-              f.write("\\n".join(summary) + "\\n")
+              f.write("\n".join(summary) + "\n")
           PY
       - name: Upload complete alert inventory
         uses: actions/upload-artifact@v4
