@@ -61,6 +61,17 @@ jobs:
           cmake --build build-codeql --parallel 2
           cmake --build build-codeql --target si_audit022_physical si_codeql_qualification_sources --parallel 2
 
+      # CodeQL 2.27.6's C++ pre-finalize hook scans this directory even
+      # when trap-cache writes are disabled; create the empty directory up front.
+      - name: Prepare CodeQL C++ trap-cache directory
+        if: matrix.language == 'c-cpp'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache_dir="${CODEQL_EXTRACTOR_CPP_OPTION_TRAP_CACHE_DIR:?CodeQL C++ trap-cache path is missing}"
+          mkdir -p "${cache_dir}/tarballs"
+          test -d "${cache_dir}/tarballs"
+
       - name: Analyze and upload results
         id: analyze
         uses: github/codeql-action/analyze@v4
