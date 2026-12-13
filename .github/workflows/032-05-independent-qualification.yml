@@ -1,0 +1,137 @@
+name: 032_05 focused independent qualification
+on:
+  push:
+    branches: [audit/032-05-independent-qualification]
+    paths: ['.github/workflows/032-05-independent-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 1c01665a27dab0eb541b0658cb0ba369075ddb28
+          persist-credentials: false
+      - name: Confirm frozen candidate and prepare dependencies
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1c01665a27dab0eb541b0658cb0ba369075ddb28
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev fonts-nanum fonts-noto-cjk
+          python3 -m venv /tmp/si03205
+          /tmp/si03205/bin/pip install numpy==2.3.5 scipy==1.17.0 psutil
+          mkdir -p evidence
+      - name: Add independent test-only cases to frozen checkout
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tests/audit032_01/probe.cpp")
+          s=p.read_text()
+          needle='    emit("case65536",*maximum.value);'
+          assert s.count(needle)==1
+          s=s.replace(needle,needle+'''
+              maximumSettings.electrical.rxInputMinimumV=-0.2;
+              maximumSettings.electrical.rxInputMaximumV=0.2;
+              bool maximumRejected=false;
+              try { (void)calculateEye(trace,maximumSettings); }
+              catch(const Error &e) {
+                maximumRejected=std::string(e.what()).find("Fourier-interpolated RX waveform")!=std::string::npos;
+                std::cout<<"maximum_range_error="<<e.what()<<"\\n";
+              }
+              if(!maximumRejected) throw Error("65536-point interpolated-only RX overflow was not rejected");
+              std::cout<<"032_05_MAX_FFT_REJECTION_PASS\\n";
+          ''')
+          p.write_text(s)
+          p=Path("tests/channel_analysis/channel_gui_tests.cpp")
+          s=p.read_text()
+          needle="    manager.setEyeSourceProvider({});"
+          # The final provider removal follows the original DC tests.
+          at=s.rfind(needle)
+          assert at>=0
+          extra=r'''
+              // 032_05 independent nonzero delay fixture; no product code changes.
+              {
+                const auto path=si::pathFromUtf8(ildDir.filePath("03205-delay.s2p").toStdString());
+                constexpr double expectedDelayPs=253.125;
+                {
+                  std::ofstream out(path);
+                  out<<std::setprecision(17)<<"# Hz S RI R 50\n";
+                  for(int k=0;k<=160;++k) {
+                    const double f=k*1e8;
+                    const double angle=-2.*std::acos(-1.)*f*expectedDelayPs*1e-12;
+                    const double re=.5*std::cos(angle),im=.5*std::sin(angle);
+                    out<<f<<" 0 0 "<<re<<' '<<im<<' '<<re<<' '<<im<<" 0 0\n";
+                  }
+                  check(bool(out),"032_05 delayed fixture write failed");
+                }
+                auto delayed=si::Cache::open(path,
+                    si::pathFromUtf8(ildDir.filePath("03205-delay-cache").toStdString()),nullptr,true);
+                auto ctx=numericContext;
+                ctx.sources[0].sha256=QString::fromStdString(delayed->meta().sha256);
+                ctx.sources[0].revision="032_05 analytic delay";
+                const IldSourceInput fixture{delayed,{channel},"032_05 analytic delay",delayed->meta().sha256,1,1};
+                manager.setEyeSourceProvider([fixture](int index)->std::optional<IldSourceInput> {
+                  return index==0?std::optional<IldSourceInput>{fixture}:std::optional<IldSourceInput>{};
+                });
+                manager.setContext(ctx);
+                preview->click();drain(manager.scheduler());
+                check(eyeAnalysisWindow->status()==S::Warning,"032_05 delayed source preview failed");
+                const auto csv=ildDir.filePath("03205-delay.csv"),png=ildDir.filePath("03205-delay.png");
+                check(eyeAnalysisWindow->saveEyeCsv(csv)&&eyeAnalysisWindow->saveEyePng(png),"032_05 delayed exports failed");
+                const QImage image(png);
+                check(!image.isNull(),"032_05 delayed PNG invalid");
+                auto field=[&](const char *key) {
+                  auto value=fieldFromCsv(csv,QByteArray("# ")+key+",");
+                  if(value.size()>=2&&value.front()=='"'&&value.back()=='"')
+                    value=value.mid(1,value.size()-2).replace("\"\"","\"");
+                  return value;
+                };
+                for(const char *key:commonKeys)
+                  check(image.text(QString::fromLatin1(key)).toUtf8()==field(key),"032_05 delayed CSV/PNG provenance mismatch");
+                check(field("phase_aware_interpolation_applied")=="true"&&field("complex_linear_fallback_used")=="false","032_05 delayed fixture did not use phase-aware interpolation");
+                bool ok=false;
+                const double actual=field("actual_interpolation_delay_ps").toDouble(&ok);
+                check(ok&&std::abs(actual-expectedDelayPs)<1e-5,"032_05 applied delay numeric mismatch");
+                check(std::abs(field("phase_slope_delay_ps").toDouble()-expectedDelayPs)<1e-5,"032_05 phase slope numeric mismatch");
+                check(field("rx_linear_range_validation_status")=="PASS","032_05 delayed RX validation missing");
+                std::cout<<std::setprecision(17)<<"032_05_NONZERO_EXPORT_PASS delay_ps="<<actual<<" width_ui="<<field("eye_width_ui").constData()<<" height_mv="<<field("eye_height_mv").constData()<<"\\n";
+              }
+          '''
+          s=s[:at]+extra+s[at:]
+          p.write_text(s)
+          PY
+          git diff --check
+          git diff -- tests/ > evidence/test-only.patch
+          git diff --name-only
+          test "$(git diff --name-only | wc -l)" -eq 2
+      - name: Build only Eye core and GUI qualification targets
+        run: |
+          cmake -S . -B build-audit -DSI_BUILD_GUI=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-audit --target si_eye_tests si_eye_031_02_probe si_eye_032_01_probe si_channel_gui_tests --parallel 2
+      - name: Run original independent numerical references and added maximum FFT case
+        run: |
+          set -euo pipefail
+          /tmp/si03205/bin/python tests/audit031_02/qualify.py --probe build-audit/si_eye_031_02_probe --out evidence | tee evidence/phase-width.log
+          /tmp/si03205/bin/python tests/audit032_01/qualify_rx_range.py --probe build-audit/si_eye_032_01_probe | tee evidence/rx-oracle.log
+          build-audit/si_eye_032_01_probe | tee evidence/max-fft.log
+          grep -q 032_05_MAX_FFT_REJECTION_PASS evidence/max-fft.log
+          ctest --test-dir build-audit -R '^channel_eye_numerics$' --output-on-failure | tee evidence/eye-core.log
+      - name: Run actual GUI export and lifecycle regressions
+        run: |
+          set -euo pipefail
+          ctest --test-dir build-audit -R '^channel_analysis_window_lifecycle$' -V --output-on-failure | tee evidence/eye-gui.log
+          grep -q 032_05_NONZERO_EXPORT_PASS evidence/eye-gui.log
+      - name: Validate localization and RSS measurement
+        run: |
+          set -euo pipefail
+          /tmp/si03205/bin/python tests/check_localization_catalog.py | tee evidence/localization.log
+          /tmp/si03205/bin/python -m unittest discover -s tests -p test_stress_test.py -v 2>&1 | tee evidence/rss.log
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: 032-05-focused-qualification
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
