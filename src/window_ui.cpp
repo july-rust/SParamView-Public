@@ -28,6 +28,20 @@ static QString signalTypeForChannels(const std::vector<si::Channel> &channels) {
   if (singleEnded) return "Single-ended";
   return "Unknown";
 }
+static std::vector<std::string>
+tdrViewIdentity(const std::vector<si::Result> &results) {
+  std::vector<std::string> keys;
+  for (const auto &r : results) {
+    if (r.metric != si::Metric::TDR)
+      continue;
+    keys.push_back(r.revision + "|" + r.channelId + "|" + r.aggressorId + "|" +
+                   std::to_string(int(r.termination)) + "|" +
+                   std::to_string(int(r.reverse)) + "|" +
+                   std::to_string(int(r.reflection)));
+  }
+  std::sort(keys.begin(), keys.end());
+  return keys;
+}
 static bool mixedModeConfirmsDifferentialPairs(
     const si::Metadata &m, const std::vector<si::Channel> &channels) {
   std::set<std::pair<int, int>> declared, mapped;
