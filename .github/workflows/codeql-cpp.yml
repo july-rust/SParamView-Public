@@ -91,7 +91,7 @@ jobs:
               f"- Levels: {dict(by_level)}",
               "- Most frequent rule IDs:",
           ]
-          lines += [f"  - {rule}: {count}" for rule, count in by_rule.most_common(15)]
+          lines += [f"  - {rule}: {count}" for rule, count in sorted(by_rule.items())]
           lines.append("- py/empty-except locations:")
           lines += [f"  - {location}" for location in sorted(empty_except_locations)]
           if not empty_except_locations:
@@ -100,4 +100,32 @@ jobs:
           print(report)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write(report)
+          PY
+
+      # Decode CodeQL's existing extraction diagnostics before the analyze
+      # action's post-step removes the database. This identifies source files
+      # that were not extracted; it does not change analysis scope or queries.
+      - name: Report C++ extraction coverage diagnostics
+        if: matrix.language == 'c-cpp'
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="${RUNNER_TEMP}/codeql_databases/cpp"
+          codeql_cli="$(find "${RUNNER_TOOL_CACHE}/CodeQL" -type f -path '*/x64/codeql/codeql' | sort -V | tail -n 1)"
+          test -n "${codeql_cli}"
+          for query in ExtractedFiles ExtractionWarnings FailedExtractorInvocations; do
+            bqrs="${db}/results/codeql/cpp-queries/Diagnostics/${query}.bqrs"
+            test -f "${bqrs}"
+            "${codeql_cli}" bqrs decode --format=csv --output="${RUNNER_TEMP}/cpp-${query}.csv" -- "${bqrs}"
+          done
+          python3 - <<'PY'
+          import csv
+          from pathlib import Path
+
+          for path in sorted(Path("${RUNNER_TEMP}").glob("cpp-*.csv")):
+              with path.open(encoding="utf-8", newline="") as stream:
+                  rows = list(csv.reader(stream))
+              print(f"### {path.name}: {max(0, len(rows) - 1)} rows")
+              for row in rows:
+                  print(" | ".join(row))
           PY
