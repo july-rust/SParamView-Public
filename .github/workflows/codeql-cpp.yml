@@ -120,9 +120,10 @@ jobs:
           done
           python3 - <<'PY'
           import csv
+          import os
           from pathlib import Path
 
-          for path in sorted(Path("${RUNNER_TEMP}").glob("cpp-*.csv")):
+          for path in sorted(Path(os.environ["RUNNER_TEMP"]).glob("cpp-*.csv")):
               with path.open(encoding="utf-8", newline="") as stream:
                   rows = list(csv.reader(stream))
               print(f"### {path.name}: {max(0, len(rows) - 1)} rows")
