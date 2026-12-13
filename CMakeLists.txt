@@ -422,7 +422,8 @@ if(SI_BUILD_GUI)
     tests/audit031_02/measured_probe.cpp
     tests/audit_019_original/core_probe.cpp
     tests/open_all.cpp
-    tests/ui_capture.cpp)
+    tests/ui_capture.cpp
+    tests/touchstone_fuzz.cpp)
   target_include_directories(si_codeql_qualification_sources PRIVATE src include tests)
   target_link_libraries(si_codeql_qualification_sources PRIVATE
     si_core si_channel_analysis si_qt_workers si_analysis_gui Qt6::Widgets Qt6::Concurrent)
