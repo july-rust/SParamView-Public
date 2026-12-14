@@ -7,6 +7,7 @@ import pathlib
 import platform
 import subprocess
 import sys
+import tempfile
 import time
 
 import psutil
@@ -41,7 +42,7 @@ def _confirm_process_exit(proc):
 
 
 def _terminate_and_reap(proc):
-    """Stop a still-running child and always collect its pipes before returning."""
+    """Stop and reap a still-running child without reading output."""
     if proc.poll() is None:
         try:
             proc.terminate()
@@ -59,7 +60,7 @@ def _terminate_and_reap(proc):
                 if proc.poll() is None:
                     raise
             proc.wait()
-    proc.communicate()
+    proc.wait()
 
 
 def _measure_linux(cmd):
@@ -99,14 +100,27 @@ def _measure_linux(cmd):
     return result
 
 
-def _measure_with_psutil(cmd, sample_interval):
-    """Sample a child on Windows/macOS without converting failures into zero RSS."""
-    proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
+def _measure_with_psutil(cmd, sample_interval, timeout=None):
+    """Sample RSS while the child writes to disk-backed output streams.
+
+    Timeout is optional; production stress tests retain their unlimited runtime.
+    """
+    deadline = None if timeout is None else time.monotonic() + timeout
+    with (
+        tempfile.TemporaryFile(mode="w+t") as stdout_file,
+        tempfile.TemporaryFile(mode="w+t") as stderr_file,
+    ):
+        proc = subprocess.Popen(cmd, stdout=stdout_file, stderr=stderr_file, text=True)
+        return _sample_child(proc, cmd, sample_interval, deadline, timeout,
+                             stdout_file, stderr_file)
+
+
+def _read_child_output(stream):
+    stream.seek(0)
+    return stream.read()
+
+
+def _sample_child(proc, cmd, sample_interval, deadline, timeout, stdout_file, stderr_file):
     peak = None
     valid_sample_count = 0
     failed_sample_count = 0
@@ -132,6 +146,8 @@ def _measure_with_psutil(cmd, sample_interval):
             failed_sample_count += 1
 
         while proc.poll() is None:
+            if deadline is not None and time.monotonic() >= deadline:
+                raise subprocess.TimeoutExpired(cmd, timeout)
             if process is not None:
                 try:
                     rss = process.memory_info().rss
@@ -156,11 +172,15 @@ def _measure_with_psutil(cmd, sample_interval):
                 except psutil.Error as exc:
                     _record_rss_failure(failure_reasons, exc)
                     failed_sample_count += 1
-            time.sleep(sample_interval)
+            delay = sample_interval
+            if deadline is not None:
+                delay = min(delay, max(0, deadline - time.monotonic()))
+            time.sleep(delay)
 
-        stdout, stderr = proc.communicate()
+        stdout = _read_child_output(stdout_file)
+        stderr = _read_child_output(stderr_file)
     except BaseException:
-        # Do not leak a stress-test child if sampling or pipe handling raises.
+        # Do not leak a stress-test child if sampling or output handling raises.
         _terminate_and_reap(proc)
         raise
 
