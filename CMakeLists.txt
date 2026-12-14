@@ -379,6 +379,8 @@ if(SI_BUILD_GUI)
   target_link_libraries(si_analysis_gui PUBLIC si_channel_analysis Qt6::Widgets Qt6::Concurrent)
   add_executable(si_channel_gui_tests tests/channel_analysis/channel_gui_tests.cpp)
   target_link_libraries(si_channel_gui_tests PRIVATE si_analysis_gui Qt6::Widgets)
+  target_compile_definitions(si_channel_gui_tests PRIVATE
+    SI_GUI_TEST_CMAKE_VERSION="${PROJECT_VERSION}")
   add_test(NAME channel_analysis_window_lifecycle COMMAND si_channel_gui_tests)
   set_tests_properties(channel_analysis_window_lifecycle PROPERTIES
                        ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 90)
