@@ -1,0 +1,37 @@
+name: 032_12 read-only CodeQL inventory
+on:
+  push:
+    branches: ['audit/032-12-inventory']
+    paths: ['.github/workflows/audit-032-12-inventory.yml']
+permissions:
+  contents: read
+  security-events: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Export main alerts without changing state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$REPO/code-scanning/alerts?ref=refs/heads/main&per_page=100" > pages.json
+          jq 'add' pages.json > alerts.json
+          python - <<'PY'
+          import collections,json
+          a=json.load(open('alerts.json'))
+          print('STATE', dict(collections.Counter(x['state'] for x in a)))
+          print('OPEN_SEVERITY', dict(collections.Counter(x['rule']['severity'] for x in a if x['state']=='open')))
+          print('OPEN_SECURITY', dict(collections.Counter(str(x['rule'].get('security_severity_level')) for x in a if x['state']=='open')))
+          for x in a:
+              i=x.get('most_recent_instance') or {}
+              l=i.get('location') or {}
+              print('ALERT',x['number'],x['state'],x['rule']['id'],x['rule']['severity'],x['rule'].get('security_severity_level'),i.get('commit_sha'),l.get('path'),l.get('start_line'),x.get('fixed_at'),x.get('dismissed_at'),sep='\t')
+          PY
+      - name: Upload inventory evidence
+        uses: actions/upload-artifact@v7
+        with:
+          name: 032-12-main-alert-inventory
+          path: alerts.json
+          retention-days: 14
