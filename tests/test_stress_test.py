@@ -2,7 +2,10 @@
 
 import json
 import pathlib
+import subprocess
 import sys
+import threading
+import time
 import unittest
 from types import SimpleNamespace
 import unittest.mock as mock
@@ -301,7 +304,7 @@ class StressTestRssTests(unittest.TestCase):
                 stress_test.measure("exception", ["fake-child"], sample_interval=0)
         self.assertTrue(proc.terminated)
         self.assertTrue(proc.waited)
-        self.assertTrue(proc.communicated)
+        self.assertFalse(proc.communicated)
 
     def test_required_rss_failure_cannot_be_accepted_as_pass(self):
         result = {
@@ -349,5 +352,176 @@ class StressTestRssTests(unittest.TestCase):
         self.assertGreaterEqual(result["rss_valid_sample_count"], 1)
 
 
+# Real subprocess probes run in separate interpreter processes. An outer watchdog
+# bounds each regression even if the RSS sampler stops draining output again.
+_OUTPUT_CASES = (
+    "no-output", "small-stdout", "small-stderr", "large-stdout",
+    "large-stderr", "large-both", "utf8", "fast-exit", "nonzero-exit",
+    "long-running", "timeout", "sampling-error", "output-error",
+)
+
+
+def _output_probe(case):
+    large_out = "0123456789abcdef" * 65536
+    large_err = "fedcba9876543210" * 65536
+    expected_out, expected_err, exit_code = "", "", 0
+    code = "import sys,time; "
+    if case == "small-stdout":
+        expected_out = "first\nsecond\n"
+        code += "sys.stdout.write('first\\nsecond\\n'); "
+    elif case == "small-stderr":
+        expected_err = "warning\n"
+        code += "sys.stderr.write('warning\\n'); "
+    elif case == "large-stdout":
+        expected_out = large_out
+        code += "sys.stdout.write('0123456789abcdef'*65536); "
+    elif case == "large-stderr":
+        expected_err = large_err
+        code += "sys.stderr.write('fedcba9876543210'*65536); "
+    elif case == "large-both":
+        expected_out, expected_err = large_out, large_err
+        code += (
+            "import threading; "
+            "a=threading.Thread(target=sys.stdout.write,args=('0123456789abcdef'*65536,)); "
+            "b=threading.Thread(target=sys.stderr.write,args=('fedcba9876543210'*65536,)); "
+            "a.start(); b.start(); a.join(); b.join(); "
+        )
+    elif case == "utf8":
+        expected_out, expected_err = "한글 출력\n✓", "오류 메시지\n"
+        code += "sys.stdout.write('한글 출력\\n✓'); sys.stderr.write('오류 메시지\\n'); "
+    elif case == "nonzero-exit":
+        expected_out, expected_err, exit_code = "before exit", "error", 7
+        code += "sys.stdout.write('before exit'); sys.stderr.write('error'); "
+    elif case == "long-running":
+        expected_out = "finished"
+        code += "time.sleep(0.5); sys.stdout.write('finished'); "
+    elif case in ("timeout", "sampling-error"):
+        code += "time.sleep(3); "
+    elif case == "output-error":
+        code += "sys.stdout.write('output'); "
+    code += "sys.stdout.flush(); sys.stderr.flush(); "
+    if case != "fast-exit":
+        code += "time.sleep(0.15); "
+    code += f"sys.exit({exit_code})"
+
+    real_popen = subprocess.Popen
+    real_temporary = stress_test.tempfile.TemporaryFile
+    children, streams = [], []
+    threads_before = set(threading.enumerate())
+
+    def tracked_popen(*args, **kwargs):
+        child = real_popen(*args, **kwargs)
+        children.append(child)
+        return child
+
+    def tracked_temporary(*args, **kwargs):
+        stream = real_temporary(*args, **kwargs)
+        streams.append(stream)
+        return stream
+
+    started = time.monotonic()
+    command = [sys.executable, "-X", "utf8", "-c", code]
+    result = None
+    error = None
+    with (
+        mock.patch.object(stress_test.subprocess, "Popen", side_effect=tracked_popen),
+        mock.patch.object(stress_test.tempfile, "TemporaryFile", side_effect=tracked_temporary),
+    ):
+        if case == "sampling-error":
+            with mock.patch.object(stress_test.psutil, "Process", return_value=FakeProcess([
+                RuntimeError("injected sampling error")
+            ])):
+                try:
+                    stress_test._measure_with_psutil(command, 0.01)
+                except RuntimeError as exc:
+                    error = str(exc)
+            assert error == "injected sampling error", error
+        elif case == "output-error":
+            with mock.patch.object(stress_test, "_read_child_output", side_effect=OSError(
+                "injected output read error"
+            )):
+                try:
+                    stress_test._measure_with_psutil(command, 0.01)
+                except OSError as exc:
+                    error = str(exc)
+            assert error == "injected output read error", error
+        elif case == "timeout":
+            try:
+                stress_test._measure_with_psutil(command, 0.01, timeout=0.2)
+            except subprocess.TimeoutExpired as exc:
+                assert exc.timeout == 0.2, exc
+                error = type(exc).__name__
+            assert error == "TimeoutExpired", error
+        else:
+            result = stress_test._measure_with_psutil(command, 0.01)
+            assert result["stdout"] == expected_out, (case, len(result["stdout"]))
+            assert result["stderr"] == expected_err, (case, len(result["stderr"]))
+            assert result["returncode"] == exit_code, result["returncode"]
+            assert result["process_success"] == (exit_code == 0), result
+            assert result["rss_failed_sample_count"] == 0, result
+            if case == "fast-exit":
+                assert result["rss_measurement_status"] in ("success", "unavailable"), result
+            else:
+                assert result["rss_measurement_success"], result
+                assert result["peak_rss_bytes"] > 0, result
+                assert result["rss_valid_sample_count"] >= 1, result
+            if case == "long-running":
+                assert result["rss_valid_sample_count"] >= 2, result
+
+    assert len(children) == 1, children
+    assert children[0].poll() is not None, "child was not reaped"
+    assert children[0].wait(timeout=1) == children[0].returncode
+    assert len(streams) == 2 and all(stream.closed for stream in streams), "open output file"
+    for stream in streams:
+        if isinstance(stream.name, (str, bytes)):
+            assert not pathlib.Path(stream.name).exists(), stream.name
+    assert set(threading.enumerate()) == threads_before, "leaked output thread"
+    report = {
+        "case": case,
+        "expected_stdout_bytes": len(expected_out.encode("utf-8")) if result else None,
+        "expected_stderr_bytes": len(expected_err.encode("utf-8")) if result else None,
+        "stdout_bytes": len(result["stdout"].encode("utf-8")) if result else None,
+        "stderr_bytes": len(result["stderr"].encode("utf-8")) if result else None,
+        "returncode": children[0].returncode,
+        "seconds": round(time.monotonic() - started, 4),
+        "rss_status": result["rss_measurement_status"] if result else "exception",
+        "rss_samples": result["rss_valid_sample_count"] if result else None,
+        "error": error,
+        "child_reaped": True,
+        "files_closed": True,
+        "threads_unchanged": True,
+    }
+    print(json.dumps(report), flush=True)
+
+
+class StressTestOutputTests(unittest.TestCase):
+    def run_probe(self, case):
+        completed = subprocess.run(
+            [sys.executable, "-X", "utf8", str(pathlib.Path(__file__).resolve()),
+             "--output-probe", case],
+            capture_output=True, encoding="utf-8", timeout=20,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        report = json.loads(completed.stdout)
+        self.assertEqual(report["case"], case)
+        self.assertTrue(report["child_reaped"])
+        self.assertTrue(report["files_closed"])
+        self.assertTrue(report["threads_unchanged"])
+        print("RSS_OUTPUT_PROBE " + json.dumps(report), flush=True)
+
+    def test_real_output_and_cleanup_with_independent_watchdog(self):
+        for case in _OUTPUT_CASES:
+            with self.subTest(case=case):
+                self.run_probe(case)
+
+    def test_repeated_large_output_cleanup(self):
+        for repetition in range(3):
+            with self.subTest(repetition=repetition):
+                self.run_probe("large-both")
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--output-probe":
+        _output_probe(sys.argv[2])
+    else:
+        unittest.main()
