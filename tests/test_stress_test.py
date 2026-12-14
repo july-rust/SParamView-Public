@@ -71,12 +71,12 @@ class FakeProcess:
 
 
 class StressTestRssTests(unittest.TestCase):
-    def run_fake(self, proc, ps_process=None, process_side_effect=None):
+    def run_fake(self, proc, ps_process=None, process_side_effect=None, system="Darwin"):
         process_factory = mock.Mock(return_value=ps_process)
         if process_side_effect is not None:
             process_factory.side_effect = process_side_effect
         with (
-            mock.patch.object(stress_test.platform, "system", return_value="Darwin"),
+            mock.patch.object(stress_test.platform, "system", return_value=system),
             mock.patch.object(stress_test.subprocess, "Popen", return_value=proc),
             mock.patch.object(stress_test.psutil, "Process", process_factory),
             mock.patch.object(stress_test.time, "sleep"),
@@ -93,6 +93,102 @@ class StressTestRssTests(unittest.TestCase):
         self.assertEqual(result["rss_measurement_status"], "success")
         self.assertTrue(result["process_success"])
         self.assertTrue(result["rss_measurement_success"])
+
+    def test_psutil_valid_samples_on_both_platforms(self):
+        for system in ("Windows", "Darwin"):
+            for samples in ([100], [100, 250, 125]):
+                with self.subTest(system=system, samples=samples):
+                    proc = FakePopen([None] * len(samples) + [0])
+                    result, _ = self.run_fake(proc, FakeProcess(samples), system=system)
+                    self.assertEqual(result["peak_rss_bytes"], max(samples))
+                    self.assertEqual(result["rss_valid_sample_count"], len(samples))
+                    self.assertEqual(result["rss_failed_sample_count"], 0)
+                    self.assertEqual(result["rss_failure_reasons"], {})
+                    self.assertEqual(result["rss_measurement_status"], "success")
+                    self.assertTrue(result["overall_success"])
+
+    def test_psutil_invalid_samples_are_failed_not_valid(self):
+        invalid = (0, -1, None, True, False, float("nan"), float("inf"),
+                   float("-inf"), "100", 100.0, [], {}, object())
+        for system in ("Windows", "Darwin"):
+            for value in invalid:
+                with self.subTest(system=system, value=value):
+                    proc = FakePopen([None, 0])
+                    result, _ = self.run_fake(proc, FakeProcess([value]), system=system)
+                    self.assertIsNone(result["peak_rss_bytes"])
+                    self.assertEqual(result["rss_valid_sample_count"], 0)
+                    self.assertEqual(result["rss_failed_sample_count"], 1)
+                    self.assertEqual(result["rss_failure_reasons"]["ValueError"]["count"], 1)
+                    self.assertTrue(result["rss_failure_reasons"]["ValueError"]["example"])
+                    self.assertEqual(result["rss_measurement_status"], "failed")
+                    self.assertEqual(result["returncode"], 0)
+                    self.assertTrue(result["process_success"])
+                    self.assertFalse(result["rss_measurement_success"])
+                    self.assertFalse(result["overall_success"])
+                    json.dumps(result, allow_nan=False)
+                    with self.assertRaises(RuntimeError):
+                        stress_test._ensure_success(result)
+
+    def test_psutil_all_zero_samples_are_failed(self):
+        for system in ("Windows", "Darwin"):
+            with self.subTest(system=system):
+                proc = FakePopen([None, None, None, 0])
+                result, _ = self.run_fake(proc, FakeProcess([0, 0, 0]), system=system)
+                self.assertIsNone(result["peak_rss_bytes"])
+                self.assertEqual(result["rss_valid_sample_count"], 0)
+                self.assertEqual(result["rss_failed_sample_count"], 3)
+                self.assertEqual(result["rss_failure_reasons"]["ValueError"]["count"], 3)
+                self.assertEqual(result["rss_measurement_status"], "failed")
+                self.assertTrue(result["process_success"])
+                self.assertFalse(result["rss_measurement_success"])
+                self.assertFalse(result["overall_success"])
+
+    def test_psutil_mixed_samples_keep_valid_peak_and_fail_closed(self):
+        cases = (
+            ([250, 0], 250, 1, 1, 0),
+            ([0, 250], 250, 1, 1, 0),
+            ([100, None, 300, "bad", float("nan"), float("inf"), True], 300, 2, 5, 0),
+            ([250, 0, psutil.AccessDenied(pid=12345), 100], 250, 2, 1, 1),
+        )
+        for system in ("Windows", "Darwin"):
+            for samples, peak, valid, invalid, denied in cases:
+                with self.subTest(system=system, samples=samples):
+                    proc = FakePopen([None] * len(samples) + [0])
+                    result, _ = self.run_fake(proc, FakeProcess(samples), system=system)
+                    self.assertEqual(result["peak_rss_bytes"], peak)
+                    self.assertEqual(result["rss_valid_sample_count"], valid)
+                    self.assertEqual(result["rss_failed_sample_count"], invalid + denied)
+                    self.assertEqual(result["rss_failure_reasons"]["ValueError"]["count"], invalid)
+                    if denied:
+                        self.assertEqual(result["rss_failure_reasons"]["AccessDenied"]["count"], denied)
+                    self.assertEqual(result["rss_measurement_status"], "partial")
+                    self.assertTrue(result["process_success"])
+                    self.assertFalse(result["rss_measurement_success"])
+                    self.assertFalse(result["overall_success"])
+                    json.dumps(result, allow_nan=False)
+                    with self.assertRaises(RuntimeError):
+                        stress_test._ensure_success(result)
+
+    def test_linux_invalid_rss_samples_are_failed(self):
+        for value in (0, -1, None, True, False, float("nan"), float("inf"),
+                      float("-inf"), "100", 100.0, [], {}):
+            with self.subTest(value=value):
+                payload = {"returncode": 0, "stdout": "", "stderr": "", "peak_rss_bytes": value}
+                completed = SimpleNamespace(stdout=json.dumps(payload), stderr="", returncode=0)
+                with (
+                    mock.patch.object(stress_test.platform, "system", return_value="Linux"),
+                    mock.patch.object(stress_test.subprocess, "run", return_value=completed),
+                ):
+                    result = stress_test.measure("linux-invalid", ["fake-cli"])
+                self.assertIsNone(result["peak_rss_bytes"])
+                self.assertEqual(result["rss_valid_sample_count"], 0)
+                self.assertEqual(result["rss_failed_sample_count"], 1)
+                self.assertEqual(result["rss_failure_reasons"]["ValueError"]["count"], 1)
+                self.assertEqual(result["rss_measurement_status"], "failed")
+                self.assertTrue(result["process_success"])
+                self.assertFalse(result["rss_measurement_success"])
+                self.assertFalse(result["overall_success"])
+                json.dumps(result, allow_nan=False)
 
     def test_all_samples_denied_is_failed_not_zero(self):
         proc = FakePopen([None, None, 0])
