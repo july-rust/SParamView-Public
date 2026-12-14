@@ -125,3 +125,7 @@ This report is an evidence-backed inventory and disposition register. Final comp
 6. The PR is merged to main and the post-merge Code Scanning inventory is checked again.
 
 No alert is dismissed, no blanket suppression is introduced, no query scope is reduced, and no existing release/tag is modified.
+
+## 8. Subsequent evidence (032_12; historical sections above retained)
+
+See [032_12 Residual CodeQL Alert Review & Audit Evidence Reconciliation](032_12_Residual_CodeQL_Audit.md) for the later immutable baseline, live inventory, 33 individual test-path dispositions, build-based 197/197 scanner coverage and 147/147 tracked C/C++ source extraction, and corrected #667 implementation/merge provenance. The earlier 192/197 and 621-open figures remain historical snapshots; the earlier #667 instance SHA is not its source-fix commit. The follow-up also records #1059, #1071, #28, 032_08 and 032_09 dispositions. No historical evidence is silently overwritten.
