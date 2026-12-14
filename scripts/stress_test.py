@@ -19,6 +19,15 @@ def _record_rss_failure(failure_reasons, exc):
     entry["count"] += 1
 
 
+def _rss_sample_error(value):
+    """Return a diagnostic for an invalid RSS byte count, or None."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return ValueError(f"RSS sample must be a positive integer byte count, got {type(value).__name__}")
+    if value <= 0:
+        return ValueError("RSS sample is zero" if value == 0 else "RSS sample is negative")
+    return None
+
+
 def _confirm_process_exit(proc):
     """Confirm a psutil NoSuchProcess race even if Popen.poll() lags behind."""
     if proc.poll() is not None:
@@ -70,16 +79,20 @@ def _measure_linux(cmd):
     )
     result = json.loads(child.stdout)
     peak = result.get("peak_rss_bytes")
-    valid = isinstance(peak, int) and peak > 0
+    error = _rss_sample_error(peak)
+    valid = error is None
+    failure_reasons = {}
+    if error is not None:
+        _record_rss_failure(failure_reasons, error)
     result.update(
         peak_rss_bytes=peak if valid else None,
         rss_valid_sample_count=1 if valid else 0,
-        rss_failed_sample_count=0,
-        rss_failure_reasons={},
+        rss_failed_sample_count=0 if valid else 1,
+        rss_failure_reasons=failure_reasons,
         rss_exit_race_count=0,
-        rss_measurement_status="success" if valid else "unavailable",
+        rss_measurement_status="success" if valid else "failed",
         rss_measurement_success=valid,
-        rss_measurement_note="" if valid else "Linux getrusage returned no positive RSS value",
+        rss_measurement_note="" if valid else "Linux getrusage returned an invalid RSS value",
     )
     result["process_success"] = result["returncode"] == 0
     result["overall_success"] = result["process_success"] and result["rss_measurement_success"]
@@ -122,8 +135,13 @@ def _measure_with_psutil(cmd, sample_interval):
             if process is not None:
                 try:
                     rss = process.memory_info().rss
-                    peak = rss if peak is None else max(peak, rss)
-                    valid_sample_count += 1
+                    error = _rss_sample_error(rss)
+                    if error is None:
+                        peak = rss if peak is None else max(peak, rss)
+                        valid_sample_count += 1
+                    else:
+                        _record_rss_failure(failure_reasons, error)
+                        failed_sample_count += 1
                 except psutil.NoSuchProcess as exc:
                     if _confirm_process_exit(proc):
                         # Normal exit race: psutil saw exit before Popen.poll().
