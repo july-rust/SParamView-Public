@@ -641,6 +641,13 @@ add_executable(si_v133_csv_tests tests/v133_csv_tests.cpp)
 target_link_libraries(si_v133_csv_tests PRIVATE si_core)
 add_test(NAME v133_csv_roundtrip_security COMMAND si_v133_csv_tests "${CMAKE_BINARY_DIR}/v133-csv")
 set_tests_properties(v133_csv_roundtrip_security PROPERTIES TIMEOUT 30)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME audit_032_test_scratch_preservation
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/check_032_test_scratch.py"
+            "$<TARGET_FILE:si_v133_csv_tests>" "$<TARGET_FILE:si_direction_tests>"
+            "$<TARGET_FILE:si_hardening_tests>" "$<TARGET_FILE:si_real_probe>" "$<TARGET_FILE:si_termination_probe>")
+  set_tests_properties(audit_032_test_scratch_preservation PROPERTIES TIMEOUT 120)
+endif()
 install(TARGETS si_v133_csv_tests RUNTIME DESTINATION tests)
 
 add_executable(si_spreadsheet_probe tests/spreadsheet_probe.cpp)

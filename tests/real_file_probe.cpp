@@ -10,6 +10,9 @@ int main(int argc, char **argv) {
         si::Cache::open(si::pathFromUtf8(argv[1]), si::pathFromUtf8(argv[2]));
     auto dest = si::pathFromUtf8(argv[3]);
     si::fs::create_directories(dest);
+    const si::ProtectedPaths protectedInputs{si::pathFromUtf8(argv[1]), c->path()};
+    for (const auto *name : {"matrix.bin", "metadata.txt", "candidates.csv"})
+      si::requireSafeOutput(dest / name, protectedInputs);
     auto &m = c->meta();
     auto f = c->frequencies();
     std::ofstream out(dest / "matrix.bin", std::ios::binary);
@@ -32,7 +35,7 @@ int main(int argc, char **argv) {
       meta << i + 1 << '\t' << m.reference[i] << '\t' << m.labels[i] << '\n';
     for (const auto &w : m.warnings)
       meta << "NOTE\t" << w << '\n';
-    si::writeMappingCsv(dest / "candidates.csv", si::suggestMapping(m));
+    si::writeMappingCsv(dest / "candidates.csv", si::suggestMapping(m), protectedInputs);
     std::cout << "ports=" << n << " points=" << k << "\n";
     return 0;
   } catch (const std::exception &e) {
