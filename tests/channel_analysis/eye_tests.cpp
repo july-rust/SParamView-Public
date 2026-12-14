@@ -286,6 +286,38 @@ int main() {
           originalError.find("maximum")!=std::string::npos,
           "original RX range diagnostic did not identify the discrete waveform");
 
+    // 032_10: maximum FFT, Nyquist-aligned constant-gain PRBS7 fixture.
+    // The original samples fit the RX range; only Fourier overshoot fails.
+    auto maximumRange=rangeSettings;
+    maximumRange.fftLength=65536;
+    maximumRange.samplesPerUI=128;
+    maximumRange.bitRateHz=0.3125e9;
+    maximumRange.referenceFrequencyHz=0.15625e9;
+    const auto maximumSafe=calculateEye(rangeTrace,maximumRange);
+    check(maximumSafe.usable(),"maximum FFT wide-range calculation failed");
+    check(maximumSafe.value->fftLength==65536 &&
+          maximumSafe.value->fourierInterpolationFactor==16 &&
+          maximumSafe.value->interpolatedSamplesPerUI==2048 &&
+          maximumSafe.value->rxLinearRangeValidated,
+          "maximum FFT interpolation provenance mismatch");
+    close(maximumSafe.value->minimumReceivedV,-0.18,1e-12,"maximum FFT original RX minimum");
+    close(maximumSafe.value->maximumReceivedV,+0.18,1e-12,"maximum FFT original RX maximum");
+    check(maximumSafe.value->minimumReceivedV>=-0.2 &&
+          maximumSafe.value->maximumReceivedV<=+0.2 &&
+          maximumSafe.value->minimumInterpolatedReceivedV<-0.2 &&
+          maximumSafe.value->maximumInterpolatedReceivedV>+0.2,
+          "maximum FFT did not reproduce interpolated-only RX overflow");
+    maximumRange.electrical.rxInputMinimumV=-0.2;
+    maximumRange.electrical.rxInputMaximumV=+0.2;
+    const auto maximumError=rejectMessage(
+      [&]{(void)calculateEye(rangeTrace,maximumRange);},
+      "maximum FFT Fourier RX overflow was accepted");
+    check(maximumError.find("Fourier-interpolated RX waveform")!=std::string::npos &&
+          maximumError.find("[-200, 200] mV")!=std::string::npos &&
+          maximumError.find("actual minimum")!=std::string::npos &&
+          maximumError.find("maximum")!=std::string::npos,
+          "maximum FFT rejection did not identify interpolated RX range");
+
     // Exercise every valid FFT/Samples-per-UI pairing. The engine requires
     // at least 32 PRBS symbols, so combinations below that ratio are invalid.
     for(size_t fftLength:{size_t(1024),size_t(2048),size_t(4096),size_t(8192),
@@ -304,6 +336,13 @@ int main() {
               std::isfinite(result.value->eyeWidthUI),
               "valid FFT/Samples-per-UI range matrix failed");
         const size_t expectedFactor=std::min<size_t>(32,(1u<<20)/fftLength);
+        check(fftLength*result.value->fourierInterpolationFactor<=(1u<<20),
+              "Fourier interpolation exceeded the shared FFT resource ceiling");
+        if(fftLength==32768 || fftLength==65536) {
+          check(result.value->fourierInterpolationFactor==(fftLength==32768?32u:16u) &&
+                fftLength*result.value->fourierInterpolationFactor==(1u<<20),
+                "FFT resource ceiling transition must retain 32x at 32768 and 16x at 65536");
+        }
         check(result.value->fftLength==fftLength &&
               result.value->originalSamplesPerUI==samplesPerUI &&
               result.value->fourierInterpolationFactor==expectedFactor &&

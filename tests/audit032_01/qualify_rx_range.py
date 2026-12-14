@@ -97,12 +97,13 @@ def main() -> int:
         (65536, 128, 16, "case65536"),
     ):
         expected = reference(fft_length, samples_per_ui, factor)
-        if prefix == "case8192":
-            original_min, original_max, interpolated_min, interpolated_max, _ = expected
-            if not (-0.2 <= original_min and original_max <= 0.2):
-                raise AssertionError("Original RX samples do not reproduce the in-range ±200 mV condition")
-            if not (interpolated_min < -0.2 and interpolated_max > 0.2):
-                raise AssertionError("Fourier interpolation did not reproduce both ±200 mV over-ranges")
+        if int(values[f"{prefix}_interpolation_factor"]) != factor:
+            raise AssertionError(f"{prefix}: incorrect Fourier interpolation factor")
+        original_min, original_max, interpolated_min, interpolated_max, _ = expected
+        if not (-0.2 <= original_min and original_max <= 0.2):
+            raise AssertionError(f"{prefix}: original RX samples are not within ±200 mV")
+        if not (interpolated_min < -0.2 and interpolated_max > 0.2):
+            raise AssertionError(f"{prefix}: Fourier interpolation did not exceed both ±200 mV limits")
         keys = (
             "original_min_v", "original_max_v",
             "interpolated_min_v", "interpolated_max_v",
@@ -117,29 +118,34 @@ def main() -> int:
                     f"tolerance={tolerance:g}"
                 )
 
-    if values.get("range_rejection") != "1":
-        raise AssertionError("C++ engine did not reject the ±200 mV RX range")
-    message = values.get("range_error", "")
-    for fragment in (
-        "Fourier-interpolated RX waveform",
-        "declared RX linear input range [-200, 200] mV",
-        "actual minimum",
-        "maximum",
-        "absolute tolerance 1e-07 mV",
+    for prefix, rejection_key, error_key in (
+        ("case8192", "range_rejection", "range_error"),
+        ("case65536", "maximum_range_rejection", "maximum_range_error"),
     ):
-        if fragment not in message:
-            raise AssertionError(f"Range error omitted {fragment!r}: {message}")
+        if values.get(rejection_key) != "1":
+            raise AssertionError(f"{prefix}: C++ engine did not reject the ±200 mV RX range")
+        message = values.get(error_key, "")
+        for fragment in (
+            "Fourier-interpolated RX waveform",
+            "declared RX linear input range [-200, 200] mV",
+            "actual minimum",
+            "maximum",
+            "absolute tolerance 1e-07 mV",
+        ):
+            if fragment not in message:
+                raise AssertionError(f"{prefix}: range error omitted {fragment!r}: {message}")
 
     print("PASS: NumPy independently verified 32x and 16x RX extrema.")
     print("PASS: NumPy independently verified unchanged 8192-point Eye Width.")
-    print("PASS: C++ rejected the interpolated waveform outside the declared RX range.")
+    print("PASS: C++ rejected both 8192- and 65536-point interpolated waveforms outside the declared RX range.")
     print("C++/NumPy 8192-point RX extrema:",
           values["case8192_interpolated_min_v"],
           values["case8192_interpolated_max_v"])
     print("C++/NumPy 65536-point RX extrema:",
           values["case65536_interpolated_min_v"],
           values["case65536_interpolated_max_v"])
-    print("Range diagnostic:", message)
+    print("8192-point range diagnostic:", values["range_error"])
+    print("65536-point range diagnostic:", values["maximum_range_error"])
     return 0
 
 
