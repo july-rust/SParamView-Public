@@ -1,4 +1,5 @@
 // 012_35 bounded source-backed matched-board diagnostics, not IEEE COM.
+#include "../temp_directory.hpp"
 #include "si/channel_analysis/com_aggressor_voltage.hpp"
 #include <algorithm>
 #include <cmath>
@@ -45,8 +46,10 @@ const double diePsd[2][2]={{2.5883818247527124e-5,4.517203400547889e-6},
                           {7.2934768455975207e-5,3.0781069021215816e-7}};
 }
 int main(int argc,char** argv){try{
-  demand(argc==2,"scratch directory");std::filesystem::path dir=argv[1];
-  std::filesystem::create_directories(dir);write(dir/"board.s8p");
+  demand(argc==2,"scratch directory");
+  OwnedTestDirectory scratch{std::filesystem::path(argv[1])};
+  const auto &dir = scratch.path();
+  write(dir/"board.s8p");
   auto cache=Cache::open(dir/"board.s8p",dir/"cache",nullptr,true);
   Channel v,a;v.id="victim";v.name=v.id;v.nearP=0;v.nearN=1;v.farP=2;v.farN=3;
   a.id="aggressor";a.name=a.id;a.nearP=4;a.nearN=5;a.farP=6;a.farN=7;

@@ -9,6 +9,7 @@ int main(int argc, char** argv){
   const auto channels=si::suggestMapping(cache->meta());
   si::validateMapping(channels,cache->meta());
   const auto snap=si::channel::SourceSnapshot::capture(cache,channels,"real",1,1);
+  si::requireSafeOutput(argv[3], {argv[1], cache->path()});
   std::ofstream out(argv[3]); out<<std::setprecision(17);
   std::cout<<std::setprecision(17)<<"sha256 "<<cache->meta().sha256<<"\n";
   for(const auto& c:channels) for(bool rev:{false,true}){

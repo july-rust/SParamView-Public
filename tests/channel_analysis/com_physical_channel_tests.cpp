@@ -1,3 +1,4 @@
+#include "../temp_directory.hpp"
 #include "si/channel_analysis/com_physical_channel.hpp"
 #include <atomic>
 #include <filesystem>
@@ -55,9 +56,10 @@ ComPhysicalChannelInput example() {
   x.receiver.attenuationGHzPerMm=0.0001;
   return x;
 }
-void sourceSnapshotCircuitTest(const std::filesystem::path& root) {
+void sourceSnapshotCircuitTest(const std::filesystem::path& parent) {
   namespace fs=std::filesystem;
-  fs::create_directories(root);
+  OwnedTestDirectory scratch(parent);
+  const auto &root = scratch.path();
   const auto sourceFile=root/"confirmed-physical-4port.s4p";
   {
     std::ofstream output(sourceFile);

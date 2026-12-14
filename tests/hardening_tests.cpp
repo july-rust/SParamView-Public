@@ -1,3 +1,4 @@
+#include "temp_directory.hpp"
 #include "si/core.hpp"
 #include <fstream>
 #include <iostream>
@@ -11,7 +12,10 @@ static fs::path write(const std::string &name,const std::string &body){auto p=di
 template<class F> static void rejects(F fn){bool threw=false;try{fn();}catch(const std::exception &){threw=true;}require(threw,"Invalid input was silently accepted");}
 static const std::string data="# Hz S RI R 50\n1 .1 0\n2 .2 0\n";
 int main(int argc,char **argv){
-  if(argc!=3)return 2;dir=pathFromUtf8(argv[2]);fs::create_directories(dir);
+  if(argc!=3)return 2;
+  try {
+  OwnedTestDirectory scratch{pathFromUtf8(argv[2])};
+  dir=scratch.path();
   std::map<std::string,std::function<void()>> tests{
     {"snapshot",[]{auto p=write("same.s1p",data);auto a=Cache::open(p,dir/"cache",nullptr,true);auto before=a->trace({{0,1}},{{0,1}});write("same.s1p","# Hz S RI R 50\n1 .7 0\n2 .8 0\n");auto b=Cache::open(p,dir/"cache",nullptr,true);require(b->trace({{0,1}},{{0,1}})!=before,"Fixture unchanged");require(a->trace({{0,1}},{{0,1}})==before,"Open Revision changed when another cache generation replaced its path");}},
     {"cr_only",[]{auto p=write("cr.s1p","! Comment\r# Hz S RI R 50\r1 .1 0\r2 .2 0\r");auto c=Cache::open(p,dir/"cache");require(c->meta().points==2 && c->frequencies()==std::vector<double>({1,2}),"CR-only file changed");}},
@@ -51,5 +55,5 @@ int main(int argc,char **argv){
       std::cout<<"Cache generations created="<<created<<", reused="<<(16-created)<<'\n';
     }}
   };
-  try{tests.at(argv[1])();std::cout<<"PASS "<<argv[1]<<'\n';return 0;}catch(const std::exception &e){std::cerr<<"FAIL "<<argv[1]<<": "<<e.what()<<'\n';return 1;}
+  tests.at(argv[1])();std::cout<<"PASS "<<argv[1]<<'\n';return 0;}catch(const std::exception &e){std::cerr<<"FAIL "<<argv[1]<<": "<<e.what()<<'\n';return 1;}
 }

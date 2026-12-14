@@ -1,4 +1,5 @@
 // 012_34: independent ABCD / measured-band pulse Golden, synthetic only.
+#include "../temp_directory.hpp"
 #include "si/channel_analysis/com_causal_channel.hpp"
 #include "si/channel_analysis/com_voltage_scaling.hpp"
 #include "si/channel_analysis/com_120f8.hpp"
@@ -116,8 +117,8 @@ int main(int argc,char** argv) {
   try {
     demand(argc==2,"expected CTest scratch directory");
     namespace fs=std::filesystem;
-    const fs::path root=argv[1];
-    fs::create_directories(root);
+    OwnedTestDirectory scratch{fs::path(argv[1])};
+    const auto &root = scratch.path();
     (void)writeSyntheticS4p(root/"victim-012_34.s4p");
     auto cache=Cache::open(root/"victim-012_34.s4p",root/"cache",nullptr,true);
     Channel ch; ch.id="victim"; ch.name="SYNTHETIC";

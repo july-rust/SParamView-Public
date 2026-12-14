@@ -1,3 +1,4 @@
+#include "temp_directory.hpp"
 #include "si/core.hpp"
 #include <algorithm>
 #include <cmath>
@@ -16,7 +17,8 @@ int main(int argc, char **argv) {
   using namespace si;
   try {
     if (argc != 2) throw Error("golden test needs an output directory");
-    fs::path root = argv[1]; fs::create_directories(root);
+    OwnedTestDirectory scratch{fs::path(argv[1])};
+    const auto &root = scratch.path();
     fs::path file = root / "golden.s2p";
     {
       std::ofstream out(file);
