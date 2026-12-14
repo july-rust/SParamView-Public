@@ -1,6 +1,7 @@
 #include "si/channel_analysis/eye.hpp"
 #include <iomanip>
 #include <iostream>
+#include <string>
 
 using namespace si;
 using namespace si::channel;
@@ -31,7 +32,8 @@ EyeSettings settings(size_t fftLength,size_t samplesPerUI) {
   return s;
 }
 void emit(const char *prefix,const EyeData &data) {
-  std::cout<<prefix<<"_original_min_v="<<data.minimumReceivedV<<"\n"
+  std::cout<<prefix<<"_interpolation_factor="<<data.fourierInterpolationFactor<<"\n"
+           <<prefix<<"_original_min_v="<<data.minimumReceivedV<<"\n"
            <<prefix<<"_original_max_v="<<data.maximumReceivedV<<"\n"
            <<prefix<<"_interpolated_min_v="<<data.minimumInterpolatedReceivedV<<"\n"
            <<prefix<<"_interpolated_max_v="<<data.maximumInterpolatedReceivedV<<"\n"
@@ -67,6 +69,19 @@ int main() {
     const auto maximum=calculateEye(trace,maximumSettings);
     if(!maximum.usable()) throw Error("16x interpolation reference Eye calculation was not usable");
     emit("case65536",*maximum.value);
+
+    // 032_10: retain the maximum-grid interpolated-only overflow regression.
+    maximumSettings.electrical.rxInputMinimumV=-0.2;
+    maximumSettings.electrical.rxInputMaximumV=0.2;
+    bool maximumRejected=false;
+    try {
+      (void)calculateEye(trace,maximumSettings);
+    } catch(const Error &error) {
+      maximumRejected=std::string(error.what()).find("Fourier-interpolated RX waveform")!=std::string::npos;
+      std::cout<<"maximum_range_error="<<error.what()<<"\n";
+    }
+    if(!maximumRejected) throw Error("65536-point interpolated-only RX overflow was not rejected");
+    std::cout<<"maximum_range_rejection=1\n";
     return 0;
   } catch(const std::exception &error) {
     std::cerr<<"032_01 probe FAIL: "<<error.what()<<"\n";
