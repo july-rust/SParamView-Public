@@ -17,6 +17,7 @@
 #include <QTemporaryDir>
 #include <QFile>
 #include <QImage>
+#include <QMap>
 #include <QFontDatabase>
 #include <QFontMetrics>
 #include <QScrollBar>
@@ -194,9 +195,12 @@ void checkCompactLayout(AnalysisWindow *window) {
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
-  QCoreApplication::setApplicationVersion(QStringLiteral("1.4.7"));
+  QCoreApplication::setApplicationVersion(QString::fromUtf8(si::version));
   std::cout << "Analysis GUI platform: " << QGuiApplication::platformName().toStdString() << std::endl;
   try {
+  check(QCoreApplication::applicationVersion()==QString::fromUtf8(SI_GUI_TEST_CMAKE_VERSION) &&
+        QCoreApplication::applicationVersion()==QString::fromUtf8(si::version),
+        "CMake, Core and Application product versions disagree");
   // Offscreen Windows has no usable default system font in some runners.
   // Load the same bundled font used by the actual application.
   const auto captureFont=qEnvironmentVariable("SPARAMVIEW_ANALYSIS_CAPTURE_FONT");
@@ -1712,7 +1716,7 @@ int main(int argc, char **argv) {
         value=value.mid(1,value.size()-2).replace("\"\"", "\"");
       return value;
     };
-    check(eyeMetadata("application_version")=="1.4.7" &&
+    check(eyeMetadata("application_version")==QByteArray(si::version) &&
           eyeMetadata("algorithm_name")=="Phase-preserving deterministic NRZ Eye" &&
           eyeMetadata("algorithm_version")=="031_02-sub-sample-phase-aware-v1" &&
           eyeMetadata("rx_linear_range_validation_status")=="PASS",
@@ -1817,6 +1821,218 @@ int main(int argc, char **argv) {
     eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
     check(eyeAnalysisWindow->status()==S::Error && !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath("dc-blocked-manual.csv")),
           "100 kHz must block manual Eye");
+
+
+    // 032_11: permanent actual-file regression derived from the 032_05
+    // independent audit fixture. Explicit cases exercise both interpolation
+    // branches and all supported requested grid dimensions without a patch.
+    {
+      using namespace si::channel;
+      struct ExportCase {
+        int fft, samples;
+        double delayPs, rateGbps, capGhz;
+        bool phaseAware, automatic;
+      };
+      const ExportCase cases[]={
+        {8192,32,253.125,4.5,10,true,true},
+        {8192,32,253.125,4.5,10,true,false},
+        {32768,32,253.125,4.5,10,true,false},
+        {65536,32,253.125,4.5,10,true,false},
+        {65536,128,253.125,4.5,10,true,false},
+        {8192,16,0,4.5,10,true,false},
+        {32768,64,0,4.5,10,true,false},
+        {8192,8,0,4,16,false,false}
+      };
+      const auto readBytes=[](const QString &name) {
+        QFile file(name);
+        check(file.open(QIODevice::ReadOnly),"032_11 export readback failed");
+        return file.readAll();
+      };
+      auto number=[](double value) {return QString::number(value,'g',17).toStdString();};
+      int caseIndex=0;
+      for(const auto &c:cases) {
+        const auto stem=QStringLiteral("03211-export-%1").arg(caseIndex++);
+        std::cout<<"032_11_CASE fft="<<c.fft<<" samples="<<c.samples
+                 <<" delay_ps="<<c.delayPs<<" automatic="<<c.automatic<<std::endl;
+        const auto path=si::pathFromUtf8(ildDir.filePath(stem+".s2p").toStdString());
+        {
+          std::ofstream out(path);
+          out<<std::setprecision(17)<<"# Hz S RI R 50\n";
+          for(int k=0;k<=160;++k) {
+            const double f=k*1e8;
+            const double angle=-2.*std::acos(-1.)*f*c.delayPs*1e-12;
+            const double re=.5*std::cos(angle),im=.5*std::sin(angle);
+            out<<f<<" 0 0 "<<re<<' '<<im<<' '<<re<<' '<<im<<" 0 0\n";
+          }
+          check(bool(out),"032_11 analytic delay fixture write failed");
+        }
+        const auto originalSha=si::sha256File(path);
+        auto delayed=si::Cache::open(path,
+            si::pathFromUtf8(ildDir.filePath(stem+"-cache").toStdString()),nullptr,true);
+        auto ctx=numericContext;
+        ctx.sources[0].sha256=QString::fromStdString(originalSha);
+        ctx.sources[0].revision=stem;
+        ctx.protectedPaths.push_back(path);
+        const IldSourceInput fixture{delayed,{channel},stem.toStdString(),originalSha,1,1};
+        manager.setEyeSourceProvider([fixture](int index)->std::optional<IldSourceInput> {
+          return index==0?std::optional<IldSourceInput>{fixture}:std::optional<IldSourceInput>{};
+        });
+        manager.setContext(ctx);
+        eyeDirection->setCurrentIndex(0);
+        // Expected input is independently specified, not reconstructed from
+        // the export. Use the same physical source through the Core adapter.
+        EyeSettings expected;
+        expected.mode=EyeMode::SingleEnded;
+        expected.pattern=EyePattern::Prbs7;
+        expected.bitRateHz=c.rateGbps*1e9;
+        expected.referenceFrequencyHz=expected.bitRateHz/2;
+        expected.analysisStopHz=c.capGhz*1e9;
+        expected.fftLength=size_t(c.fft);
+        expected.samplesPerUI=size_t(c.samples);
+        expected.electrical={-0.2,0.2,50,50,0,-1,1};
+        const auto snapshot=SourceSnapshot::capture(delayed,{channel},stem.toStdString(),1,1);
+        const auto trace=extract(snapshot,channel.id,si::Metric::IL,false);
+        const auto core=calculateEye(trace,expected);
+        check(core.usable(),"032_11 independent Core calculation failed");
+        const auto &d=*core.value;
+        const auto factor=c.fft==65536?16:32;
+        check(d.fftLength==size_t(c.fft) && d.originalSamplesPerUI==size_t(c.samples) &&
+              d.fourierInterpolationFactor==size_t(factor) &&
+              d.phaseAwareInterpolationUsed==c.phaseAware &&
+              d.complexLinearFallbackUsed!=c.phaseAware && d.rxLinearRangeValidated &&
+              d.phaseSlopeDelaySeconds.has_value(),
+              "032_11 Core grid or phase branch differs from fixture oracle");
+        check(std::abs(*d.phaseSlopeDelaySeconds*1e12-c.delayPs)<1e-5 &&
+              (!c.phaseAware || std::abs(d.interpolationDelaySeconds*1e12-c.delayPs)<1e-5),
+              "032_11 Core delay differs from analytic fixture");
+        if(c.automatic) {
+          preview->click();
+        } else {
+          mode->setCurrentIndex(1);
+          baud->setValue(c.rateGbps);
+          reference->setValue(c.rateGbps/2);
+          analysisStopFrequencyControl->setValue(c.capGhz);
+          fftLength->setCurrentText(QString::number(c.fft));
+          samplesPerUi->setCurrentText(QString::number(c.samples));
+          pattern->setCurrentIndex(0);
+          const QStringList fields={"-200","200","50","50","0","-1000","1000"};
+          for(int i=0;i<electricalNames.size();++i)
+            eyeAnalysisWindow->findChild<QLineEdit *>(electricalNames[i])->setText(fields[i]);
+          eyeAnalysisWindow->runButton()->click();
+        }
+        check(pumpUntil([&]{return manager.scheduler().inFlight()==0;},20000),
+              "032_11 GUI worker timed out");
+        check(eyeAnalysisWindow->status()==S::Warning,"032_11 GUI calculation failed");
+        const auto csv=ildDir.filePath(stem+".csv"),png=ildDir.filePath(stem+".png");
+        check(eyeAnalysisWindow->saveEyeCsv(csv)&&eyeAnalysisWindow->saveEyePng(png),
+              "032_11 actual CSV/PNG export failed");
+        const auto bytes=readBytes(csv);
+        const QImage image(png);
+        check(!image.isNull(),"032_11 exported PNG cannot be decoded");
+        QMap<QByteArray,QByteArray> parsed;
+        for(const auto &line:bytes.split('\n')) {
+          if(!line.startsWith("# "))break;
+          const auto comma=line.indexOf(',');
+          check(comma>2,"032_11 malformed CSV metadata");
+          const auto key=line.mid(2,comma-2);
+          auto value=line.mid(comma+1).trimmed();
+          if(value.size()>=2 && value.front()=='"' && value.back()=='"')
+            value=value.mid(1,value.size()-2).replace("\"\"","\"");
+          check(!parsed.contains(key),"032_11 duplicate CSV metadata");
+          parsed.insert(key,value);
+        }
+        auto field=[&](const char *key) {
+          check(parsed.contains(key),"032_11 missing CSV metadata");
+          return parsed.value(key);
+        };
+        auto equal=[&](const char *key,const std::string &value) {
+          if(field(key)!=QByteArray::fromStdString(value))
+            throw std::runtime_error(std::string("032_11 unexpected export field: ")+key);
+        };
+        auto close=[&](const char *key,double value,double tolerance) {
+          bool ok=false;
+          const double actual=field(key).toDouble(&ok);
+          if(!ok || !std::isfinite(actual) || std::abs(actual-value)>tolerance)
+            throw std::runtime_error(std::string("032_11 numeric export mismatch: ")+key);
+        };
+        for(const char *key:commonKeys) {
+          check(image.textKeys().contains(QString::fromLatin1(key)),
+                "032_11 missing PNG metadata");
+          check(image.text(QString::fromLatin1(key)).toUtf8()==field(key),
+                "032_11 CSV/PNG common metadata mismatch");
+        }
+        equal("application_version",si::version);
+        equal("algorithm_name",std::string(kEyeAlgorithmName));
+        equal("algorithm_version",std::string(kEyeAlgorithmVersion));
+        equal("algorithm_name",d.provenance.algorithm);
+        equal("algorithm_version",d.provenance.version);
+        equal("fft_length",std::to_string(c.fft));
+        equal("original_samples_per_ui",std::to_string(c.samples));
+        equal("fourier_interpolation_factor",std::to_string(factor));
+        equal("interpolated_samples_per_ui",std::to_string(c.samples*factor));
+        close("original_grid_interval_ui",1./c.samples,1e-15);
+        close("original_sample_interval_ps",1e12/(expected.bitRateHz*c.samples),1e-10);
+        close("interpolation_grid_interval_ui",1./(c.samples*factor),1e-15);
+        close("width_resolution_ui",d.interpolationGridIntervalUI,1e-15);
+        close("interpolation_grid_interval_ps",1e12/(expected.bitRateHz*c.samples*factor),1e-10);
+        close("interpolation_grid_interval_ps",d.interpolationGridIntervalSeconds*1e12,1e-10);
+        close("analysis_frequency_cap_ghz",c.capGhz,1e-12);
+        equal("eye_width_calculation_method",d.eyeWidthCalculationMethod);
+        equal("threshold_crossing_method",d.thresholdCrossingMethod);
+        equal("phase_aware_interpolation_applied",c.phaseAware?"true":"false");
+        equal("complex_linear_fallback_used",c.phaseAware?"false":"true");
+        if(c.phaseAware) {
+          close("actual_interpolation_delay_ps",c.delayPs,1e-5);
+          close("actual_interpolation_delay_ps",d.interpolationDelaySeconds*1e12,1e-5);
+        } else equal("actual_interpolation_delay_ps","NOT_APPLIED");
+        close("phase_slope_delay_ps",c.delayPs,1e-5);
+        close("phase_slope_delay_ps",*d.phaseSlopeDelaySeconds*1e12,1e-5);
+        close("original_rx_min_mv",d.minimumReceivedV*1000,1e-8);
+        close("original_rx_max_mv",d.maximumReceivedV*1000,1e-8);
+        close("interpolated_rx_min_mv",d.minimumInterpolatedReceivedV*1000,1e-8);
+        close("interpolated_rx_max_mv",d.maximumInterpolatedReceivedV*1000,1e-8);
+        close("eye_width_ui",d.eyeWidthUI,1e-10);
+        close("eye_height_mv",d.eyeHeightV*1000,1e-8);
+        equal("rx_linear_range_validation_status","PASS");
+        equal("source_sha256",originalSha);
+        equal("revision",stem.toStdString());
+        equal("mapping_identity",snapshot.identity().mappingIdentity);
+        equal("workspace_generation","1");
+        equal("mapping_generation","1");
+        const auto &e=expected.electrical;
+        const auto settingsIdentity="victim_hex="+QByteArray::fromStdString(channel.id).toHex().toStdString()+
+          "|reverse=0|mode="+std::to_string(int(expected.mode))+
+          "|pattern="+std::to_string(int(expected.pattern))+
+          "|rate_hz="+number(expected.bitRateHz)+"|reference_hz="+number(expected.referenceFrequencyHz)+
+          "|cap_hz="+number(expected.analysisStopHz)+"|fft="+std::to_string(c.fft)+
+          "|samples_per_ui="+std::to_string(c.samples)+"|tx_low_v="+number(e.txLowV)+
+          "|tx_high_v="+number(e.txHighV)+"|tx_ohm="+number(e.txSourceOhm)+
+          "|rx_ohm="+number(e.rxTerminationOhm)+"|threshold_v="+number(e.rxThresholdV)+
+          "|rx_min_v="+number(e.rxInputMinimumV)+"|rx_max_v="+number(e.rxInputMaximumV)+
+          "|dc_consent=0|bits="+(c.automatic?"|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp":"|MANUAL");
+        equal("settings_identity",settingsIdentity);
+        // A failed export to a protected input and a stale export to an
+        // existing result must leave the original files byte-identical.
+        const auto sourceName=QString::fromStdString(si::utf8(path));
+        check(!eyeAnalysisWindow->saveEyeCsv(sourceName) &&
+              !eyeAnalysisWindow->saveEyePng(sourceName) &&
+              si::sha256File(path)==originalSha,"032_11 protected source changed");
+        const auto pngBytes=readBytes(png);
+        baud->setValue(c.rateGbps+0.1);
+        check(eyeAnalysisWindow->status()==S::Stale &&
+              !eyeAnalysisWindow->saveEyeCsv(csv) && !eyeAnalysisWindow->saveEyePng(png) &&
+              readBytes(csv)==bytes && readBytes(png)==pngBytes,
+              "032_11 failed stale export changed previous result files");
+        std::cout<<std::setprecision(17)<<"032_11_EXPORT_PASS fft="<<c.fft
+                 <<" samples="<<c.samples<<" factor="<<factor
+                 <<" grid_ui="<<field("interpolation_grid_interval_ui").constData()
+                 <<" grid_ps="<<field("interpolation_grid_interval_ps").constData()
+                 <<" phase_aware="<<c.phaseAware
+                 <<" actual_delay_ps="<<field("actual_interpolation_delay_ps").constData()
+                 <<" slope_delay_ps="<<field("phase_slope_delay_ps").constData()
+                 <<" mode="<<(c.automatic?"AUTO":"MANUAL")<<std::endl;
+      }
+    }
 
     manager.setEyeSourceProvider({});
 
