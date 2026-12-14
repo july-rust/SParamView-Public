@@ -1,3 +1,4 @@
+#include "../temp_directory.hpp"
 #include "si/channel_analysis/com_causal_channel.hpp"
 #include <atomic>
 #include <cmath>
@@ -43,9 +44,10 @@ ComCausalPhysicalInput example() {
   }
   return input;
 }
-void testActualS4pFromSource(const std::filesystem::path &root) {
+void testActualS4pFromSource(const std::filesystem::path &parent) {
   namespace fs=std::filesystem;
-  fs::create_directories(root);
+  OwnedTestDirectory scratch(parent);
+  const auto &root = scratch.path();
   auto file=root/"causal-8023ck-synthetic.s4p";
   {
     std::ofstream output(file);

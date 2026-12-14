@@ -1,3 +1,4 @@
+#include "../temp_directory.hpp"
 #include "si/channel_analysis/com_eq_search_qualification.hpp"
 #include <cmath>
 #include <filesystem>
@@ -15,7 +16,8 @@ int main(int argc,char** argv){
  try {
   demand(argc==2,"scratch directory required");
   namespace fs=std::filesystem;
-  const fs::path root=argv[1];fs::create_directories(root);
+  OwnedTestDirectory scratch{fs::path(argv[1])};
+  const auto &root = scratch.path();
   const auto file=root/"eq.s4p";
   {std::ofstream out(file);out<<"# GHz S RI R 50\n";
    for(int f=0;f<3;++f){out<<f;for(int s=0;s<4;++s)for(int r=0;r<4;++r)

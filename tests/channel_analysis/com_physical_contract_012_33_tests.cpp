@@ -1,6 +1,7 @@
 // 012_33: independently precomputed complex ABCD Golden for a synthetic
 // passive 4-port + two historical causal packages + fixed FFE/CTLE/RX.
 // Synthetic source only: not an IEEE 802.3ck PHY reference/certification.
+#include "../temp_directory.hpp"
 #include "si/channel_analysis/com_causal_channel.hpp"
 #include "si/channel_analysis/com_120f8.hpp"
 #include <cmath>
@@ -156,8 +157,8 @@ int main(int argc, char** argv) {
   try {
     demand(argc==2,"expected dedicated CTest temporary source folder");
     namespace fs=std::filesystem;
-    const fs::path root=argv[1];
-    fs::create_directories(root);
+    OwnedTestDirectory scratch{fs::path(argv[1])};
+    const auto &root = scratch.path();
     const auto input=writeSyntheticS4p(root/"fixed-com-012_33.s4p");
 
     // 1. Independent ABCD oracle: each package is obtained by multiplying

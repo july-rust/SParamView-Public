@@ -1,4 +1,5 @@
 // 012_36 bounded source-backed noise/jitter diagnostics, not IEEE COM.
+#include "../temp_directory.hpp"
 #include "si/channel_analysis/com_fixed_noise.hpp"
 #include "si/channel_analysis/com_fixed_fom.hpp"
 #include "si/channel_analysis/com_fixed_tail.hpp"
@@ -37,8 +38,10 @@ void write(const std::filesystem::path& file){
 
 }
 int main(int argc,char** argv){try{
-  demand(argc==2,"scratch directory");std::filesystem::path dir=argv[1];
-  std::filesystem::create_directories(dir);write(dir/"board.s8p");
+  demand(argc==2,"scratch directory");
+  OwnedTestDirectory scratch{std::filesystem::path(argv[1])};
+  const auto &dir = scratch.path();
+  write(dir/"board.s8p");
   auto cache=Cache::open(dir/"board.s8p",dir/"cache",nullptr,true);
   Channel v,a;v.id="victim";v.name=v.id;v.nearP=0;v.nearN=1;v.farP=2;v.farN=3;
   a.id="aggressor";a.name=a.id;a.nearP=4;a.nearN=5;a.farP=6;a.farN=7;

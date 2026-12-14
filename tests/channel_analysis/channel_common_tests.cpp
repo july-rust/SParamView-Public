@@ -1,3 +1,4 @@
+#include "../temp_directory.hpp"
 #include "si/channel_analysis/common.hpp"
 #include "si/channel_analysis/ild.hpp"
 #include "si/channel_analysis/icn.hpp"
@@ -101,8 +102,9 @@ void transformTests() {
   cancelled.cancelled = true;
   reject([&] { fft(waveform, false, &cancelled); }, "cancel FFT");
 }
-void snapshotTests(const fs::path &root) {
-  fs::create_directories(root);
+void snapshotTests(const fs::path &parent) {
+  OwnedTestDirectory scratch(parent);
+  const auto &root = scratch.path();
   const auto input = root/"channel.s2p";
   {
     std::ofstream out(input);

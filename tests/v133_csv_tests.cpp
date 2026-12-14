@@ -32,10 +32,9 @@ static Channel fixture(const std::string &text) {
 int main(int argc, char **argv) {
   if (argc != 2)
     return 2;
-  const fs::path dir = pathFromUtf8(argv[1]);
-  fs::create_directories(dir);
-  TestDirectoryCleanup cleanup{dir};
   try {
+    OwnedTestDirectory scratch{pathFromUtf8(argv[1])};
+    const auto &dir = scratch.path();
     // A small buffered write can report success until close flushes it.
     // /dev/full is available on Linux; never create or replace this device.
 #ifdef __linux__
