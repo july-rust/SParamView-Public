@@ -934,6 +934,7 @@ void AsyncScheduler::cancel(Feature feature) {
       it.value()->cancelled->store(true, std::memory_order_release);
 }
 void AsyncScheduler::invalidate() {
+  cancelExport();
   ++generation_;
   for (auto it = tickets_.begin(); it != tickets_.end(); ++it)
     it.value()->cancelled->store(true, std::memory_order_release);
@@ -2853,7 +2854,7 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
   exportError_.clear();
   using S=si::channel::Status;
   if(!eyeResult_ || !eyeGraph_ || name.isEmpty() || !scheduler_ || !completion ||
-     eyeExportRunning() || scheduler_->exportRunning() ||
+     closing_ || eyeExportRunning() || scheduler_->exportRunning() ||
      (status_!=S::Warning && status_!=S::Valid))return false;
   if(!eyeResult_->rxLinearRangeValidated) {
     exportError_=QStringLiteral("Eye RX linear-range validation is not complete");
@@ -3011,7 +3012,7 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
         p.setFont(font);
         p.drawText(QRect(10,graph.height()+4,output.width()-20,footerHeight-8),flags,labeled);
         p.end();
-              for(auto it=metadata.cbegin();it!=metadata.cend();++it)output.setText(it.key(),it.value());
+        for(auto it=metadata.cbegin();it!=metadata.cend();++it)output.setText(it.key(),it.value());
         if(job.cancelled())return {ExportStatus::Cancelled,{}};
         if(!output.save(&file,"PNG"))
           return {ExportStatus::Failed,QStringLiteral("Eye PNG write failed: ")+file.errorString()};
@@ -3022,6 +3023,7 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
         return {ExportStatus::Saved,{}};
       },[this,completion=std::move(completion)](const ExportOutcome &outcome) {
         eyeExportJob_.reset();
+        if(closing_)return;
         exportError_=outcome.error;
         if(exportStatusLabel_)exportStatusLabel_->setText(outcome.status==ExportStatus::Saved?QStringLiteral("PNG: OK"):
           outcome.status==ExportStatus::Cancelled?QStringLiteral("PNG: ")+sparamview::ui_language::textFor(this,QStringLiteral("Cancelled")):QStringLiteral("PNG: ERROR"));
@@ -3039,6 +3041,7 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
 }
 
 void AnalysisWindow::closeEvent(QCloseEvent *event) {
+  closing_=true;
   cancelEyeExport();
   dismissEyeDcPrompt();
   if (scheduler_ && scheduler_->running(feature_)) cancelWork();

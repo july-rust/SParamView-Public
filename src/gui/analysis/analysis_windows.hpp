@@ -170,6 +170,7 @@ private:
   void exportEyePng();
   void refreshEyeExportControls();
   std::shared_ptr<ExportJob> eyeExportJob_;
+  bool closing_=false;
   QPushButton *cancelExport_=nullptr;
   QLabel *exportStatusLabel_=nullptr;
   Feature feature_;

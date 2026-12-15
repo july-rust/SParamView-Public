@@ -66,7 +66,7 @@ bool saveEyePng(AnalysisWindow *window,const QString &path) {
   check(!window->eyeExportRunning(),"032_15 terminal callback before GUI restoration");
   const bool success=(*result)->status==ExportStatus::Saved;
   const auto evidence=qEnvironmentVariable("SPARAMVIEW_EYE_EXPORT_EVIDENCE");
-  if(success && !evidence.isEmpty()) {
+  if(success && !evidence.isEmpty() && !path.endsWith(QStringLiteral("eye-async-recovery.png"))) {
     static int sequence=0;
     check(QDir().mkpath(evidence),"032_15 evidence directory");
     const QString target=QDir(evidence).filePath(QString::number(++sequence)+QStringLiteral(".png"));
@@ -2135,6 +2135,52 @@ int main(int argc, char **argv) {
               gui03213::measure("eye_png_protected_failure",[&]{return !saveEyePng(eyeAnalysisWindow,sourceName);}) &&
               si::sha256File(path)==originalSha,"032_11 protected source changed");
         const auto pngBytes=readBytes(png);
+        // Qualify all required grids in multi-view as well as the original single view.
+        if((c.fft==8192 && c.samples==32) || (c.fft==32768 && c.samples==64) ||
+           (c.fft==65536 && (c.samples==32 || c.samples==128))) {
+          eyeView->setCurrentIndex(3);
+          const auto multiPath=ildDir.filePath(stem+"-03215-multi.png");
+          std::optional<ExportOutcome> multiDone;
+          gui03213::Sample multiSample("eye_png_multi_"+std::to_string(c.fft)+"_"+std::to_string(c.samples)+(c.automatic?"_auto":"_manual"));
+          check(eyeAnalysisWindow->startEyePngExport(multiPath,[&](const ExportOutcome &o){multiDone=o;}),
+                "032_15 multi-grid request failed");
+          check(pumpUntil([&]{return multiDone.has_value();},15000) && multiDone->status==ExportStatus::Saved,
+                "032_15 multi-grid completion failed");
+          multiSample.finish();
+          QImage multiGrid(multiPath);
+          check(!multiGrid.isNull() && multiGrid.width()==1200 && multiGrid.text("PlotView")=="3" &&
+                multiGrid.text("SourceSHA256")==QString::fromStdString(originalSha),"032_15 multi-grid identity");
+          eyeView->setCurrentIndex(0);
+        }
+        // Manager context retirement (File > New uses this path) and window closure.
+        if(c.fft==8192 && c.samples==8) {
+          eyeView->setCurrentIndex(3);
+          const auto contextPath=ildDir.filePath("03215-context-cancel.png");
+          std::optional<ExportOutcome> contextDone;
+          gui03213::Sample contextSample("eye_png_context_cancel");
+          check(eyeAnalysisWindow->startEyePngExport(contextPath,[&](const ExportOutcome &o){contextDone=o;}),
+                "032_15 context request failed");
+          manager.setContext(ctx);
+          check(pumpUntil([&]{return contextDone.has_value();},15000) &&
+                contextDone->status==ExportStatus::Cancelled && !QFile::exists(contextPath),
+                "032_15 context cancellation failed");
+          contextSample.finish();
+          eyeAnalysisWindow->runButton()->click();
+          check(pumpUntil([&]{return manager.scheduler().inFlight()==0;},20000) &&
+                eyeAnalysisWindow->status()==S::Warning,"032_15 context recovery failed");
+          const auto closePath=ildDir.filePath("03215-close-cancel.png");
+          QPointer<AnalysisWindow> closing=eyeAnalysisWindow;
+          auto callback=std::make_shared<bool>(false);
+          gui03213::Sample closeSample("eye_png_close_cancel");
+          check(eyeAnalysisWindow->startEyePngExport(closePath,[callback](const ExportOutcome &){*callback=true;}),
+                "032_15 close request failed");
+          manager.closeAllWindows();
+          check(pumpUntil([&]{return !manager.scheduler().exportRunning() && !closing;},15000) &&
+                !*callback && !QFile::exists(closePath),"032_15 closed window export callback or file");
+          closeSample.finish();
+          check(si::sha256File(path)==originalSha,"032_15 close changed source");
+          continue;
+        }
         baud->setValue(c.rateGbps+0.1);
         check(eyeAnalysisWindow->status()==S::Stale &&
               !eyeAnalysisWindow->saveEyeCsv(csv) && !saveEyePng(eyeAnalysisWindow,png) &&
