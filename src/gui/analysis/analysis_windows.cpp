@@ -33,6 +33,9 @@
 #include <utility>
 #include <QFileInfo>
 #include <QMap>
+#include <iostream>
+#include <sstream>
+#include <iomanip>
 
 namespace si::gui {
 namespace {
@@ -643,26 +646,48 @@ QImage renderEyePanel(const EyePanelSnapshot &snapshot, const ExportJob &job) {
   return result;
 }
 
+// High-FFT multi-view paints can otherwise occupy the GUI event loop while
+// an export worker is running. Use the identical raster renderer and retain
+// just one in-flight request per widget; never publish an obsolete raster.
+struct EyeLiveKey {
+  QSize logicalSize;
+  qreal dpr=1;
+  EyePlotSnapshot plot;
+  bool operator==(const EyeLiveKey &o) const {
+    return logicalSize==o.logicalSize && dpr==o.dpr && plot.data==o.plot.data &&
+      plot.font==o.plot.font && plot.palette.cacheKey()==o.plot.palette.cacheKey() &&
+      plot.view==o.plot.view && plot.threshold==o.plot.threshold &&
+      plot.zoom==o.plot.zoom && plot.shift==o.plot.shift &&
+      plot.title==o.plot.title && plot.warning==o.plot.warning &&
+      plot.emptyText==o.plot.emptyText && plot.relativeText==o.plot.relativeText &&
+      plot.axisText==o.plot.axisText;
+  }
+};
+struct EyeLiveRaster {
+  QImage image;
+  std::array<double,4> axes{};
+  bool axesValid=false;
+};
 class EyePlotWidget final : public QWidget {
 public:
-  explicit EyePlotWidget(QWidget *parent=nullptr) : QWidget(parent) {
+  explicit EyePlotWidget(QThreadPool *previewPool,QWidget *parent=nullptr) : QWidget(parent),previewPool_(previewPool) {
     setObjectName(QStringLiteral("eyeResultGraph"));
     setMinimumHeight(330);
     setMouseTracking(true);
   }
   void setData(std::shared_ptr<const si::channel::EyeData> data, double thresholdV) {
     data_=std::move(data); thresholdV_=thresholdV;
-    staticLayer_=QPixmap();
+    staticLayer_=QPixmap(); invalidateLive();
     clearPaintedAxes(this);
     dragging_=false; zoom_=1; shift_=0; cursor_=-1; update();
   }
-  void setView(int view) { view_=std::clamp(view,0,2); staticLayer_=QPixmap(); clearPaintedAxes(this); dragging_=false; zoom_=1;shift_=0;cursor_=-1;update(); }
+  void setView(int view) { view_=std::clamp(view,0,2); staticLayer_=QPixmap(); invalidateLive(); clearPaintedAxes(this); dragging_=false; zoom_=1;shift_=0;cursor_=-1;update(); }
   void setMulti(bool multi) {
     if(multi_==multi)return;
-    multi_=multi; staticLayer_=QPixmap();
+    multi_=multi; staticLayer_=QPixmap(); invalidateLive();
     setMinimumHeight(multi?220:330); updateGeometry(); update();
   }
-  void releaseLayer() { staticLayer_=QPixmap(); }
+  void releaseLayer() { staticLayer_=QPixmap(); invalidateLive(); }
   // Capture only implicitly shared value types and immutable numerical data.
   EyePlotSnapshot snapshot() const {
     return {data_,font(),palette(),view_,thresholdV_,zoom_,shift_,
@@ -722,7 +747,10 @@ protected:
     const QString language=sparamview::ui_language::code(sparamview::ui_language::current(this));
     const bool cacheable=data_ && !pixels.isEmpty() &&
         qint64(pixels.width())*pixels.height()<=(multi_?5:16)*1024*1024;
-    if(cacheable) {
+    if(cacheable && asynchronousLive()) {
+      staticLayer_=QPixmap();
+      drawLiveRaster(p);
+    } else if(cacheable) {
       if(staticLayer_.isNull() || staticLayer_.size()!=pixels ||
          staticLayer_.devicePixelRatio()!=dpr || cachedLogicalSize_!=size() ||
          cachedZoom_!=zoom_ || cachedShift_!=shift_ ||
@@ -763,6 +791,74 @@ private:
       recordPaintedAxes(this,panel,x0,x1,y0,y1);
     });
   }
+  bool asynchronousLive() const {
+    return previewPool_ && multi_ && data_ && data_->fftLength>=32768;
+  }
+  void invalidateLive() {
+    liveKey_.reset();
+    liveRaster_={};
+  }
+  EyeLiveKey liveKey() const { return {size(),devicePixelRatioF(),snapshot()}; }
+  void drawLiveRaster(QPainter &p) {
+    const auto key=liveKey();
+    if(liveKey_ && *liveKey_==key && !liveRaster_.image.isNull()) {
+      p.drawImage(QPointF(0,0),liveRaster_.image);
+      if(liveRaster_.axesValid)
+        recordPaintedAxes(this,key.plot.view,liveRaster_.axes[0],liveRaster_.axes[1],
+                          liveRaster_.axes[2],liveRaster_.axes[3]);
+      return;
+    }
+    if(liveKey_ || !liveRaster_.image.isNull()) invalidateLive();
+    clearPaintedAxes(this);
+    p.fillRect(rect(),palette().base());
+    p.setPen(palette().text().color());
+    p.drawText(rect(),Qt::AlignCenter,sparamview::ui_language::textFor(this,QStringLiteral("Calculation running")));
+    if(liveWatcher_ || !previewPool_)return;
+    auto *watcher=new QFutureWatcher<EyeLiveRaster>(this);
+    liveWatcher_=watcher;
+    connect(watcher,&QFutureWatcher<EyeLiveRaster>::finished,this,[this,watcher,key] {
+      EyeLiveRaster result;
+      try { result=watcher->result(); } catch(...) {}
+      liveWatcher_=nullptr;
+      watcher->deleteLater();
+      if(asynchronousLive() && isVisible() && liveKey()==key && !result.image.isNull()) {
+        liveKey_=key;
+        liveRaster_=std::move(result);
+        setProperty("eyeStaticRenderCount",++staticRenderCount_);
+      }
+      // A newer request is queued by the next paint, not by an obsolete
+      // completion. A hidden widget never accumulates background work.
+      if(isVisible() && asynchronousLive()) update();
+    });
+    try {
+      watcher->setFuture(QtConcurrent::run(previewPool_.data(),[key] {
+        EyeLiveRaster result;
+        const QSize pixels(qCeil(key.logicalSize.width()*key.dpr),
+                           qCeil(key.logicalSize.height()*key.dpr));
+        result.image=QImage(pixels,QImage::Format_ARGB32_Premultiplied);
+        if(result.image.isNull())return result;
+        result.image.setDevicePixelRatio(key.dpr);
+        result.image.fill(key.plot.palette.base().color());
+        QPainter rasterPainter(&result.image);
+        rasterPainter.setFont(key.plot.font);
+        drawEyeStaticPlot(rasterPainter,key.plot,key.logicalSize,
+          [&result](int,double x0,double x1,double y0,double y1) {
+            result.axes={x0,x1,y0,y1};
+            result.axesValid=true;
+          });
+        rasterPainter.end();
+        return result;
+      }));
+    } catch(...) {
+      liveWatcher_=nullptr;
+      delete watcher;
+      // Preserve bounded behavior; do not fall back to expensive GUI painting.
+    }
+  }
+  QPointer<QThreadPool> previewPool_;
+  QFutureWatcher<EyeLiveRaster> *liveWatcher_=nullptr;
+  std::optional<EyeLiveKey> liveKey_;
+  EyeLiveRaster liveRaster_;
   QPixmap staticLayer_;
   QSize cachedLogicalSize_;
   double cachedZoom_=0,cachedShift_=0;
@@ -780,15 +876,15 @@ private:
 // bounded backing layers. All panels share one immutable numerical result.
 class EyePlotPanel final : public QWidget {
 public:
-  explicit EyePlotPanel(QWidget *parent=nullptr):QWidget(parent) {
+  explicit EyePlotPanel(QThreadPool *previewPool,QWidget *parent=nullptr):QWidget(parent) {
     setObjectName(QStringLiteral("eyePlotPanel"));
     grid_=new QGridLayout(this);
     grid_->setContentsMargins(0,0,0,0);
     grid_->setSpacing(4);
-    primary_=new EyePlotWidget(this);
-    waveform_=new EyePlotWidget(this);
+    primary_=new EyePlotWidget(previewPool,this);
+    waveform_=new EyePlotWidget(previewPool,this);
     waveform_->setObjectName(QStringLiteral("eyeWaveformGraph"));
-    response_=new EyePlotWidget(this);
+    response_=new EyePlotWidget(previewPool,this);
     response_->setObjectName(QStringLiteral("eyeResponseGraph"));
     waveform_->setView(1); response_->setView(2);
     waveform_->setMulti(true); response_->setMulti(true);
@@ -858,6 +954,7 @@ AsyncScheduler::AsyncScheduler(QObject *parent) : QObject(parent) {
   pool_.setMaxThreadCount(4);
   pool_.setExpiryTimeout(30000);
   exportPool_.setMaxThreadCount(1);
+  eyePreviewPool_.setMaxThreadCount(1);
 }
 AsyncScheduler::~AsyncScheduler() {
   invalidate();
@@ -865,6 +962,7 @@ AsyncScheduler::~AsyncScheduler() {
   // cooperatively; an engine must check cancellation at bounded intervals.
   cancelExport();
   exportPool_.waitForDone();
+  eyePreviewPool_.waitForDone();
   pool_.waitForDone();
 }
 quint64 AsyncScheduler::submit(Feature feature, QObject *recipient,
@@ -1340,7 +1438,7 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
     detailsLayout->addWidget(icnContributions_);
   } else if(feature_==Feature::Eye) {
     graphPlaceholder_->hide();
-    eyeGraph_=new EyePlotPanel(this);
+    eyeGraph_=new EyePlotPanel(scheduler_?scheduler_->eyePreviewPool():nullptr,this);
     static_cast<EyePlotPanel *>(eyeGraph_)->setView(eyeView_->currentIndex());
     outer->addWidget(eyeView_);
     plotLayout->addWidget(eyeGraph_,1);
@@ -1389,7 +1487,9 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
     cancelExport_=new QPushButton(QStringLiteral("Cancel"),this);
     cancelExport_->setObjectName(QStringLiteral("eyeExportCancel"));
     cancelExport_->setEnabled(false);
+    cancelExport_->hide();
     exportStatusLabel_=new QLabel(this);
+    exportStatusLabel_->hide();
     exportStatusLabel_->setObjectName(QStringLiteral("eyeExportStatus"));
     exports->insertWidget(2,cancelExport_);
     exports->insertWidget(3,exportStatusLabel_);
@@ -2848,7 +2948,11 @@ void AnalysisWindow::refreshEyeExportControls() {
                     !eyeExportRunning();
   csv_->setEnabled(ready);
   png_->setEnabled(ready);
-  if(cancelExport_)cancelExport_->setEnabled(eyeExportRunning());
+  if(cancelExport_) {
+    cancelExport_->setEnabled(eyeExportRunning());
+    cancelExport_->setVisible(eyeExportRunning());
+  }
+  if(exportStatusLabel_)exportStatusLabel_->setVisible(!exportStatusLabel_->text().isEmpty());
 }
 bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion completion) {
   exportError_.clear();
@@ -2985,13 +3089,16 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
   try {
     eyeExportJob_=scheduler_->submitExport(this,
       [panel,background,foreground,paths,destination,font,labeled,metadata](ExportJob &job)->ExportOutcome {
+        QElapsedTimer total,stage;total.start();stage.start();
         if(job.cancelled())return {ExportStatus::Cancelled,{}};
         // Reuse the same file preservation contract as synchronous exporters.
         // No QWidget, QPixmap, or live analysis state is touched by the worker.
         ProtectedSaveFile file(destination,paths);
         if(!file.open(QIODevice::WriteOnly))
           return {ExportStatus::Failed,QStringLiteral("Eye PNG open failed: ")+file.errorString()};
+        const auto openNs=stage.nsecsElapsed();stage.restart();
         const QImage graph=renderEyePanel(panel,job);
+        const auto graphNs=stage.nsecsElapsed();stage.restart();
         if(job.cancelled())return {ExportStatus::Cancelled,{}};
         if(graph.isNull())return {ExportStatus::Failed,QStringLiteral("Eye graph cannot be rendered")};
         const int flags=Qt::AlignLeft|Qt::AlignTop|Qt::TextWrapAnywhere;
@@ -3012,14 +3119,28 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
         p.setFont(font);
         p.drawText(QRect(10,graph.height()+4,output.width()-20,footerHeight-8),flags,labeled);
         p.end();
+        const auto footerNs=stage.nsecsElapsed();stage.restart();
         for(auto it=metadata.cbegin();it!=metadata.cend();++it)output.setText(it.key(),it.value());
+        const auto metaNs=stage.nsecsElapsed();stage.restart();
         if(job.cancelled())return {ExportStatus::Cancelled,{}};
         if(!output.save(&file,"PNG"))
           return {ExportStatus::Failed,QStringLiteral("Eye PNG write failed: ")+file.errorString()};
         // Cancellation and protection changes revoke authorization until
         // beginCommit wins. After that, report the actual atomic commit result.
+        const auto encodeNs=stage.nsecsElapsed();stage.restart();
         if(!job.beginCommit())return {ExportStatus::Cancelled,{}};
         if(!file.commit())return {ExportStatus::Failed,QStringLiteral("Eye PNG commit failed: ")+file.errorString()};
+        if(qEnvironmentVariableIsSet("SPARAMVIEW_EYE_PNG_TIMING")) {
+          const auto ms=[](qint64 ns){return double(ns)/1e6;};
+          std::ostringstream line;
+          line<<std::fixed<<std::setprecision(6)<<"032_15_PNG_WORKER fft="<<panel.plots[0].data->fftLength
+            <<" samples="<<panel.plots[0].data->originalSamplesPerUI<<" view="<<metadata.value(QStringLiteral("PlotView")).toStdString()
+            <<" file_open_ms="<<ms(openNs)<<" graph_ms="<<ms(graphNs)
+            <<" footer_ms="<<ms(footerNs)<<" metadata_apply_ms="<<ms(metaNs)
+            <<" encode_and_write_ms="<<ms(encodeNs)<<" commit_ms="<<ms(stage.nsecsElapsed())
+            <<" worker_total_ms="<<ms(total.nsecsElapsed());
+          std::cerr<<line.str()<<std::endl;
+        }
         return {ExportStatus::Saved,{}};
       },[this,completion=std::move(completion)](const ExportOutcome &outcome) {
         eyeExportJob_.reset();

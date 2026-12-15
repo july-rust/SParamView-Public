@@ -214,6 +214,7 @@ void checkCompactLayout(AnalysisWindow *window) {
 int main(int argc, char **argv) {
   qputenv("SPARAMVIEW_EYE_CSV_TIMING","1");
   QApplication app(argc, argv);
+  app.setProperty("sparamview.automated",true);
   QCoreApplication::setApplicationVersion(QString::fromUtf8(si::version));
   std::cout << "Analysis GUI platform: " << QGuiApplication::platformName().toStdString() << std::endl;
   try {
@@ -2263,6 +2264,7 @@ int main(int argc, char **argv) {
     std::cout << "012_61 feature_lifecycle_cycles=3 windows_closed="
               << 3*releaseFeatureCount << " elapsed_ms=" << lifecycle.elapsed()
               << " workers_remaining=" << manager.scheduler().inFlight() << std::endl;
+    std::cout<<"032_15_FUNCTIONAL_ASSERTIONS_COMPLETE"<<std::endl;
     check(gui03213::withinBudget,"032_13 GUI measurement missing or exceeds 200 ms");
     std::cout << "012_04/012_05/012_06 QT GUI, ILD and ICN workflow PASS\n";
     return 0;

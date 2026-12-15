@@ -90,6 +90,7 @@ public:
   int inFlight() const;
   std::shared_ptr<ExportJob> submitExport(QObject *recipient, ExportWork work, ExportCompletion completion);
   bool exportRunning() const { return bool(exportJob_); }
+  QThreadPool *eyePreviewPool() { return &eyePreviewPool_; }
   void cancelExport() { if(exportJob_) exportJob_->cancel(); }
   quint64 generation() const { return generation_; }
 
@@ -97,6 +98,7 @@ private:
   struct Ticket;
   QThreadPool pool_;
   QThreadPool exportPool_;
+  QThreadPool eyePreviewPool_;
   std::shared_ptr<ExportJob> exportJob_;
   QHash<quint64, std::shared_ptr<Ticket>> tickets_;
   quint64 serial_ = 0;
