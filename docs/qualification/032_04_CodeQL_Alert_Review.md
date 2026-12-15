@@ -17,7 +17,7 @@ The complete Code Scanning inventory was obtained through a temporary, narrowly 
 
 Every open alert in this snapshot has `ref=refs/heads/main`, most-recent commit `ddb81fd5db1b9ab6f9fa9ae311e2f92aef0c451b`, and analysis key `.github/workflows/release-3platform.yml:codeql`.
 
-## 2. Complete Code Scanning inventory
+## 2. Historical Code Scanning inventory (2026-12-13; not current)
 
 | State / severity | Count |
 |---|---:|
@@ -48,7 +48,7 @@ The latest main-push Release CodeQL run (#869; run ID `49059669239`) uploaded th
 
 The per-rule raw SARIF counts match the 621 Open GitHub alerts in the API snapshot. This is a verified reconciliation for this analysis, not an assumption that raw SARIF and Alert counts are universally interchangeable.
 
-CodeQL Advanced run #224 also completed successfully. A separate C++ extraction-coverage issue is being investigated: the Release CodeQL log reports **192 of 197 C++ files scanned**. The workflow now decodes the existing CodeQL `ExtractedFiles`, `ExtractionWarnings`, and `FailedExtractorInvocations` diagnostic result sets before database cleanup. The five-file difference must be identified and explained before this audit is marked fully complete. No analysis path, query suite, or language scope has been reduced.
+CodeQL Advanced run #224 also completed successfully. A separate C++ extraction-coverage issue is being investigated: the Release CodeQL log reports **192 of 197 C++ files scanned**. The workflow now decodes the existing CodeQL `ExtractedFiles`, `ExtractionWarnings`, and `FailedExtractorInvocations` diagnostic result sets before database cleanup. Historical limitation: the five individual file names are not recoverable from this retained old summary alone. The later manual-build coverage is complete (see Section 8); do not present the 192/197 snapshot as current or claim the historical identities were recovered. No analysis path, query suite, or language scope has been reduced.
 
 ## 4. Targeted alert dispositions
 
@@ -61,15 +61,15 @@ CodeQL Advanced run #224 also completed successfully. A separate C++ extraction-
 | #62, #63, #64, #67, #69, #71, #72, #73, #75, #76, #791, #792 | `src/window_ui.cpp`, Qt widgets owned through parent widgets/layouts | FALSE POSITIVE | The widgets are descendants of `MainWindow` through Qt parent/layout ownership. The existing `widgetOwnershipQualification()` test checks all tracked widgets with `QPointer`, verifies MainWindow ancestry, and verifies null pointers after MainWindow destruction. No manual deletes were added. |
 | #65 | `terminationSummary`, historical resource alert | FIXED | GitHub state is Fixed. |
 | #66 | `tdrReflection`, hidden checkbox | FIXED | Explicit `tdrSegment` parent was added in PR #152. The widget remains hidden; QPointer destruction qualification passed. |
-| #1052 | `terminationSummary`, same widget as #65 | FIXED (PR pending reanalysis) | Same rule, file, line and message as #65. The API timestamps show #1052 was created at 2026-12-11 05:39:29 UTC, before #65 was fixed at 10:32:52 UTC; it was not created after closure. Added an explicit `tdrSegment` QObject parent. This is safe and does not add manual deletion. |
-| #667 | `scripts/stress_test.py`, empty exception handler | FIXED | Fixed on main by commit `bdc181d691a4ca2c6cb2c08ff85777e8cf83ffd0`. RSS regression tests passed on Ubuntu, macOS and Windows in run `49059669239`. |
+| #1052 | `terminationSummary`, same widget as #65 | FIXED (confirmed by 032_12 final inventory) | Same rule, file, line and message as #65. The API timestamps show #1052 was created at 2026-12-11 05:39:29 UTC, before #65 was fixed at 10:32:52 UTC; it was not created after closure. Added an explicit `tdrSegment` QObject parent. This is safe and does not add manual deletion. |
+| #667 | `scripts/stress_test.py`, empty exception handler | FIXED | Historical alert instance `bdc181d691a4ca2c6cb2c08ff85777e8cf83ffd0` is not the RSS source fix. Actual fix `237021ccf307ca2c94edaefed3a074e7264165f2`, follow-up `25836c132327d74cdf62152b669692a7a5716672`, PR #156 merge `f7428acca8fa18fda525dc681a333e4417eb955d`. RSS regression tests passed on Ubuntu, macOS and Windows in run `49059669239`. |
 | #1048 | `src/channel_analysis/eye.cpp:572`, floating equality | INTENTIONAL | Exact equality identifies whether the `lower_bound` result is an original frequency node exactly at the requested analysis stop. Epsilon substitution could change node identity and interpolation behavior. |
 | #292 | `src/window_ui.cpp:31`, unused static `tdrViewIdentity` helper | FALSE POSITIVE | The helper is called from `src/window_plot_controller.cpp` in the same unity translation unit: `src/window.cpp` includes both implementation partitions. Build evidence confirmed the dependency; the helper is retained. The buildless extractor analyzes the partitions separately and misses the cross-partition reference. |
-| #248 | `src/touchstone.cpp`, empty `S` option branch | FIXED (PR pending reanalysis) | The `S` token is recognized and intentionally leaves the default network parameter unchanged. Added an explanatory comment; parser behavior is unchanged. |
+| #248 | `src/touchstone.cpp`, empty `S` option branch | FIXED (confirmed by 032_12 final inventory) | The `S` token is recognized and intentionally leaves the default network parameter unchanged. Added an explanatory comment; parser behavior is unchanged. |
 | #984 | `tests/audit022/eye/reference.py:81`, mixed return | INTENTIONAL | The rejected-input path returns `None`; the valid path returns the generated waveform. This is an intentional optional-result contract in the SHA-256-pinned reference fixture. The original file is preserved unchanged; the audit fixture must not be edited to silence this note. |
-| #1005 | `tests/audit022/benchmark_native_navigation.py:137` | FIXED (PR pending reanalysis) | A bounded `TimeoutExpired` during polling is normal. The handler now documents that condition and continues polling. |
-| #1008, #1009 | `tests/audit022/qt_685_native_build.py` | FIXED (PR pending reanalysis) | Optional fallback-capture errors are now written to stderr. The original CTest failure is still re-raised; fallback failure cannot turn a failing test into PASS. |
-| #1059 | `tests/test_stress_test.py:6`, duplicate ctypes import style | FIXED | GitHub state is Fixed at 2026-12-13 03:05:53 UTC by commit `f7428acca8fa18fda525dc681a333e4417eb955d`. |
+| #1005 | `tests/audit022/benchmark_native_navigation.py:137` | FIXED (confirmed by 032_12 final inventory) | A bounded `TimeoutExpired` during polling is normal. The handler now documents that condition and continues polling. |
+| #1008, #1009 | `tests/audit022/qt_685_native_build.py` | FIXED (confirmed by 032_12 final inventory) | Optional fallback-capture errors are now written to stderr. The original CTest failure is still re-raised; fallback failure cannot turn a failing test into PASS. |
+| #1059 | `tests/test_stress_test.py:6`, mixed unittest import style | FIXED | API Fixed timestamp 2026-12-13 03:05:53 UTC; instance `f7428acca8fa18fda525dc681a333e4417eb955d` is not the fix commit. PR #157 source fix `d6f37dad8a5ad0ebe9bec2f5772e1076e95a7e0b`, merge `ddb81fd5db1b9ab6f9fa9ae311e2f92aef0c451b`: `from unittest import mock` changed to `import unittest.mock as mock`. |
 
 Historical PR #152's ownership qualification was executed successfully: the Linux GUI replay printed `031_04 widget ownership and string return PASS`; the macOS Apple Silicon replay printed the same result. The three-platform CI run `48764125040` completed successfully.
 
@@ -113,7 +113,7 @@ The following register covers every one of the 621 Open alerts in the API snapsh
 - `tests/audit022/qt_685_native_build.py`: log optional fallback-capture errors without masking the original CTest failure.
 - `.github/workflows/codeql-cpp.yml`: print all SARIF rule counts (not only the top 15) and decode C++ extraction diagnostics. Analysis queries and language scope are unchanged.
 
-## 7. Remaining merge gate
+## 7. Historical pre-merge gate (superseded by Section 8)
 
 This report is an evidence-backed inventory and disposition register. Final completion is conditional on the PR run:
 
@@ -129,3 +129,15 @@ No alert is dismissed, no blanket suppression is introduced, no query scope is r
 ## 8. Subsequent evidence (032_12; historical sections above retained)
 
 See [032_12 Residual CodeQL Alert Review & Audit Evidence Reconciliation](032_12_Residual_CodeQL_Audit.md) for the later immutable baseline, live inventory, 33 individual test-path dispositions, build-based 197/197 scanner coverage and 147/147 tracked C/C++ source extraction, and corrected #667 implementation/merge provenance. The earlier 192/197 and 621-open figures remain historical snapshots; the earlier #667 instance SHA is not its source-fix commit. The follow-up also records #1059, #1071, #28, 032_08 and 032_09 dispositions. No historical evidence is silently overwritten.
+
+### Final reconciliation (032_12; 2026-12-15 KST)
+
+The original inventory and verdict grouping above are historical, not current Alert state. The previous pending reanalysis/merge gates are superseded by the verified postmerge receipt in [032_12 final post-merge verification](032_12_Residual_CodeQL_Audit.md#final-post-merge-verification-2026-12-15-kst).
+
+- Analyzed main `ad56771e31b447ed8a73e16f5f0672401142b0e2`; PR #164 merged; [main CI 49412943278](https://github.com/july-rust/SParamView-Public/actions/runs/49412943278) and [CodeQL Advanced 49412943261](https://github.com/july-rust/SParamView-Public/actions/runs/49412943261) successful.
+- Current verified inventory at that SHA: total 911, Open 142 (Error 0, Warning 35, Note 107; security High 10), Fixed 769, Dismissed 0. [Inventory run 49413019785](https://github.com/july-rust/SParamView-Public/actions/runs/49413019785). 24 fixed versus 032_12 start, no new/missing IDs; full 142-ID register in linked report.
+- Manual Release CodeQL C/C++ 197/197 scanned, 147/147 tracked source paths extracted, zero extraction warnings/failures. Old buildless 192/197 file identities remain unknown; coverage issue remedied by PR #158, not by guessing historic missing files.
+- All seven expected transitions (#30, #1052, #248, #997, #1005, #1008, #1009) are Fixed, #984 Open intentional; #667 and #1059 corrected provenance above. #1071 remains intentional within 032_07 local boundary, #28 intentional cap. 032_08 zero-byte RSS rejection and 032_09 tempfile-backed output/deadlock prevention are retained; original regressions and main CI passed.
+- No release/tag/version change or alert dismissal. See [final PR receipt](https://github.com/july-rust/SParamView-Public/pull/164#issuecomment-7717947516) for cleanup and limitations.
+
+**032_04 subsequent evidence reconciled; 032_12 verified scope PASS.**

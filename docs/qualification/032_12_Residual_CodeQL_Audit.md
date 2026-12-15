@@ -81,6 +81,52 @@ New CTest audit_032_test_scratch_preservation exercises existing fixture names p
 - #30, #1052, #248, #997, #1005, #1008, #1009 are Fixed in live API; #984 remains Open as intentional optional-return reference fixture, unmodified.
 - 032_08 (#160): validate RSS positive integer samples across platforms; zero samples cannot report success. 032_09 (#161): tempfile-backed stdout/stderr rather than unconsumed PIPE buffers, bounded exit/cleanup and large-output regression. Both changes remain in baseline source and original main CI was successful; no rerun of identical baseline SHA.
 
-## Closure requirements
+## Historical pre-merge closure requirements
 
-This document preserves pre-change evidence. Candidate code commits `8d2594c89ac6d4819435be7cc5b62b630fbdd0b5` and `74181e59b548e16d5b72fd5aa77784d886e22ad2` implement the test-only changes. Engineering disposition for each row is recorded; GitHub alert states after the candidate must be checked independently. Do not mark remediation complete until regression, required CI and CodeQL pass, merge is verified, and post-merge inventory is reconciled. Do not change the version or publish a release. No suppression, dismissal, rule reduction, or relaxed numerical acceptance.
+This section preserves the pre-change closure criteria. See the final post-merge verification below for the actual outcome. Candidate code commits `8d2594c89ac6d4819435be7cc5b62b630fbdd0b5` and `74181e59b548e16d5b72fd5aa77784d886e22ad2` implement the test-only changes. Engineering disposition for each row is recorded; GitHub alert states after the candidate must be checked independently. Do not mark remediation complete until regression, required CI and CodeQL pass, merge is verified, and post-merge inventory is reconciled. Do not change the version or publish a release. No suppression, dismissal, rule reduction, or relaxed numerical acceptance.
+
+## Final post-merge verification (2026-12-15 KST)
+
+**032_12: CLOSED — PASS within documented scope.** PR [#164](https://github.com/july-rust/SParamView-Public/pull/164) merged as `ad56771e31b447ed8a73e16f5f0672401142b0e2`, tree `81816ba4d43309389d6e02280fb91f191e35133e`, identical to the qualified PR tree. This is the analyzed **product-code baseline**; this subsequent Markdown-only evidence reconciliation does not claim a new CodeQL scan of a documentation commit.
+
+- Main [three-platform CI 49412943278](https://github.com/july-rust/SParamView-Public/actions/runs/49412943278) and [CodeQL Advanced 49412943261](https://github.com/july-rust/SParamView-Public/actions/runs/49412943261): success. New scratch preservation CTest passed Linux Release and ASan/UBSan 79/79 each, Windows x64 and ARM64 99/99 each, macOS ARM64 94/94. Native Windows ARM64 packaged gate passed; standalone new CTest is not separately evidenced within that packaged gate.
+- Main [Release C++ job 152093047990](https://github.com/july-rust/SParamView-Public/actions/runs/49412943278/job/152093047990): 197/197 scanner files, 147/147 tracked C/C++ source paths extracted, 210 diagnostic ExtractedFiles rows, zero extraction warnings and failed invocations. Python 111/111, Actions 15/15. Main raw SARIF C++ 113 (path-injection 10, poorly-documented-function 24), Python 29 (empty-except 0), Actions 0. The PR raw total 132 and path-injection 0 are not the final main inventory.
+- Postmerge [inventory run 49413019785](https://github.com/july-rust/SParamView-Public/actions/runs/49413019785), job 152093133564, artifact [16821880277](https://github.com/july-rust/SParamView-Public/actions/runs/49413019785/artifacts/16821880277), SHA-256 `ff49702b343802c90ebaf4f90fde92cc36f491fa1bcd6de4861e17017b849b4a`. All 911 IDs reconciled with baseline; zero new or missing IDs; all 142 open instances identify the exact analyzed commit above. Artifact retention is 14 days; the register below and [final PR receipt](https://github.com/july-rust/SParamView-Public/pull/164#issuecomment-7717947516) preserve the decision evidence independently of artifact availability.
+- Temporary inventory workflow removed on separate audit branch in `a6cf74ed5382d80cdf31765936b329fdcff378d8`. No alert mutation, suppression or rule reduction. Latest release v1.4.7 (ID 479136738, 26 assets) retained; publication gate CI-only; 10 predecessor releases/207 assets verified. No new release.
+ 
+| Snapshot | Total | Open | Fixed | Dismissed | Error | Warning | Note | High |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 032_12 start | 911 | 166 | 745 | 0 | 0 | 59 | 107 | 34 |
+| 032_12 final analyzed main | 911 | 142 | 769 | 0 | 0 | 35 | 107 | 10 |
+
+### Final individual disposition reconciliation
+
+- **Fixed (24):** #1062–1070, #1072–1075, #1077–1079, #1086–1093. All 24 changed from Open to Fixed in the actual API; all are scratch-isolation cases.
+- **Open with input-protection change (5):** #1061, #1080, #1081, #1084, #1085. Explicit caller-selected output paths remain; source/cache/mapping identity preflight guards are implemented. Static path findings are retained, not claimed fixed or dismissed.
+- **Open intentional test operations (4):** #1060, #1076, #1082, #1083. #1071 separately remains Open under the 032_07 local-trusted-directory boundary. No adversarial directory certification is implied.
+- #667, #1059, #30, #1052, #248, #997, #1005, #1008, #1009 remain Fixed. #28, #984, #1125 and all 24 documentation warnings retain the previous dispositions. No new Alert after 032_12.
+- Limitations: private measured-channel replay was not run (private source unavailable); physical probe was compiled by Release CodeQL. Historical names of the five omitted buildless files cannot be reconstructed from the retained old summary alone. Current manual-build extraction completeness is independently verified; neither limitation is represented as a passing unperformed test.
+
+### Durable final Open Alert register (142 IDs)
+
+| Rule | Count | Alert numbers |
+|---|---:|---|
+| `cpp/complex-block` | 3 | #923, #1095, #1125 |
+| `cpp/complex-condition` | 1 | #995 |
+| `cpp/constant-comparison` | 1 | #28 |
+| `cpp/declaration-hides-variable` | 5 | #649, #1096, #1097, #1098, #1099 |
+| `cpp/equality-on-floats` | 44 | #1, #2, #3, #4, #5, #6, #7, #9, #10, #11, #12, #13, #14, #15, #16, #17, #18, #21, #22, #23, #24, #25, #26, #27, #687, #688, #689, #980, #1041, #1042, #1048, #1112, #1113, #1114, #1115, #1116, #1117, #1118, #1119, #1120, #1121, #1122, #1123, #1124 |
+| `cpp/include-non-header` | 19 | #32, #33, #34, #35, #36, #37, #38, #39, #40, #41, #42, #43, #44, #45, #46, #47, #48, #49, #50 |
+| `cpp/large-parameter` | 5 | #650, #651, #652, #653, #654 |
+| `cpp/loop-variable-changed` | 1 | #77 |
+| `cpp/path-injection` | 10 | #1060, #1061, #1071, #1076, #1080, #1081, #1082, #1083, #1084, #1085 |
+| `cpp/poorly-documented-function` | 24 | #79, #80, #83, #85, #86, #87, #88, #90, #92, #721, #748, #770, #1100, #1101, #1102, #1103, #1104, #1105, #1106, #1107, #1108, #1109, #1110, #1111 |
+| `py/import-and-import-from` | 4 | #655, #656, #1004, #1044 |
+| `py/mixed-returns` | 1 | #984 |
+| `py/polluting-import` | 1 | #987 |
+| `py/print-during-import` | 2 | #985, #986 |
+| `py/unused-global-variable` | 3 | #668, #669, #989 |
+| `py/unused-import` | 17 | #657, #658, #659, #660, #661, #662, #664, #665, #666, #926, #955, #988, #990, #1003, #1006, #1007, #1010 |
+| `py/unused-local-variable` | 1 | #670 |
+
+032_13 may proceed from the verified code baseline. This evidence-only update does not alter product behavior, version, tags, test requirements, or CodeQL coverage.
