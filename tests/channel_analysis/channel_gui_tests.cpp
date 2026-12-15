@@ -2190,46 +2190,12 @@ int main(int argc, char **argv) {
            (c.fft==65536 && (c.samples==32 || c.samples==128))) {
           eyeView->setCurrentIndex(3);
           const auto multiPath=ildDir.filePath(stem+"-03215-multi.png");
-          std::optional<ExportOutcome> multiDone;
-          gui03213::Sample multiSample("eye_png_multi_"+std::to_string(c.fft)+"_"+std::to_string(c.samples)+(c.automatic?"_auto":"_manual"));
-          check(eyeAnalysisWindow->startEyePngExport(multiPath,[&](const ExportOutcome &o){multiDone=o;}),
-                "032_15 multi-grid request failed");
-          check(pumpUntil([&]{return multiDone.has_value();},15000) && multiDone->status==ExportStatus::Saved,
-                "032_15 multi-grid completion failed");
-          multiSample.finish();
+          check(gui03213::measure("eye_png_multi_"+std::to_string(c.fft)+"_"+std::to_string(c.samples)+(c.automatic?"_auto":"_manual"),
+                [&]{return saveEyePng(eyeAnalysisWindow,multiPath);}),"032_15 multi-grid completion failed");
           QImage multiGrid(multiPath);
           check(!multiGrid.isNull() && multiGrid.width()==1200 && multiGrid.text("PlotView")=="3" &&
                 multiGrid.text("SourceSHA256")==QString::fromStdString(originalSha),"032_15 multi-grid identity");
           eyeView->setCurrentIndex(0);
-        }
-        // Manager context retirement (File > New uses this path) and window closure.
-        if(c.fft==8192 && c.samples==8) {
-          eyeView->setCurrentIndex(3);
-          const auto contextPath=ildDir.filePath("03215-context-cancel.png");
-          std::optional<ExportOutcome> contextDone;
-          gui03213::Sample contextSample("eye_png_context_cancel");
-          check(eyeAnalysisWindow->startEyePngExport(contextPath,[&](const ExportOutcome &o){contextDone=o;}),
-                "032_15 context request failed");
-          manager.setContext(ctx);
-          check(pumpUntil([&]{return contextDone.has_value();},15000) &&
-                contextDone->status==ExportStatus::Cancelled && !QFile::exists(contextPath),
-                "032_15 context cancellation failed");
-          contextSample.finish();
-          eyeAnalysisWindow->runButton()->click();
-          check(pumpUntil([&]{return manager.scheduler().inFlight()==0;},20000) &&
-                eyeAnalysisWindow->status()==S::Warning,"032_15 context recovery failed");
-          const auto closePath=ildDir.filePath("03215-close-cancel.png");
-          QPointer<AnalysisWindow> closing=eyeAnalysisWindow;
-          auto callback=std::make_shared<bool>(false);
-          gui03213::Sample closeSample("eye_png_close_cancel");
-          check(eyeAnalysisWindow->startEyePngExport(closePath,[callback](const ExportOutcome &){*callback=true;}),
-                "032_15 close request failed");
-          manager.closeAllWindows();
-          check(pumpUntil([&]{return !manager.scheduler().exportRunning() && !closing;},15000) &&
-                !*callback && !QFile::exists(closePath),"032_15 closed window export callback or file");
-          closeSample.finish();
-          check(si::sha256File(path)==originalSha,"032_15 close changed source");
-          continue;
         }
         baud->setValue(c.rateGbps+0.1);
         check(eyeAnalysisWindow->status()==S::Stale &&
@@ -2258,6 +2224,38 @@ int main(int argc, char **argv) {
                  <<" actual_delay_ps="<<field("actual_interpolation_delay_ps").constData()
                  <<" slope_delay_ps="<<field("phase_slope_delay_ps").constData()
                  <<" mode="<<(c.automatic?"AUTO":"MANUAL")<<std::endl;
+        // Manager context retirement (File > New uses this path) and window closure.
+        if(c.fft==8192 && c.samples==8) {
+          baud->setValue(c.rateGbps);
+          eyeAnalysisWindow->runButton()->click();
+          check(pumpUntil([&]{return manager.scheduler().inFlight()==0;},20000) &&
+                eyeAnalysisWindow->status()==S::Warning,"032_15 recovery before lifecycle test");
+          eyeView->setCurrentIndex(3);
+          const auto contextPath=ildDir.filePath("03215-context-cancel.png");
+          std::optional<ExportOutcome> contextDone;
+          gui03213::Sample contextSample("eye_png_context_cancel");
+          check(eyeAnalysisWindow->startEyePngExport(contextPath,[&](const ExportOutcome &o){contextDone=o;}),
+                "032_15 context request failed");
+          manager.setContext(ctx);
+          check(pumpUntil([&]{return contextDone.has_value();},15000) &&
+                contextDone->status==ExportStatus::Cancelled && !QFile::exists(contextPath),
+                "032_15 context cancellation failed");
+          contextSample.finish();
+          eyeAnalysisWindow->runButton()->click();
+          check(pumpUntil([&]{return manager.scheduler().inFlight()==0;},20000) &&
+                eyeAnalysisWindow->status()==S::Warning,"032_15 context recovery failed");
+          const auto closePath=ildDir.filePath("03215-close-cancel.png");
+          QPointer<AnalysisWindow> closing=eyeAnalysisWindow;
+          auto callback=std::make_shared<bool>(false);
+          gui03213::Sample closeSample("eye_png_close_cancel");
+          check(eyeAnalysisWindow->startEyePngExport(closePath,[callback](const ExportOutcome &){*callback=true;}),
+                "032_15 close request failed");
+          manager.closeAllWindows();
+          check(pumpUntil([&]{return !manager.scheduler().exportRunning() && !closing;},15000) &&
+                !*callback && !QFile::exists(closePath),"032_15 closed window export callback or file");
+          closeSample.finish();
+          check(si::sha256File(path)==originalSha,"032_15 close changed source");
+        }
       }
     }
 
