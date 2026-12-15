@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "settings_cases.hpp"
+#include "gui_responsiveness_03213.hpp"
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -96,7 +97,7 @@ struct NavigationProbe {
   windowUnderTest.revisionBox->clear();
   for(int i=0;i<32;++i){Revision r;r.name=QString("Rev %1").arg(i);r.cache=cache;r.source=qs(si::utf8(file));r.channels={ch};r.confirmed=true;windowUnderTest.revisions.push_back(r);windowUnderTest.revisionBox->addItem(r.name);}
   windowUnderTest.rebuildChannels();windowUnderTest.settings.tdrStopSeconds=180e-9;windowUnderTest.settings.tdrTerminations={si::Termination::Reference,si::Termination::Resistor,si::Termination::Split,si::Termination::Open,si::Termination::Short};windowUnderTest.applySettings();
-  QElapsedTimer benchmarkClock;benchmarkClock.start();windowUnderTest.run({si::Metric::TDR});settle(windowUnderTest);
+  QElapsedTimer benchmarkClock;benchmarkClock.start();gui03213::measure("navigation_tdr",[&]{windowUnderTest.run({si::Metric::TDR});settle(windowUnderTest);});
   QJsonObject result{{"analysis_ms",benchmarkClock.nsecsElapsed()/1e6},{"results",int(windowUnderTest.results.size())},{"overlays",int(windowUnderTest.plot->snapshot.curves.size())},
                      {"cache_open_ms",cacheOpenMs},{"fixture_ports",4},{"fixture_frequency_points",8193},{"fixture_revisions",32}};
   // Measure result table rebuild with a stable, already-computed data set.
@@ -246,6 +247,6 @@ struct NavigationProbe {
 int main(int argc,char **argv){QApplication app(argc,argv);applyLightTheme(app);const int registeredFont=QFontDatabase::addApplicationFont(QCoreApplication::applicationDirPath()+"/fonts/NanumGothic-Regular.ttf");QFont::insertSubstitution("Segoe UI","NanumGothic");
  try{checkSettingsParsing();checkCatalogLookupParity();QElapsedTimer windowTimer;windowTimer.start();MainWindow mainWindow;mainWindow.resize(1440,960);mainWindow.show();app.processEvents();const double windowShowMs=windowTimer.nsecsElapsed()/1e6;QString dir=argc>1?QString::fromLocal8Bit(argv[1]):"navigation-test";auto r=NavigationProbe::run(mainWindow,dir);r["settings_validation"]=true;r["catalog_lookup_parity"]=true;r["window_construct_and_show_ms"]=windowShowMs;r["qt_platform"]=QGuiApplication::platformName();r["benchmark_font_registered"]=registeredFont>=0;QFile json(dir+"/benchmark.json");if(!json.open(QIODevice::WriteOnly))throw si::Error("Benchmark output failed");json.write(QJsonDocument(r).toJson());std::cout<<QJsonDocument(r).toJson().constData();
 #ifdef SI_NEW_NAVIGATION
- if(r["disabled_during_zoom"].toBool()||!r["latest_range_retained"].toBool()||!r["y_range_retained"].toBool()||!r["selection_preserved"].toBool()||!r["selected_overlay_bounded"].toBool()||r["cursor_graph_renders"].toInt()!=0||!r["statistics_unchanged"].toBool()||!r["trackpad_fractional_zoom"].toBool()||!r["overlay_cap_order_preserved"].toBool()||!r["large_result_table_presentation_preserved"].toBool())return 1;
+ if(!gui03213::withinBudget || r["heartbeat_max_gap_ms"].toDouble()>gui03213::budgetMs || r["disabled_during_zoom"].toBool()||!r["latest_range_retained"].toBool()||!r["y_range_retained"].toBool()||!r["selection_preserved"].toBool()||!r["selected_overlay_bounded"].toBool()||r["cursor_graph_renders"].toInt()!=0||!r["statistics_unchanged"].toBool()||!r["trackpad_fractional_zoom"].toBool()||!r["overlay_cap_order_preserved"].toBool()||!r["large_result_table_presentation_preserved"].toBool())return 1;
 #endif
  return 0;}catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}

@@ -1,0 +1,9 @@
+# 032_13 GUI responsiveness qualification — candidate scope
+
+Baseline: ad56771e31b447ed8a73e16f5f0672401142b0e2; main CI 49412943278, CodeQL 49412943261, PR 164. Existing artifacts 16822758826 (x64), 16823313884 (native ARM64), 16825305949 (Cocoa). Existing graph heartbeat 6/7/12 ms respectively; ARM64 graph result is offscreen. Windows ordinary launches 5/5 and 2/2 succeeded; macOS package self-test and exposed-window coverage are not ordinary-launch timing.
+
+Test-only candidate: bounded 5 ms precise Qt heartbeat with explicit initial and terminal gap, queued-dispatch proxy and wall-clock work duration. Each measured stage logs 032_13_GUI with platform, sample count, result and scripted-modal flag. A queued callback is not physical user input. No elapsed-work 200 ms limit; only event-loop gap and dispatch. Scripted dialogs have automated responses and their work time includes dialog handling and settle padding; not human wait. Fail if dispatch is missing or either responsiveness metric exceeds 200 ms. Do not infer cause from a single overrun; inspect repeat results and runner conditions.
+
+Existing numerical, cancellation, export, cache and window assertions retained. Additional coverage of actual Auto/Manual calculations, FFT/Samples/UI sweep, CSV and PNG separately, protected-output failures, fixture cancellation and window close, TDR calculation, scripted batch open/mapping cancellation, New and clean Exit. Existing navigation zoom maximum is now gated. No product, version or release changes.
+
+Not yet qualified by this candidate: physical input latency; ordinary macOS launch/first input timing; native ARM64 on-screen navigation timing; actual in-flight file parsing cancellation and real maximum Eye cancellation; representative large private measured files; all graph interactions individually timed. Candidate and main qualification must be verified against actual CI logs; do not claim full 032_13 completion solely from this document.
