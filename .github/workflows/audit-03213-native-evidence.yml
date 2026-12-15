@@ -1,0 +1,202 @@
+name: 032_13 focused native evidence
+on:
+  push:
+    branches:
+      - audit/032_13-native-evidence
+permissions:
+  contents: read
+  actions: read
+env:
+  BASE_RUN: '49448408801'
+  BASE_SHA: e41924aeab0657c8a621073fde205292f0e9dd2e
+jobs:
+  windows:
+    name: Native Windows ${{ matrix.arch }} focused GUI evidence
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+          - arch: ARM64
+            runner: windows-11-arm
+    steps:
+      - name: Download previously qualified main binary bundle
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          gh run download $env:BASE_RUN --repo $env:GITHUB_REPOSITORY --name "SParamView-v1.4.7-Windows-$env:ARCH" --dir bundle
+          if ($LASTEXITCODE -ne 0) { throw 'main artifact download failed' }
+      - name: Run focused tests on Windows QPA
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundle = Join-Path $PWD 'bundle'
+          $qa = Join-Path $PWD 'evidence'
+          New-Item -ItemType Directory -Force $qa | Out-Null
+          $env:PATH = $bundle + [IO.Path]::PathSeparator + (Join-Path $bundle 'tests') + [IO.Path]::PathSeparator + $env:PATH
+          $env:QT_PLUGIN_PATH = $bundle
+          $env:QT_QPA_PLATFORM = 'windows'
+          $env:SPARAMVIEW_ANALYSIS_CAPTURE_FONT = Join-Path $bundle 'fonts/NanumGothic-Regular.ttf'
+          "base_sha=$env:BASE_SHA base_run=$env:BASE_RUN architecture=$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture) platform=windows" | Set-Content "$qa/identity.txt"
+          if ([string][System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne $env:ARCH) { throw 'wrong native architecture' }
+          function Invoke-Test {
+            param([string]$Name, [string[]]$TestArgs = @())
+            $exe = Join-Path (Join-Path $bundle 'tests') ($Name + '.exe')
+            if (-not (Test-Path $exe)) { throw "Missing test executable: $Name" }
+            & $exe @TestArgs 2>&1 | Tee-Object -FilePath "$qa/$Name.log"
+            if ($LASTEXITCODE -ne 0) { throw "$Name failed ($LASTEXITCODE)" }
+          }
+          Invoke-Test -Name 'si_channel_gui_tests'
+          if ($env:ARCH -eq 'ARM64') {
+            Invoke-Test -Name 'si_navigation_tests' -TestArgs @((Join-Path $qa 'navigation'))
+            $nav = Get-Content "$qa/navigation/benchmark.json" -Raw | ConvertFrom-Json
+            if ($nav.qt_platform -ne 'windows') { throw 'Native QPA not exercised' }
+            Invoke-Test -Name 'si_workspace_tests' -TestArgs @((Join-Path $bundle 'examples/demo.siproject'),(Join-Path $qa 'workspace'),'1366','768')
+          }
+          $records = Get-Content "$qa/si_channel_gui_tests.log" | Where-Object { $_ -match '032_13_GUI stage=' }
+          if (-not $records -or ($records | Where-Object { $_ -notmatch 'qt_platform=windows' -or $_ -notmatch 'verdict=PASS' })) { throw 'Native GUI measurements missing or failing' }
+      - name: Preserve focused evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 032-13-native-windows-${{ matrix.arch }}
+          path: evidence/
+          if-no-files-found: error
+  macos:
+    name: macOS ordinary package launch evidence
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Download previously qualified main macOS package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          gh run download "$BASE_RUN" --repo "$GITHUB_REPOSITORY" --name SParamView-v1.4.7-macOS-AppleSilicon-arm64 --dir package
+          mkdir -p extracted evidence
+          zip=$(find package -name 'SParamView_macOS_AppleSilicon_arm64_v1.4.7.zip' -print -quit)
+          test -n "$zip"
+          ditto -x -k "$zip" extracted
+          test -x extracted/SParamView.app/Contents/MacOS/SParamView
+      - name: Measure ordinary launches, visible window and accessibility dispatch
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/startup03213.swift" <<'SWIFT'
+          import AppKit
+          import ApplicationServices
+          import Foundation
+          import Darwin
+
+          let exe = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
+          let output = URL(fileURLWithPath: CommandLine.arguments[2]).standardizedFileURL
+          let fm = FileManager.default
+          let trusted = AXIsProcessTrusted()
+          var rows = [[String: Any]]()
+          var success = true
+          func now() -> Double { ProcessInfo.processInfo.systemUptime * 1000 }
+          func pump() { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02)) }
+          func visibleWindow(_ pid: pid_t) -> Bool {
+              guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+              return info.contains { w in
+                  guard (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+                        (w[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                        let b = w[kCGWindowBounds as String] as? [String: Any],
+                        let width = b["Width"] as? NSNumber,
+                        let height = b["Height"] as? NSNumber else { return false }
+                  return width.doubleValue >= 300 && height.doubleValue >= 200
+              }
+          }
+          for i in 1...3 {
+              let work = output.appendingPathComponent("trial-\(i)")
+              try fm.createDirectory(at: work, withIntermediateDirectories: true)
+              let log = work.appendingPathComponent("app.log")
+              guard fm.createFile(atPath: log.path, contents: nil) else { fatalError("log creation failed") }
+              let handle = try FileHandle(forWritingTo: log)
+              let process = Process()
+              process.executableURL = exe
+              process.currentDirectoryURL = work
+              process.standardOutput = handle
+              process.standardError = handle
+              var env = ProcessInfo.processInfo.environment
+              for k in ["QT_PLUGIN_PATH","QT_QPA_PLATFORM_PLUGIN_PATH","DYLD_LIBRARY_PATH","DYLD_FRAMEWORK_PATH","DYLD_FALLBACK_LIBRARY_PATH","DYLD_FALLBACK_FRAMEWORK_PATH","QT_QPA_PLATFORM"] { env.removeValue(forKey:k) }
+              process.environment = env
+              let start = now()
+              try process.run()
+              let pid = process.processIdentifier
+              var visible: Double? = nil
+              while process.isRunning && now()-start < 15000 {
+                  if visibleWindow(pid) { visible = now()-start; break }
+                  pump()
+              }
+              var ax: Double? = nil
+              var axReady: Double? = nil
+              if trusted, visible != nil {
+                  let app = AXUIElementCreateApplication(pid)
+                  AXUIElementSetMessagingTimeout(app, 0.2)
+                  let deadline = now()+3000
+                  while process.isRunning && now()<deadline {
+                      var value: CFTypeRef?
+                      let tick = now()
+                      let result = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value)
+                      if result == .success && value != nil {
+                          ax = now()-tick
+                          axReady = now()-start
+                          break
+                      }
+                      pump()
+                  }
+              }
+              let quitStart = now()
+              var graceful = false
+              if visible != nil, let running = NSRunningApplication(processIdentifier: pid) {
+                  graceful = running.terminate()
+              }
+              while process.isRunning && now()-quitStart<5000 { pump() }
+              let normal = graceful && !process.isRunning && process.terminationReason == .exit && process.terminationStatus == 0
+              let quitMs: Any = normal ? (now()-quitStart) as Any : NSNull()
+              if process.isRunning {
+                  process.terminate()
+                  let deadline = now()+1000
+                  while process.isRunning && now()<deadline { pump() }
+                  if process.isRunning { kill(pid, SIGKILL) }
+                  process.waitUntilExit()
+              }
+              try handle.close()
+              let row: [String: Any] = [
+                  "trial": i, "pid": Int(pid), "visible_window_ms": visible as Any? ?? NSNull(),
+                  "ax_trusted": trusted, "ax_dispatch_ms": ax as Any? ?? NSNull(),
+                  "ax_ready_since_launch_ms": axReady as Any? ?? NSNull(),
+                  "ax_status": ax == nil ? "UNVERIFIED" : "MEASURED",
+                  "ordinary_exit": normal, "quit_ms": quitMs,
+                  "exit_code": Int(process.terminationStatus),
+                  "pass_visible_and_exit": visible != nil && normal
+              ]
+              rows.append(row)
+              success = success && visible != nil && normal
+          }
+          let report: [String: Any] = ["base_sha": ProcessInfo.processInfo.environment["BASE_SHA"] ?? "",
+              "base_run": ProcessInfo.processInfo.environment["BASE_RUN"] ?? "",
+              "architecture": "arm64", "launch_arguments": [], "trials": rows,
+              "physical_input_status": "UNVERIFIED", "all_visible_and_clean_exit": success]
+          let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted,.sortedKeys])
+          try data.write(to: output.appendingPathComponent("startup.json"))
+          print(String(decoding:data,as:UTF8.self))
+          if !success { exit(1) }
+          SWIFT
+          swiftc "$RUNNER_TEMP/startup03213.swift" -o "$RUNNER_TEMP/startup03213"
+          "$RUNNER_TEMP/startup03213" "$PWD/extracted/SParamView.app/Contents/MacOS/SParamView" "$PWD/evidence"
+      - name: Preserve launch evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 032-13-macos-ordinary-launch
+          path: evidence/
+          if-no-files-found: error
