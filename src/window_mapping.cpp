@@ -197,6 +197,11 @@ void MainWindow::openPaths(QStringList paths) {
 // the next. An explicit progress cancellation stops the remaining batch.
 void MainWindow::openNextPath(QStringList paths, bool batch) {
   if (paths.isEmpty() || busy) return;
+  if (analysisWindows && analysisWindows->scheduler().exportRunning()) {
+    analysisWindows->scheduler().cancelExport();
+    error(QStringLiteral("Eye export is in progress. Retry after it finishes."));
+    return;
+  }
   const auto path = paths.takeFirst();
   auto loaded = std::make_shared<Revision>();
   auto failure = std::make_shared<QString>();

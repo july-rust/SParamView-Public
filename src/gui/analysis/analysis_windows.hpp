@@ -77,6 +77,9 @@ struct ExportOutcome {
 };
 using ExportWork=std::function<ExportOutcome(ExportJob &)>;
 using ExportCompletion=std::function<void(const ExportOutcome &)>;
+// Optional worker-only probe for deterministic regression of I/O/commit races.
+enum class ExportStage { BeforeEncoding, BeforeCommit, CommitAuthorized };
+using ExportStageProbe=std::function<void(ExportStage)>;
 class AsyncScheduler final : public QObject {
 public:
   explicit AsyncScheduler(QObject *parent = nullptr);
@@ -90,6 +93,8 @@ public:
   int inFlight() const;
   std::shared_ptr<ExportJob> submitExport(QObject *recipient, ExportWork work, ExportCompletion completion);
   bool exportRunning() const { return bool(exportJob_); }
+  bool exportSuspended() const { return exportSuspended_; }
+  void setExportSuspended(bool suspended) { exportSuspended_=suspended; }
   QThreadPool *eyePreviewPool() { return &eyePreviewPool_; }
   void cancelExport() { if(exportJob_) exportJob_->cancel(); }
   quint64 generation() const { return generation_; }
@@ -100,6 +105,7 @@ private:
   QThreadPool exportPool_;
   QThreadPool eyePreviewPool_;
   std::shared_ptr<ExportJob> exportJob_;
+  bool exportSuspended_=false;
   QHash<quint64, std::shared_ptr<Ticket>> tickets_;
   quint64 serial_ = 0;
   quint64 generation_ = 0;
@@ -120,7 +126,8 @@ public:
   void setIcnSourceProvider(IcnSourceProvider provider);
   void setEyeSourceProvider(EyeSourceProvider provider);
   bool saveEyeCsv(const QString &filename);
-  bool startEyePngExport(const QString &filename, ExportCompletion completion);
+  bool startEyePngExport(const QString &filename, ExportCompletion completion,
+                         ExportStageProbe probe={});
   void cancelEyeExport();
   bool eyeExportRunning() const { return bool(eyeExportJob_); }
   bool saveIcnCsv(const QString &filename);

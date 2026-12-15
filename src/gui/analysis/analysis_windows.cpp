@@ -1051,7 +1051,7 @@ int AsyncScheduler::progress(Feature feature) const {
 int AsyncScheduler::inFlight() const { return int(tickets_.size()); }
 std::shared_ptr<ExportJob> AsyncScheduler::submitExport(QObject *recipient, ExportWork work,
                                                         ExportCompletion completion) {
-  if(exportJob_ || !recipient || !work || !completion)return {};
+  if(exportJob_ || exportSuspended_ || !recipient || !work || !completion)return {};
   auto job=std::make_shared<ExportJob>();
   auto *watcher=new QFutureWatcher<ExportOutcome>(this);
   QPointer<QObject> guard(recipient);
@@ -2749,7 +2749,7 @@ void AnalysisWindow::exportEyeCsv() {
 }
 bool AnalysisWindow::saveEyeCsv(const QString &name) {
   exportError_.clear();
-  if(eyeExportRunning() || (scheduler_ && scheduler_->exportRunning()))return false;
+  if(eyeExportRunning() || (scheduler_ && (scheduler_->exportRunning() || scheduler_->exportSuspended())))return false;
   using S=si::channel::Status;
   if(!eyeResult_ || name.isEmpty() ||
     (status_!=S::Warning && status_!=S::Valid))return false;
@@ -2954,7 +2954,7 @@ void AnalysisWindow::refreshEyeExportControls() {
   }
   if(exportStatusLabel_)exportStatusLabel_->setVisible(!exportStatusLabel_->text().isEmpty());
 }
-bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion completion) {
+bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion completion, ExportStageProbe probe) {
   exportError_.clear();
   using S=si::channel::Status;
   if(!eyeResult_ || !eyeGraph_ || name.isEmpty() || !scheduler_ || !completion ||
@@ -2964,6 +2964,11 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
     exportError_=QStringLiteral("Eye RX linear-range validation is not complete");
     return false;
   }
+  if(scheduler_->exportSuspended()) {
+    exportError_=QStringLiteral("Workspace operation in progress. Retry after it finishes.");
+    return false;
+  }
+  QElapsedTimer capture;capture.start();
   const auto &d=*eyeResult_;
   const auto panel=static_cast<EyePlotPanel *>(eyeGraph_)->snapshot();
   const auto background=palette().base().color(), foreground=palette().text().color();
@@ -3087,8 +3092,9 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
   metadata.insert(QStringLiteral("SimulationStatus"),
                  QStringLiteral("SIMULATED_ONLY / NOT_PHY_COMPLIANCE"));
   try {
+    const auto captureNs=capture.nsecsElapsed();
     eyeExportJob_=scheduler_->submitExport(this,
-      [panel,background,foreground,paths,destination,font,labeled,metadata](ExportJob &job)->ExportOutcome {
+      [panel,background,foreground,paths,destination,font,labeled,metadata,captureNs,probe=std::move(probe)](ExportJob &job)->ExportOutcome {
         QElapsedTimer total,stage;total.start();stage.start();
         if(job.cancelled())return {ExportStatus::Cancelled,{}};
         // Reuse the same file preservation contract as synchronous exporters.
@@ -3123,19 +3129,23 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
         for(auto it=metadata.cbegin();it!=metadata.cend();++it)output.setText(it.key(),it.value());
         const auto metaNs=stage.nsecsElapsed();stage.restart();
         if(job.cancelled())return {ExportStatus::Cancelled,{}};
+        if(probe)probe(ExportStage::BeforeEncoding);
+        if(job.cancelled())return {ExportStatus::Cancelled,{}};
         if(!output.save(&file,"PNG"))
           return {ExportStatus::Failed,QStringLiteral("Eye PNG write failed: ")+file.errorString()};
         // Cancellation and protection changes revoke authorization until
         // beginCommit wins. After that, report the actual atomic commit result.
         const auto encodeNs=stage.nsecsElapsed();stage.restart();
+        if(probe)probe(ExportStage::BeforeCommit);
         if(!job.beginCommit())return {ExportStatus::Cancelled,{}};
+        if(probe)probe(ExportStage::CommitAuthorized);
         if(!file.commit())return {ExportStatus::Failed,QStringLiteral("Eye PNG commit failed: ")+file.errorString()};
         if(qEnvironmentVariableIsSet("SPARAMVIEW_EYE_PNG_TIMING")) {
           const auto ms=[](qint64 ns){return double(ns)/1e6;};
           std::ostringstream line;
           line<<std::fixed<<std::setprecision(6)<<"032_15_PNG_WORKER fft="<<panel.plots[0].data->fftLength
             <<" samples="<<panel.plots[0].data->originalSamplesPerUI<<" view="<<metadata.value(QStringLiteral("PlotView")).toStdString()
-            <<" file_open_ms="<<ms(openNs)<<" graph_ms="<<ms(graphNs)
+            <<" gui_capture_ms="<<ms(captureNs)<<" file_open_ms="<<ms(openNs)<<" graph_ms="<<ms(graphNs)
             <<" footer_ms="<<ms(footerNs)<<" metadata_apply_ms="<<ms(metaNs)
             <<" encode_and_write_ms="<<ms(encodeNs)<<" commit_ms="<<ms(stage.nsecsElapsed())
             <<" worker_total_ms="<<ms(total.nsecsElapsed());
