@@ -44,8 +44,9 @@ public:
   void finish() {
     const auto workNs=clock.nsecsElapsed();
     // Observe the final synchronous segment even if no timeout was delivered.
-    observe();
+    maximum=std::max(maximum,workNs-last);
     QCoreApplication::processEvents();
+    // Do not reset last until a real timer callback or the final sample.
     observe();
     timer.stop();
     const double gapMs=maximum/1e6, dispatchMs=dispatch/1e6;

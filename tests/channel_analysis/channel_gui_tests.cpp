@@ -2028,6 +2028,20 @@ int main(int argc, char **argv) {
               !eyeAnalysisWindow->saveEyeCsv(csv) && !eyeAnalysisWindow->saveEyePng(png) &&
               readBytes(csv)==bytes && readBytes(png)==pngBytes,
               "032_11 failed stale export changed previous result files");
+        if(c.fft==65536 && c.samples==128 && !c.automatic) {
+          baud->setValue(c.rateGbps);
+          gui03213::Sample cancelLaunch("eye_max_run_and_cancel");
+          eyeAnalysisWindow->runButton()->click();
+          check(manager.scheduler().inFlight()>0 && eyeAnalysisWindow->cancelButton()->isEnabled(),
+                "032_13 maximum Eye cancellation was not exercised");
+          gui03213::measure("eye_max_cancel_request_to_drain",[&]{
+            eyeAnalysisWindow->cancelButton()->click();
+            drain(manager.scheduler());
+          });
+          cancelLaunch.finish();
+          check(eyeAnalysisWindow->status()==S::Cancelled,
+                "032_13 cancelled maximum Eye run published a result");
+        }
         std::cout<<std::setprecision(17)<<"032_11_EXPORT_PASS fft="<<c.fft
                  <<" samples="<<c.samples<<" factor="<<factor
                  <<" grid_ui="<<field("interpolation_grid_interval_ui").constData()

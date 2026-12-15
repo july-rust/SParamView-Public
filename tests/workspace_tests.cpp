@@ -874,6 +874,44 @@ struct WorkspaceProbe {
          sparamview::preferences::workingDirectory()==beforeDirectory,
          "All-cancelled batch registered a revision or changed preferences");
    cancelEveryMapping=false;
+   // Real import task, not mapping-dialog rejection. Use a unique synthetic
+   // multiport source and verify cancellation cannot register either batch item.
+   {
+     QTemporaryDir cancelFixture;
+     check(cancelFixture.isValid(),"032_13 cannot create private cancel fixture");
+     const auto large=cancelFixture.filePath("cancel-import.s36p");
+     QFile source(large);
+     check(source.open(QIODevice::WriteOnly|QIODevice::NewOnly),"032_13 fixture open failed");
+     QByteArray matrix;
+     for(int k=0;k<36*36;++k)matrix+=" .001 0";
+     for(int k=1;k<=2049;++k) {
+       const auto row=QByteArray::number(k*1000000LL)+matrix+"\n";
+       if(k==1) {
+         const QByteArray header="# Hz S RI R 50\n";
+         check(source.write(header)==header.size(),"032_13 fixture header write failed");
+       }
+       check(source.write(row)==row.size(),"032_13 fixture write failed");
+     }
+     source.close();
+     const auto sha=si::sha256File(fp(large));
+     const auto prior=w.revisions.size();
+     const auto priorDirectory=sparamview::preferences::workingDirectory();
+     gui03213::Sample import("s36p_real_import_and_cancel");
+     w.openPaths({large,a});
+     check(w.busy && w.cancelButton->isEnabled(),"032_13 real import cancellation was not exercised");
+     gui03213::measure("s36p_cancel_request_to_idle",[&]{
+       w.cancelButton->click();
+       QElapsedTimer deadline;deadline.start();
+       while(w.busy) {
+         QApplication::processEvents(QEventLoop::AllEvents,10);
+         QThread::msleep(1);
+         check(deadline.elapsed()<30000,"032_13 import cancellation timeout");
+       }
+     });
+     import.finish();
+     check(w.revisions.size()==prior && sparamview::preferences::workingDirectory()==priorDirectory &&
+           si::sha256File(fp(large))==sha,"032_13 cancelled import registered a file or changed source/preferences");
+   }
    w.revisionBox->setCurrentIndex(0);w.run({si::Metric::RL});settle(w);
    check(!w.results.empty() && !w.lastRevisions.empty(),"Expected old analysis snapshot");
    const auto oldName=w.revisions[0].name;
