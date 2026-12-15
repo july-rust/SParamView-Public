@@ -1,0 +1,67 @@
+name: 032_14 candidate read-only CodeQL inventory
+on:
+  push:
+    branches: ['audit/032-14-candidate-inventory']
+    paths: ['.github/workflows/audit-032-14-candidate-inventory.yml']
+permissions:
+  contents: read
+  actions: read
+  security-events: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Compare exact candidate analysis and baseline alerts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EXPECTED_HEAD: fc66f76245d4ffff11a8bf0619c06fd2d9cfb00a
+          EXPECTED_MERGE: 85289db94f2f719146dcb96c1e1c885d6898e4bc
+          EXPECTED_MAIN: db710b6a14365ae048da7637ada69c81224e0544
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$REPO/pulls/167" --jq .head.sha)" = "$EXPECTED_HEAD"
+          test "$(gh api "repos/$REPO/pulls/167" --jq .merge_commit_sha)" = "$EXPECTED_MERGE"
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_MAIN"
+          for scope in main candidate; do
+            if [ "$scope" = main ]; then ref=refs/heads/main; else ref=refs/pull/167/merge; fi
+            gh api --paginate --slurp -X GET "repos/$REPO/code-scanning/alerts" -f ref="$ref" -f state=open -F per_page=100 | jq 'add // []' > "$scope-alerts.json"
+            gh api --paginate --slurp -X GET "repos/$REPO/code-scanning/analyses" -f ref="$ref" -F per_page=100 | jq 'add // []' > "$scope-analyses.json"
+          done
+          python - <<'PY'
+          import collections, json, os
+          def read(name):
+              with open(name, encoding='utf-8') as f:
+                  return json.load(f)
+          main=read('main-alerts.json')
+          candidate=read('candidate-alerts.json')
+          analyses=read('candidate-analyses.json')
+          expected={os.environ['EXPECTED_HEAD'],os.environ['EXPECTED_MERGE']}
+          exact=[a for a in analyses if a.get('commit_sha') in expected]
+          for a in exact:
+              print('EXACT_ANALYSIS',a.get('id'),a.get('commit_sha'),a.get('ref'),a.get('category'),a.get('results_count'),a.get('error'),a.get('warning'))
+          if not exact or any(a.get('error') for a in exact):
+              raise SystemExit('Missing or failed exact candidate analysis')
+          main_ids={a['number'] for a in main}
+          new=[a for a in candidate if a['number'] not in main_ids]
+          for name, records in [('MAIN',main),('CANDIDATE',candidate),('NEW',new)]:
+              print(name,'COUNT',len(records),'RULES',dict(collections.Counter(a['rule']['id'] for a in records)))
+              print(name,'SECURITY',dict(collections.Counter(str(a['rule'].get('security_severity_level')) for a in records)))
+          for a in new:
+              i=a.get('most_recent_instance') or {}
+              l=i.get('location') or {}
+              print('NEW_ALERT',a['number'],a['rule']['id'],a['rule']['severity'],a['rule'].get('security_severity_level'),i.get('commit_sha'),l.get('path'),l.get('start_line'),a['html_url'])
+          print('Inventory only; exact alert dispositions require review. No alert mutation or publication.')
+          PY
+          sha256sum *-alerts.json *-analyses.json
+      - name: Retain read-only audit evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: 032-14-candidate-codeql-inventory
+          path: |
+            *-alerts.json
+            *-analyses.json
+          retention-days: 14
+          if-no-files-found: error
