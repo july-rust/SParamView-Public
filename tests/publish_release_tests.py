@@ -398,6 +398,47 @@ class ReleaseSafety(unittest.TestCase):
         self.assertEqual(names, sorted(names))
         self.assertTrue(all(asset['digest'].startswith('sha256:') for asset in entry['assets']))
 
+    def test_032_14_v148_release_gates_and_pinned_predecessor(self):
+        for gates in (publisher.ORIGINAL_019_REPLAY_RELEASES,
+                      publisher.QT_SOURCE_VERIFIED_RELEASES,
+                      publisher.NATIVE_STARTUP_VERIFIED_RELEASES):
+            self.assertIn('1.4.7', gates)
+            self.assertIn('1.4.8', gates)
+        root = Path(__file__).resolve().parents[1]
+        entry = json.loads((root/'docs/qualification/032_14_v147_predecessor.json').read_text(encoding='utf-8'))
+        self.assertEqual(entry['tag'], 'v1.4.7')
+        self.assertEqual(entry['release_id'], 479136738)
+        self.assertEqual(entry['ref'], dict(type='commit', sha='ef9d747c917f9993d0cf32193d48c555a9d55356'))
+        self.assertEqual(entry['target_commitish'], entry['ref']['sha'])
+        self.assertFalse(entry['draft'])
+        self.assertFalse(entry['prerelease'])
+        self.assertEqual(len(entry['assets']), 26)
+        self.assertEqual(len({a['id'] for a in entry['assets']}), 26)
+        self.assertEqual([a['name'] for a in entry['assets']], sorted(a['name'] for a in entry['assets']))
+        self.assertTrue(all(a['size'] > 0 and a['digest'].startswith('sha256:') and len(a['digest']) == 71 for a in entry['assets']))
+
+    def test_032_14_candidate_rejects_existing_tag_and_missing_replay(self):
+        env = dict(SPARAMVIEW_VERSION='1.4.8', GITHUB_SHA='a'*40,
+                   GITHUB_REPOSITORY='owner/repo', GITHUB_REF='refs/pull/1/merge',
+                   GITHUB_BASE_REF='main', GITHUB_EVENT_NAME='pull_request',
+                   GITHUB_RUN_ID='1')
+        with patch.dict(os.environ, env, clear=True), patch.object(publisher.subprocess, 'check_output', return_value='a'*40), patch.object(publisher, 'gh') as gh:
+            with patch.object(publisher, 'api', side_effect=[None, {'object': {'sha': 'a'*40}}]) as api:
+                with self.assertRaisesRegex(RuntimeError, 'already has a release or tag'):
+                    publisher.main(verify_candidate=True)
+                self.assertEqual(api.call_count, 2)
+            names = ['Version and release consistency', 'Core quality gates', 'Windows x64',
+                     'Windows ARM64', 'Native Windows ARM64 packaged-binary gate', 'macOS Apple Silicon arm64']
+            jobs = {'jobs': [dict(name=n, conclusion='success', html_url='https://example.invalid') for n in names]}
+            with patch.object(publisher, 'api', side_effect=[None, None, jobs]) as api:
+                with self.assertRaisesRegex(RuntimeError, 'Original 019 Linux GUI and export replay'):
+                    publisher.main(verify_candidate=True)
+                self.assertEqual(api.call_count, 3)
+                self.assertTrue(all(len(c.args) == 1 for c in api.call_args_list))
+            with self.assertRaisesRegex(RuntimeError, 'validated main push'):
+                publisher.main()
+            gh.assert_not_called()
+
     def test_documentation_current_release_links_and_artifacts(self):
         """The release version cannot advance without synchronized user docs.
 
@@ -415,13 +456,13 @@ class ReleaseSafety(unittest.TestCase):
         version = version_match.group(1)
 
         headings = {
-            'README.md': (f'Release for this source: **[v{version}]' if version == '1.4.6' else f'Current official release: **[v{version}]'),
+            'README.md': (f'Release for this source: **[v{version}]' if version in ('1.4.6', '1.4.8') else f'Current official release: **[v{version}]'),
             'README_EN.md': f'# SParamView v{version}',
             'README_KO.md': f'# SParamView v{version}',
             'README_FIRST.txt': f'SParamView v{version}',
             'docs/USER_GUIDE_EN.md': f'**Applies to:** SParamView **v{version}',
             'docs/USER_GUIDE_KO.md': f'**적용 기준:** SParamView **v{version}',
-            'docs/Revision_History.md': (f'Release for this source: [v{version}]' if version == '1.4.6' else f'Current official release: [v{version}]'),
+            'docs/Revision_History.md': (f'Release for this source: [v{version}]' if version in ('1.4.6', '1.4.8') else f'Current official release: [v{version}]'),
             f'docs/Release_{version}.md': f'# SParamView v{version}',
             'docs/Temporary_Cache_Cleanup.md': f'# SParamView v{version}',
             'docs/images/README.md': f'current v{version}',

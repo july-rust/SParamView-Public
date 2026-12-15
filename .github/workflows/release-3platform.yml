@@ -49,6 +49,13 @@ jobs:
           core_v = match(r'inline constexpr const char \*version = "([0-9]+\.[0-9]+\.[0-9]+[a-z]?)"', core, 'core')
           cmake_v = match(r'project\(SParamView VERSION ([0-9]+\.[0-9]+\.[0-9]+)', cmake, 'CMake')
           rc_v = match(r'VALUE "ProductVersion", "([0-9]+\.[0-9]+\.[0-9]+[a-z]?)\\0"', rc, 'Windows resource')
+          # Check both numeric Windows VERSIONINFO fields, not only the string.
+          if core_v == '1.4.8':
+              expected = tuple(map(int, cmake_v.split('.'))) + (0,)
+              for field in ('FILEVERSION', 'PRODUCTVERSION'):
+                  value = match(r'(?m)^\s*' + field + r'\s+(\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*\d+)', rc, field)
+                  if tuple(map(int, value.split(','))) != expected:
+                      raise SystemExit(f'Numeric Windows {field} mismatch: {value}')
           # Suffix releases use CMake's numeric base, with a lettered public label.
           if cmake_v != re.match(r'^[0-9]+\.[0-9]+\.[0-9]+', core_v).group(0) or rc_v != core_v:
               raise SystemExit(f'Version mismatch: core={core_v}, cmake={cmake_v}, rc={rc_v}')
@@ -121,7 +128,7 @@ jobs:
           try:
               if event_name in ('push', 'pull_request') and base and set(base) != {'0'}:
                   changed = {p.decode('utf-8') for p in git('diff', '--name-only', '--no-renames', '-z', base, 'HEAD').split(b'\0') if p}
-                  rss_ci = bool(changed & rss_paths)
+                  rss_ci = bool(changed & rss_paths) or os.environ['SPARAMVIEW_VERSION'] == '1.4.8'
                   rss_only_paths = rss_paths | {'.github/workflows/codeql-cpp.yml'}
                   if changed and changed <= rss_only_paths and bool(
                       changed & {'scripts/stress_test.py', 'tests/test_stress_test.py'}
@@ -1258,6 +1265,55 @@ jobs:
       actions: read
       security-events: write
     uses: ./.github/workflows/codeql-cpp.yml
+
+  candidate-qualification:
+    name: v1.4.8 read-only candidate package qualification
+    if: needs.prepare.outputs.full_ci == 'true' && needs.prepare.outputs.version == '1.4.8' && github.event_name == 'pull_request' && github.base_ref == 'main'
+    needs: [prepare, quality, windows, windows-arm64-native, macos-arm64, release-codeql, audit022-linux-gui, rss-measurement]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SPARAMVIEW_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Download validated bundles and validation evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh --version
+          run_id="$GITHUB_RUN_ID"
+          repo="$GITHUB_REPOSITORY"
+          version="$SPARAMVIEW_VERSION"
+          gh run download "$run_id" --repo "$repo" --name "SParamView-v${version}-Windows-x64-candidate" --dir package/windows-x64
+          gh run download "$run_id" --repo "$repo" --name "SParamView-v${version}-Windows-ARM64-candidate" --dir package/windows-arm64
+          gh run download "$run_id" --repo "$repo" --name "SParamView-v${version}-macOS-AppleSilicon-arm64" --dir package/macos
+          gh run download "$run_id" --repo "$repo" --pattern "SParamView-v${version}-*-validation" --dir package/evidence
+          test -f package/windows-x64/inventory.json
+          test -f package/windows-arm64/inventory.json
+          test -f "package/macos/SParamView_macOS_AppleSilicon_arm64_v${version}.zip"
+          test -d package/evidence
+
+      - name: Verify exact candidate assets without publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_release.py --verify-candidate
+      - name: Verify predecessor releases after candidate qualification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify_release_predecessors.py
+      - name: Retain candidate-only release asset manifest
+        uses: actions/upload-artifact@v6
+        with:
+          name: SParamView-v1.4.8-candidate-release-manifest
+          path: |
+            release-assets/*_Release_Status_FINAL.json
+            release-assets/*.sha256
+          if-no-files-found: error
 
   release:
     name: Publish three-platform release

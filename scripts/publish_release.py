@@ -7,10 +7,10 @@ import subprocess
 import tempfile
 import zipfile
 
-# Exact release gates inherited by v1.4.7 package publication.
-ORIGINAL_019_REPLAY_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7'})
-QT_SOURCE_VERIFIED_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7'})
-NATIVE_STARTUP_VERIFIED_RELEASES = frozenset({'1.4.6', '1.4.7'})
+# Exact release gates retained for v1.4.8 package publication.
+ORIGINAL_019_REPLAY_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7', '1.4.8'})
+QT_SOURCE_VERIFIED_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7', '1.4.8'})
+NATIVE_STARTUP_VERIFIED_RELEASES = frozenset({'1.4.6', '1.4.7', '1.4.8'})
 
 
 def sha(path):
@@ -379,10 +379,15 @@ def require_022_release_qualification(version, receipt_path=None):
     except (KeyError,TypeError,ValueError,OSError) as error:
         raise RuntimeError('022 final qualification incomplete; v1.4.5 publication blocked: '+str(error)) from error
 
-def main():
+def main(*, verify_candidate=False):
     version, commit, repo = (os.environ[k] for k in
                              ('SPARAMVIEW_VERSION', 'GITHUB_SHA', 'GITHUB_REPOSITORY'))
-    if os.environ.get('GITHUB_REF') != 'refs/heads/main' or os.environ.get('GITHUB_EVENT_NAME') != 'push':
+    if verify_candidate:
+        if (os.environ.get('GITHUB_EVENT_NAME') != 'pull_request'
+                or os.environ.get('GITHUB_BASE_REF') != 'main'
+                or not os.environ.get('GITHUB_REF', '').startswith('refs/pull/')):
+            raise RuntimeError('Candidate verification requires a pull request to main')
+    elif os.environ.get('GITHUB_REF') != 'refs/heads/main' or os.environ.get('GITHUB_EVENT_NAME') != 'push':
         raise RuntimeError('Official publication requires a validated main push')
     actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     if actual != commit:
@@ -392,6 +397,8 @@ def main():
     endpoint = f'repos/{repo}'
     existing = api(f'{endpoint}/releases/tags/{tag}', missing=True)
     ref = api(f'{endpoint}/git/ref/tags/{tag}', missing=True)
+    if verify_candidate and (existing is not None or ref is not None):
+        raise RuntimeError('Candidate version already has a release or tag')
     if ref and (ref['object']['type'] != 'commit' or ref['object']['sha'] != commit) and (not existing or existing['draft']):
         raise RuntimeError('Existing release tag points to another object; refusing replacement')
     ci_only_maintenance = False
@@ -500,6 +507,9 @@ def main():
     status_path.write_text(json.dumps(status, indent=2)+'\n', encoding='utf-8')
     for path in list(output.iterdir()):
         path.with_name(path.name+'.sha256').write_text(f'{sha(path)}  {path.name}\n')
+    if verify_candidate:
+        print('PASS: exact candidate packages, provenance, required gates and SHA-256; no remote publication')
+        return
     if not ref:
         api(f'{endpoint}/git/refs', dict(ref='refs/tags/'+tag,sha=commit))
     if not existing:
@@ -536,5 +546,7 @@ if __name__ == '__main__':
         stage_windows_packages(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], sys.argv[5])
     elif len(sys.argv) > 1 and sys.argv[1] == '--smoke-windows':
         smoke_windows_candidate(Path(sys.argv[2]), sys.argv[3], sys.argv[4], Path(sys.argv[5]))
+    elif len(sys.argv) == 2 and sys.argv[1] == '--verify-candidate':
+        main(verify_candidate=True)
     else:
         main()

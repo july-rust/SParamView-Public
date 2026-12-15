@@ -1,10 +1,16 @@
 # SParamView Revision History
 
-**Current official release: [v1.4.7](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.7)**. [Release notes](Release_1.4.7.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest).
+**Release for this source: [v1.4.8](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.8)**. [Release notes](Release_1.4.8.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest).
 
 v1.4.5 was published 2026-12-09 10:48:58 KST (01:48:58 UTC); tagged commit `50d21443f5c4b52b04e3662f5761fd7eec6f9afc`. Post-publication documentation correction preserves the tagged release and original assets.
 
 The sections below record the state at each historical development stage. Earlier labels such as unreleased, pending and previous release are historical, not the current product status. See the [documentation index](README.md) for the current scope.
+
+## v1.4.8 — Eye validation, export integrity and responsiveness
+
+- Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves large Eye CSV export responsiveness without changing the Width/Height formulas.
+- RSS qualification rejects invalid samples, distinguishes process-access failures and prevents pipe-buffer deadlocks. These changes affect test tooling, not the application numerical engines.
+- [Release notes](Release_1.4.8.md).
 
 ## v1.4.7 — Official Release
 
