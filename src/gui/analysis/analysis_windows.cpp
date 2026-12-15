@@ -18,6 +18,9 @@
 #include <QTextStream>
 #include <QElapsedTimer>
 #include <QDebug>
+#include <iostream>
+#include <sstream>
+#include <iomanip>
 #include <charconv>
 #include <QScreen>
 #include <QCursor>
@@ -2950,7 +2953,10 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
   profile.fileCommit=stage.nsecsElapsed();
   if(!okay)exportError_=QStringLiteral("Eye PNG write/commit failed: ")+file.errorString();
   const auto ms=[](qint64 ns){return double(ns)/1e6;};
-  qInfo().nospace()<<"032_15_PNG fft="<<qulonglong(d.fftLength)
+  // Qt informational logging may be routed to the Windows debugger, not the CI console.
+  // Use the same stderr transport as the existing 032_13 GUI timing probes.
+  std::ostringstream line;
+  line<<std::fixed<<std::setprecision(6)<<"032_15_PNG fft="<<qulonglong(d.fftLength)
     <<" samples="<<qulonglong(d.originalSamplesPerUI)<<" view="<<eyeView_->currentIndex()
     <<" graph_total_ms="<<ms(profile.graphTotal)
     <<" graph_render_ms="<<ms(profile.graphRendering)
@@ -2964,6 +2970,7 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
     <<" file_writeData_ms="<<ms(profile.fileWrite)
     <<" file_commit_ms="<<ms(profile.fileCommit)
     <<" total_ms="<<ms(total.nsecsElapsed())<<" success="<<okay;
+  std::cerr<<line.str()<<std::endl;
   return okay;
 }
 
