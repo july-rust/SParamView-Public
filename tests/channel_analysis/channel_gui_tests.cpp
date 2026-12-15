@@ -1338,7 +1338,8 @@ int main(int argc, char **argv) {
         check(eyeAnalysisWindow->startEyePngExport(delayed,[&](const ExportOutcome &o){completed=o;},probe),
               "032_15 delayed protection request");
         check(pumpUntil([&]{return arrived->load();},15000),"032_15 before-commit probe not reached");
-        auto updated=manager.context().protectedPaths;
+        const auto originalProtection=manager.context().protectedPaths;
+        auto updated=originalProtection;
         updated.push_back(si::pathFromUtf8(delayed.toUtf8().toStdString()));
         manager.setProtectedPaths(updated);
         // Ensure the GUI dispatch continues throughout the simulated slow storage.
@@ -1350,7 +1351,7 @@ int main(int argc, char **argv) {
         check(preserved.open(QIODevice::ReadOnly) && preserved.readAll()==original,
               "032_15 newly protected original was overwritten");
         preserved.close();
-        manager.setProtectedPaths(numericContext.protectedPaths);
+        manager.setProtectedPaths(originalProtection);
         completed.reset();
         arrived->store(false);release->store(false);
         const auto late=ildDir.filePath("eye-async-late-cancel.png");

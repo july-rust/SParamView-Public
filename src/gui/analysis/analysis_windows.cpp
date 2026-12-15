@@ -624,23 +624,45 @@ struct EyePanelSnapshot {
   QColor background;
   int count=1;
 };
-QImage renderEyePanel(const EyePanelSnapshot &snapshot, const ExportJob &job) {
+struct EyePngTiming {
+  qint64 allocation=0,render=0,panelComposition=0,write=0;
+};
+class TimedEyeSaveFile final : public ProtectedSaveFile {
+  EyePngTiming &timing_;
+public:
+  TimedEyeSaveFile(const QString &path,const si::ProtectedPaths &paths,EyePngTiming &timing)
+      :ProtectedSaveFile(path,paths),timing_(timing) {}
+protected:
+  qint64 writeData(const char *data,qint64 length) override {
+    QElapsedTimer elapsed;elapsed.start();
+    const auto count=QSaveFile::writeData(data,length);
+    timing_.write+=elapsed.nsecsElapsed();
+    return count;
+  }
+};
+QImage renderEyePanel(const EyePanelSnapshot &snapshot, const ExportJob &job, EyePngTiming &timing) {
+  QElapsedTimer stage;stage.start();
   constexpr int width=1200,panelHeight=420,gap=4;
   QImage result(width,snapshot.count*panelHeight+(snapshot.count-1)*gap,QImage::Format_ARGB32_Premultiplied);
   if(result.isNull())return {};
   result.fill(snapshot.background);
   QPainter painter(&result);
+  timing.allocation+=stage.nsecsElapsed();
   for(int i=0;i<snapshot.count;++i) {
     if(job.cancelled())return {};
     const auto &plot=snapshot.plots[i];
+    stage.restart();
     QImage panel(width,panelHeight,QImage::Format_ARGB32_Premultiplied);
     if(panel.isNull())return {};
     panel.fill(plot.palette.base().color());
     QPainter plotPainter(&panel);
     plotPainter.setFont(plot.font);
+    timing.allocation+=stage.nsecsElapsed();stage.restart();
     drawEyeStaticPlot(plotPainter,plot,panel.size());
     plotPainter.end();
+    timing.render+=stage.nsecsElapsed();stage.restart();
     painter.drawImage(0,i*(panelHeight+gap),panel);
+    timing.panelComposition+=stage.nsecsElapsed();
   }
   painter.end();
   return result;
@@ -3099,11 +3121,12 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
         if(job.cancelled())return {ExportStatus::Cancelled,{}};
         // Reuse the same file preservation contract as synchronous exporters.
         // No QWidget, QPixmap, or live analysis state is touched by the worker.
-        ProtectedSaveFile file(destination,paths);
+        EyePngTiming timing;
+        TimedEyeSaveFile file(destination,paths,timing);
         if(!file.open(QIODevice::WriteOnly))
           return {ExportStatus::Failed,QStringLiteral("Eye PNG open failed: ")+file.errorString()};
         const auto openNs=stage.nsecsElapsed();stage.restart();
-        const QImage graph=renderEyePanel(panel,job);
+        const QImage graph=renderEyePanel(panel,job,timing);
         const auto graphNs=stage.nsecsElapsed();stage.restart();
         if(job.cancelled())return {ExportStatus::Cancelled,{}};
         if(graph.isNull())return {ExportStatus::Failed,QStringLiteral("Eye graph cannot be rendered")};
@@ -3113,19 +3136,21 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
         if(footerHeight>2048) {
           return {ExportStatus::Failed,QStringLiteral("Eye PNG provenance exceeds export size budget")};
         }
+        const auto footerMeasureNs=stage.nsecsElapsed();stage.restart();
         QImage output(graph.width(),graph.height()+footerHeight,
                       QImage::Format_ARGB32_Premultiplied);
         if(output.isNull()) {
           return {ExportStatus::Failed,QStringLiteral("Eye graph cannot be rendered")};
         }
         output.fill(background);
+        timing.allocation+=stage.nsecsElapsed();stage.restart();
         QPainter p(&output);
         p.drawImage(0,0,graph);
         p.setPen(foreground);
         p.setFont(font);
         p.drawText(QRect(10,graph.height()+4,output.width()-20,footerHeight-8),flags,labeled);
         p.end();
-        const auto footerNs=stage.nsecsElapsed();stage.restart();
+        const auto footerNs=footerMeasureNs+stage.nsecsElapsed();stage.restart();
         for(auto it=metadata.cbegin();it!=metadata.cend();++it)output.setText(it.key(),it.value());
         const auto metaNs=stage.nsecsElapsed();stage.restart();
         if(job.cancelled())return {ExportStatus::Cancelled,{}};
@@ -3146,8 +3171,10 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
           line<<std::fixed<<std::setprecision(6)<<"032_15_PNG_WORKER fft="<<panel.plots[0].data->fftLength
             <<" samples="<<panel.plots[0].data->originalSamplesPerUI<<" view="<<metadata.value(QStringLiteral("PlotView")).toStdString()
             <<" gui_capture_ms="<<ms(captureNs)<<" file_open_ms="<<ms(openNs)<<" graph_ms="<<ms(graphNs)
-            <<" footer_ms="<<ms(footerNs)<<" metadata_apply_ms="<<ms(metaNs)
-            <<" encode_and_write_ms="<<ms(encodeNs)<<" commit_ms="<<ms(stage.nsecsElapsed())
+            <<" graph_render_ms="<<ms(timing.render)<<" panel_composition_ms="<<ms(timing.panelComposition)
+            <<" image_allocation_ms="<<ms(timing.allocation)<<" footer_ms="<<ms(footerNs)<<" metadata_apply_ms="<<ms(metaNs)
+            <<" encode_and_write_ms="<<ms(encodeNs)<<" file_writeData_ms="<<ms(timing.write)
+            <<" encode_excluding_writeData_ms="<<ms(encodeNs-timing.write)<<" commit_ms="<<ms(stage.nsecsElapsed())
             <<" worker_total_ms="<<ms(total.nsecsElapsed());
           std::cerr<<line.str()<<std::endl;
         }
