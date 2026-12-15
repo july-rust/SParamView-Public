@@ -228,6 +228,7 @@ void MainWindow::task(std::function<void(si::Control *)> work,
   pendingView.reset();
   if (viewControl) viewControl->cancelled = true;
   busy = true;
+  if(analysisWindows)analysisWindows->scheduler().setExportSuspended(true);
   body->setEnabled(false);
   menuBar()->setEnabled(false);
   progress->setValue(0);
@@ -260,6 +261,8 @@ void MainWindow::task(std::function<void(si::Control *)> work,
               error(*failure);
             else if (!state->cancelled && done)
               done();
+            // A chained batch load keeps admission suspended until its final task.
+            if(!busy && analysisWindows)analysisWindows->scheduler().setExportSuspended(false);
           });
   taskPool.setMaxThreadCount(1);
   taskPool.setExpiryTimeout(-1);

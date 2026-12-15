@@ -214,6 +214,7 @@ void checkCompactLayout(AnalysisWindow *window) {
 int main(int argc, char **argv) {
   qputenv("SPARAMVIEW_EYE_CSV_TIMING","1");
   QApplication app(argc, argv);
+  app.setProperty("sparamview.automated",true);
   QCoreApplication::setApplicationVersion(QString::fromUtf8(si::version));
   std::cout << "Analysis GUI platform: " << QGuiApplication::platformName().toStdString() << std::endl;
   try {
@@ -1322,6 +1323,55 @@ int main(int argc, char **argv) {
       check(existing.open(QIODevice::ReadOnly) && existing.readAll()==original,"032_15 cancelled save changed file");
       existing.close();
       completed.reset();
+      {
+        const auto delayed=ildDir.filePath("eye-async-delayed.png");
+        check(QFile::copy(snapshotPath,delayed),"032_15 delayed original");
+        auto arrived=std::make_shared<std::atomic_bool>(false);
+        auto release=std::make_shared<std::atomic_bool>(false);
+        auto probe=[arrived,release](ExportStage stage) {
+          if(stage!=ExportStage::BeforeCommit)return;
+          arrived->store(true);
+          QElapsedTimer deadline;deadline.start();
+          while(!release->load() && deadline.elapsed()<3000) QThread::msleep(2);
+        };
+        gui03213::Sample delayedSample("eye_png_delayed_protection");
+        check(eyeAnalysisWindow->startEyePngExport(delayed,[&](const ExportOutcome &o){completed=o;},probe),
+              "032_15 delayed protection request");
+        check(pumpUntil([&]{return arrived->load();},15000),"032_15 before-commit probe not reached");
+        const auto originalProtection=manager.context().protectedPaths;
+        auto updated=originalProtection;
+        updated.push_back(si::pathFromUtf8(delayed.toUtf8().toStdString()));
+        manager.setProtectedPaths(updated);
+        // Ensure the GUI dispatch continues throughout the simulated slow storage.
+        QTimer::singleShot(300,eyeAnalysisWindow,[release]{release->store(true);});
+        check(pumpUntil([&]{return completed.has_value();},15000) && completed->status==ExportStatus::Cancelled,
+              "032_15 changed protected destination not cancelled");
+        delayedSample.finish();
+        QFile preserved(delayed);
+        check(preserved.open(QIODevice::ReadOnly) && preserved.readAll()==original,
+              "032_15 newly protected original was overwritten");
+        preserved.close();
+        manager.setProtectedPaths(originalProtection);
+        completed.reset();
+        arrived->store(false);release->store(false);
+        const auto late=ildDir.filePath("eye-async-late-cancel.png");
+        auto lateProbe=[arrived,release](ExportStage stage) {
+          if(stage!=ExportStage::CommitAuthorized)return;
+          arrived->store(true);
+          QElapsedTimer deadline;deadline.start();
+          while(!release->load() && deadline.elapsed()<3000)QThread::msleep(2);
+        };
+        gui03213::Sample lateSample("eye_png_commit_authorized_cancel");
+        check(eyeAnalysisWindow->startEyePngExport(late,[&](const ExportOutcome &o){completed=o;},lateProbe),
+              "032_15 late cancellation request");
+        check(pumpUntil([&]{return arrived->load();},15000),"032_15 commit authorization probe not reached");
+        eyeAnalysisWindow->cancelEyeExport();
+        QTimer::singleShot(300,eyeAnalysisWindow,[release]{release->store(true);});
+        check(pumpUntil([&]{return completed.has_value();},15000) && completed->status==ExportStatus::Saved &&
+              !QImage(late).isNull(),"032_15 authorized commit falsely reported cancellation");
+        lateSample.finish();
+        completed.reset();
+      }
       const auto protectedUpdate=ildDir.filePath("eye-async-protected-update.png");
       check(eyeAnalysisWindow->startEyePngExport(protectedUpdate,[&](const ExportOutcome &o){completed=o;}),
             "032_15 protection update request rejected");
@@ -2263,6 +2313,7 @@ int main(int argc, char **argv) {
     std::cout << "012_61 feature_lifecycle_cycles=3 windows_closed="
               << 3*releaseFeatureCount << " elapsed_ms=" << lifecycle.elapsed()
               << " workers_remaining=" << manager.scheduler().inFlight() << std::endl;
+    std::cout<<"032_15_FUNCTIONAL_ASSERTIONS_COMPLETE"<<std::endl;
     check(gui03213::withinBudget,"032_13 GUI measurement missing or exceeds 200 ms");
     std::cout << "012_04/012_05/012_06 QT GUI, ILD and ICN workflow PASS\n";
     return 0;

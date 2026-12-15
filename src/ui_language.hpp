@@ -263,6 +263,8 @@ inline const auto &catalogEntries() {
     {"CANCELLED", "취소됨", "キャンセル済み"},
     {"ERROR", "오류", "エラー"},
     {"Calculation running", "계산 중", "計算中"},
+    {"Eye export is in progress. Retry after it finishes.", "Eye 내보내기 작업 중입니다. 종료 후 다시 시도하십시오.", "Eye エクスポート中です。終了後に再試行してください。"},
+    {"Workspace operation in progress. Retry after it finishes.", "작업 공간 처리 중입니다. 종료 후 다시 시도하십시오.", "ワークスペース処理中です。終了後に再試行してください。"},
     {"Engine not yet implemented; no simulated or conformant results", "엔진 미구현: 시뮬레이션 또는 적합성 결과 없음", "エンジン未実装: シミュレーション結果または適合結果なし"},
     {"Select NEXT/FEXT paths to display individual contributions.", "개별 기여도를 표시할 NEXT/FEXT 경로를 선택하십시오.", "個別の寄与を表示するNEXT/FEXT経路を選択してください。"},
     {"No current ICN result.", "현재 ICN 결과 없음.", "現在のICN結果なし。"},

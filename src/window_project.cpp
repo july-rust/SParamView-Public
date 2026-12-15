@@ -78,6 +78,11 @@ void MainWindow::saveProject(bool as) {
                         ".siproject");
     if (path.isEmpty())
       return;
+    if (analysisWindows && analysisWindows->scheduler().exportRunning()) {
+      analysisWindows->scheduler().cancelExport();
+      error(QStringLiteral("Eye export is in progress. Retry after it finishes."));
+      return;
+    }
     QJsonArray sources;
     QDir base = QFileInfo(path).absoluteDir();
     for (auto &r : revisions) {
@@ -138,6 +143,11 @@ void MainWindow::saveProject(bool as) {
 void MainWindow::loadProject(QString path, bool rememberDirectory) {
   if (busy)
     return;
+  if (analysisWindows && analysisWindows->scheduler().exportRunning()) {
+    analysisWindows->scheduler().cancelExport();
+    error(QStringLiteral("Eye export is in progress. Retry after it finishes."));
+    return;
+  }
   try {
     auto obj = sparamview::readBoundedProjectJson(
         path, "Cannot open project", "Project file is too large",
@@ -192,6 +202,11 @@ void MainWindow::loadProject(QString path, bool rememberDirectory) {
     if (!staged->isValid())
       throw si::Error("Cannot create staged project cache");
     const QString cacheRoot = staged->path();
+    if (analysisWindows && analysisWindows->scheduler().exportRunning()) {
+      analysisWindows->scheduler().cancelExport();
+      error(QStringLiteral("Eye export is in progress. Retry after it finishes."));
+      return;
+    }
     task(
         [staged, loaded, cacheRoot, sources](si::Control *c) {
           for (size_t i = 0; i < loaded->size(); ++i) {
