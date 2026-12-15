@@ -34,10 +34,14 @@ public:
     timer.setInterval(5);
     QObject::connect(&timer, &QTimer::timeout, &timer, [this] {
       observe(); ++ticks;
+      const auto queued=clock.nsecsElapsed();
+      QTimer::singleShot(0,&timer,[this,queued] {
+        dispatch=std::max(dispatch,clock.nsecsElapsed()-queued);
+      });
     });
     clock.start();
     timer.start();
-    QTimer::singleShot(0, &timer, [this] { dispatch=clock.nsecsElapsed(); });
+    QTimer::singleShot(0, &timer, [this] { dispatch=std::max(dispatch,clock.nsecsElapsed()); });
   }
   Sample(const Sample&) = delete;
   Sample& operator=(const Sample&) = delete;

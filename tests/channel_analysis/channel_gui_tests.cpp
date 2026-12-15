@@ -57,6 +57,23 @@ bool pumpUntil(const std::function<bool()> &predicate, int timeoutMs = 6000) {
   QCoreApplication::processEvents();
   return predicate();
 }
+// All old PNG assertions now exercise the production asynchronous request and
+// terminal callback. Keep the wait in the test harness only.
+bool saveEyePng(AnalysisWindow *window,const QString &path) {
+  auto result=std::make_shared<std::optional<ExportOutcome>>();
+  if(!window->startEyePngExport(path,[result](const ExportOutcome &outcome){*result=outcome;}))return false;
+  check(pumpUntil([&]{return result->has_value();},15000),"032_15 Eye PNG export did not complete");
+  check(!window->eyeExportRunning(),"032_15 terminal callback before GUI restoration");
+  const bool success=(*result)->status==ExportStatus::Saved;
+  const auto evidence=qEnvironmentVariable("SPARAMVIEW_EYE_EXPORT_EVIDENCE");
+  if(success && !evidence.isEmpty()) {
+    static int sequence=0;
+    check(QDir().mkpath(evidence),"032_15 evidence directory");
+    const QString target=QDir(evidence).filePath(QString::number(++sequence)+QStringLiteral(".png"));
+    check(QFile::copy(path,target),"032_15 copy PNG evidence");
+  }
+  return success;
+}
 // Wait for the normal event loop to paint the new data; grab() would
 // itself force painting and can mask a native window update regression.
 QVariantList paintedAxes(QWidget *plot,int panel) {
@@ -1009,7 +1026,7 @@ int main(int argc, char **argv) {
     captureView->setCurrentIndex(3);
     capture016(eyeAnalysisWindow,"06_Eye_Multi_View.png");
     if(!qEnvironmentVariable("SPARAMVIEW_ANALYSIS_CAPTURE_DIR").isEmpty())
-      check(eyeAnalysisWindow->saveEyePng(QDir(qEnvironmentVariable("SPARAMVIEW_ANALYSIS_CAPTURE_DIR")).filePath("07_Eye_Multi_Plot.png")),
+      check(saveEyePng(eyeAnalysisWindow,QDir(qEnvironmentVariable("SPARAMVIEW_ANALYSIS_CAPTURE_DIR")).filePath("07_Eye_Multi_Plot.png")),
             "016 actual combined Eye PNG failed");
     captureView->setCurrentIndex(previousView);
     check(mode->currentIndex()==1 && baud->value()>0 &&
@@ -1171,14 +1188,14 @@ int main(int argc, char **argv) {
       const auto summary=label->text();
       const auto status=eyeAnalysisWindow->status();
       check(!eyeAnalysisWindow->saveEyeCsv(path),"Eye attempted CSV source overwrite");
-      check(!eyeAnalysisWindow->saveEyePng(path),"Eye attempted PNG source overwrite");
+      check(!saveEyePng(eyeAnalysisWindow,path),"Eye attempted PNG source overwrite");
       check(label->text()==summary && eyeAnalysisWindow->status()==status,"020 export failure mutated accepted analysis");
       check(si::sha256File(snp)==before,"Eye source bytes changed");
       std::cout<<"020 Eye source SHA-256 before/after "<<before<<std::endl;
     }
     const QString eyeCsvPath=ildDir.filePath(QStringLiteral("eye-result.csv"));
     const QString eyePngPath=ildDir.filePath(QStringLiteral("eye-result.png"));
-    check(gui03213::measure("eye_csv",[&]{return eyeAnalysisWindow->saveEyeCsv(eyeCsvPath);}) && gui03213::measure("eye_png",[&]{return eyeAnalysisWindow->saveEyePng(eyePngPath);}),
+    check(gui03213::measure("eye_csv",[&]{return eyeAnalysisWindow->saveEyeCsv(eyeCsvPath);}) && gui03213::measure("eye_png",[&]{return saveEyePng(eyeAnalysisWindow,eyePngPath);}),
           "Eye CSV/PNG export failed");
     QFile eyeRead(eyeCsvPath);
     check(eyeRead.open(QIODevice::ReadOnly),"Eye CSV not readable");
@@ -1237,7 +1254,7 @@ int main(int argc, char **argv) {
     const QString multiPngPath=ildDir.filePath("eye-multi.png");
     const QString multiCsvPath=ildDir.filePath("eye-multi.csv");
     const auto scrollBeforeExport=eyeScroll->verticalScrollBar()->value();
-    check(eyeAnalysisWindow->saveEyePng(multiPngPath) && eyeAnalysisWindow->saveEyeCsv(multiCsvPath) &&
+    check(gui03213::measure("eye_png_multi",[&]{return saveEyePng(eyeAnalysisWindow,multiPngPath);}) && eyeAnalysisWindow->saveEyeCsv(multiCsvPath) &&
           eyeScroll->verticalScrollBar()->value()==scrollBeforeExport,
           "Eye multi-view export failed or changed live scroll position");
     check(visibleAxes(eyeGraph,0)==eyeOverlayAxes &&
@@ -1265,12 +1282,61 @@ int main(int argc, char **argv) {
     const auto liveWindowSize=eyeAnalysisWindow->size();
     const auto liveStatus=eyeAnalysisWindow->status();
     const auto liveScroll=eyeScroll->verticalScrollBar()->value();
-    check(eyeAnalysisWindow->saveEyePng(ildDir.filePath("eye-multi-zoom.png")) &&
+    check(gui03213::measure("eye_png_multi_zoom",[&]{return saveEyePng(eyeAnalysisWindow,ildDir.filePath("eye-multi-zoom.png"));}) &&
           multiPanel->size()==livePanelSize && eyeAnalysisWindow->size()==liveWindowSize &&
           eyeAnalysisWindow->status()==liveStatus && eyeScroll->verticalScrollBar()->value()==liveScroll &&
           visibleAxes(waveform,1)==zoomedAxes &&
           visibleAxes(eyeGraph,0)==eyeOverlayAxes && visibleAxes(response,2)==responseAxes,
           "High-resolution export changed live window, axes or accepted result");
+    // 032_15: exercise real asynchronous completion and cancellation before
+    // the worker can finish the measured multi-graph rendering.
+    {
+      const auto snapshotPath=ildDir.filePath("eye-async-snapshot.png");
+      std::optional<ExportOutcome> completed;
+      gui03213::Sample sample("eye_png_snapshot_change");
+      check(eyeAnalysisWindow->startEyePngExport(snapshotPath,[&](const ExportOutcome &o){completed=o;}),
+            "032_15 snapshot request rejected");
+      check(!eyeAnalysisWindow->startEyePngExport(ildDir.filePath("eye-duplicate.png"),[](const ExportOutcome &){}),
+            "032_15 duplicate accepted");
+      eyeView->setCurrentIndex(0);
+      check(pumpUntil([&]{return completed.has_value();},15000) && completed->status==ExportStatus::Saved,
+            "032_15 snapshot save failed");
+      sample.finish();
+      QImage snapshotImage(snapshotPath);
+      check(!snapshotImage.isNull() && snapshotImage.text("PlotView")=="3" &&
+            snapshotImage.text("SourceSHA256")==multiImage.text("SourceSHA256"),"032_15 snapshot mixed with new view");
+      eyeView->setCurrentIndex(3);
+      const auto cancelPath=ildDir.filePath("eye-async-cancel.png");
+      check(QFile::copy(snapshotPath,cancelPath),"032_15 seed existing file");
+      QFile existing(cancelPath);
+      check(existing.open(QIODevice::ReadOnly),"032_15 read existing");
+      const auto original=existing.readAll();existing.close();
+      completed.reset();
+      gui03213::Sample cancelSample("eye_png_cancel");
+      check(eyeAnalysisWindow->startEyePngExport(cancelPath,[&](const ExportOutcome &o){completed=o;}),
+            "032_15 cancel request rejected");
+      eyeAnalysisWindow->cancelEyeExport();
+      check(pumpUntil([&]{return completed.has_value();},15000) && completed->status==ExportStatus::Cancelled,
+            "032_15 cancellation did not win before commit");
+      cancelSample.finish();
+      check(existing.open(QIODevice::ReadOnly) && existing.readAll()==original,"032_15 cancelled save changed file");
+      existing.close();
+      completed.reset();
+      const auto protectedUpdate=ildDir.filePath("eye-async-protected-update.png");
+      check(eyeAnalysisWindow->startEyePngExport(protectedUpdate,[&](const ExportOutcome &o){completed=o;}),
+            "032_15 protection update request rejected");
+      eyeAnalysisWindow->setProtectedPaths(manager.context().protectedPaths);
+      check(pumpUntil([&]{return completed.has_value();},15000) &&
+            completed->status==ExportStatus::Cancelled && !QFile::exists(protectedUpdate),
+            "032_15 protection update failed to revoke commit");
+      completed.reset();
+      check(eyeAnalysisWindow->startEyePngExport(ildDir.filePath("missing-dir/eye.png"),[&](const ExportOutcome &o){completed=o;}),
+            "032_15 failure request rejected");
+      check(pumpUntil([&]{return completed.has_value();},15000) && completed->status==ExportStatus::Failed,
+            "032_15 missing directory not reported");
+      check(gui03213::measure("eye_png_recovery",[&]{return saveEyePng(eyeAnalysisWindow,ildDir.filePath("eye-async-recovery.png"));}),
+            "032_15 recovery after failure");
+    }
     for(int i=0;i<100;++i) {
       eyeView->setCurrentIndex(i%3);
       eyeView->setCurrentIndex(3);
@@ -1513,7 +1579,7 @@ int main(int argc, char **argv) {
           "032_01 GUI metrics did not distinguish original and interpolated RX extrema");
     const auto rxRangeCsv=ildDir.filePath(QStringLiteral("eye-rx-range-wide.csv"));
     const auto rxRangePng=ildDir.filePath(QStringLiteral("eye-rx-range-wide.png"));
-    check(eyeAnalysisWindow->saveEyeCsv(rxRangeCsv) && eyeAnalysisWindow->saveEyePng(rxRangePng),
+    check(eyeAnalysisWindow->saveEyeCsv(rxRangeCsv) && saveEyePng(eyeAnalysisWindow,rxRangePng),
           "032_01 wide-range CSV/PNG export failed");
     QFile rxRangeRead(rxRangeCsv);
     check(rxRangeRead.open(QIODevice::ReadOnly),"032_01 RX range CSV readback failed");
@@ -1551,7 +1617,7 @@ int main(int argc, char **argv) {
           "032_01 interpolation range overflow did not report actual RX extrema");
     check(!rxRangeCsvButton->isEnabled() && !rxRangePngButton->isEnabled() &&
           !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath(QStringLiteral("eye-rx-range-blocked.csv"))) &&
-          !eyeAnalysisWindow->saveEyePng(ildDir.filePath(QStringLiteral("eye-rx-range-blocked.png"))),
+          !saveEyePng(eyeAnalysisWindow,ildDir.filePath(QStringLiteral("eye-rx-range-blocked.png"))),
           "032_01 failed interpolation result or previous result remained exportable");
 
     // Auto Preview uses the same RX range guard. Tune the differential gain so
@@ -1597,7 +1663,7 @@ int main(int argc, char **argv) {
           autoRangeStatus->text().contains(QStringLiteral("[-1000, 1000] mV")) &&
           autoRangeStatus->text().contains(QStringLiteral("actual minimum")) &&
           !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath(QStringLiteral("eye-auto-rx-range-blocked.csv"))) &&
-          !eyeAnalysisWindow->saveEyePng(ildDir.filePath(QStringLiteral("eye-auto-rx-range-blocked.png"))),
+          !saveEyePng(eyeAnalysisWindow,ildDir.filePath(QStringLiteral("eye-auto-rx-range-blocked.png"))),
           "032_01 Auto Preview did not reject interpolated RX range overflow and block exports");
 
     // 016: a single four-port file has two mapped THRUs with a 2:1
@@ -1702,7 +1768,7 @@ int main(int argc, char **argv) {
     check(eyeAnalysisWindow->status()==S::Warning && metrics->text().contains("EXTRAPOLATED DC"),
           "1 kHz preview without DC must run automatically");
     const auto lowCsv=ildDir.filePath("dc-1k.csv"),lowPng=ildDir.filePath("dc-1k.png");
-    check(eyeAnalysisWindow->saveEyeCsv(lowCsv)&&eyeAnalysisWindow->saveEyePng(lowPng),"conditioned exports");
+    check(eyeAnalysisWindow->saveEyeCsv(lowCsv)&&saveEyePng(eyeAnalysisWindow,lowPng),"conditioned exports");
     QFile lowRead(lowCsv);check(lowRead.open(QIODevice::ReadOnly),"DC CSV read");
     const auto lowBytes=lowRead.readAll();
     check(lowBytes.contains("# effective_start_hz,1000") &&
@@ -1821,7 +1887,7 @@ int main(int argc, char **argv) {
           "source change retained DC consent or allowed export");
     preview->click();drain(manager.scheduler());
     check(eyeAnalysisWindow->status()==S::Error && !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath("dc-blocked.csv")) &&
-          !eyeAnalysisWindow->saveEyePng(ildDir.filePath("dc-blocked.png")),"100 kHz must block preview and exports");
+          !saveEyePng(eyeAnalysisWindow,ildDir.filePath("dc-blocked.png")),"100 kHz must block preview and exports");
     eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
     check(eyeAnalysisWindow->status()==S::Error && !eyeAnalysisWindow->saveEyeCsv(ildDir.filePath("dc-blocked-manual.csv")),
           "100 kHz must block manual Eye");
@@ -1930,7 +1996,7 @@ int main(int argc, char **argv) {
         calculation.finish();
         check(eyeAnalysisWindow->status()==S::Warning,"032_11 GUI calculation failed");
         const auto csv=ildDir.filePath(stem+".csv"),png=ildDir.filePath(stem+".png");
-        check(gui03213::measure("eye_csv_"+std::to_string(c.fft)+"_"+std::to_string(c.samples),[&]{return eyeAnalysisWindow->saveEyeCsv(csv);}) && gui03213::measure("eye_png_"+std::to_string(c.fft)+"_"+std::to_string(c.samples),[&]{return eyeAnalysisWindow->saveEyePng(png);}),
+        check(gui03213::measure("eye_csv_"+std::to_string(c.fft)+"_"+std::to_string(c.samples),[&]{return eyeAnalysisWindow->saveEyeCsv(csv);}) && gui03213::measure("eye_png_"+std::to_string(c.fft)+"_"+std::to_string(c.samples),[&]{return saveEyePng(eyeAnalysisWindow,png);}),
               "032_11 actual CSV/PNG export failed");
         const auto bytes=readBytes(csv);
         // 032_13: independently read every numeric row of the maximum grid.
@@ -2066,12 +2132,12 @@ int main(int argc, char **argv) {
         // existing result must leave the original files byte-identical.
         const auto sourceName=QString::fromStdString(si::utf8(path));
         check(gui03213::measure("eye_csv_protected_failure",[&]{return !eyeAnalysisWindow->saveEyeCsv(sourceName);}) &&
-              gui03213::measure("eye_png_protected_failure",[&]{return !eyeAnalysisWindow->saveEyePng(sourceName);}) &&
+              gui03213::measure("eye_png_protected_failure",[&]{return !saveEyePng(eyeAnalysisWindow,sourceName);}) &&
               si::sha256File(path)==originalSha,"032_11 protected source changed");
         const auto pngBytes=readBytes(png);
         baud->setValue(c.rateGbps+0.1);
         check(eyeAnalysisWindow->status()==S::Stale &&
-              !eyeAnalysisWindow->saveEyeCsv(csv) && !eyeAnalysisWindow->saveEyePng(png) &&
+              !eyeAnalysisWindow->saveEyeCsv(csv) && !saveEyePng(eyeAnalysisWindow,png) &&
               readBytes(csv)==bytes && readBytes(png)==pngBytes,
               "032_11 failed stale export changed previous result files");
         if(c.fft==65536 && c.samples==128 && !c.automatic) {

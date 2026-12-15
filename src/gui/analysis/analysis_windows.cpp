@@ -31,6 +31,8 @@
 #include <exception>
 #include <stdexcept>
 #include <utility>
+#include <QFileInfo>
+#include <QMap>
 
 namespace si::gui {
 namespace {
@@ -503,6 +505,144 @@ private:
   int panel_=0;
 };
 
+struct EyePlotSnapshot {
+  std::shared_ptr<const si::channel::EyeData> data;
+  QFont font;
+  QPalette palette;
+  int view=0;
+  double threshold=0,zoom=1,shift=0;
+  QString title,warning,emptyText,relativeText,axisText;
+};
+void drawEyeStaticPlot(QPainter &p, const EyePlotSnapshot &snapshot, const QSize &size,
+                       const std::function<void(int,double,double,double,double)> &axes={}) {
+    const auto &data_=snapshot.data;
+    const auto &palette=snapshot.palette;
+    const auto view_=snapshot.view;
+    const auto thresholdV_=snapshot.threshold;
+    const auto zoom_=snapshot.zoom, shift_=snapshot.shift;
+    p.fillRect(QRect(QPoint(0,0),size),palette.base());
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(palette.text().color());
+    const QString &title=snapshot.title;
+    p.drawText(QRectF(8,1,size.width()-16,20),Qt::AlignCenter,title);
+    const auto &warning=snapshot.warning;
+    p.drawText(QRectF(4,21,size.width()-8,19),Qt::AlignCenter,p.fontMetrics().elidedText(warning,Qt::ElideRight,std::max(0,size.width()-8)));
+    if(!data_) {
+      p.drawText(QRect(QPoint(0,0),size),Qt::AlignCenter,snapshot.emptyText);
+      return;
+    }
+    const auto &d=*data_;
+    QRectF area(75,48,std::max(50,size.width()-100),std::max(50,size.height()-100));
+    detail::PlotBounds bounds;
+    auto include=[&](double v) {bounds.include(v);};
+    if(view_==0) {
+      for(const auto &t:d.overlayV) for(double v:t) include(v*1000);
+      include(thresholdV_*1000); include(d.minimumHighV*1000);include(d.maximumLowV*1000);
+      // Include the incident TX levels as a common voltage reference so a
+      // purely attenuated eye does not expand to the same apparent opening.
+      include(d.settings.electrical.txLowV*1000);
+      include(d.settings.electrical.txHighV*1000);
+    } else if(view_==1) {
+      for(double v:d.transmittedV)include(v*1000);
+      for(double v:d.receivedV)include(v*1000);
+    } else {
+      for(double v:d.impulse.values) include(v);
+      for(double v:d.unitPulse.values)include(v);
+    }
+    if(!bounds.pad(0.10,false,false,view_==2?0.0:0.001)) return;
+    const double low=bounds.low,high=bounds.high;
+    p.setPen(palette.mid().color());p.drawRect(area);
+    p.setPen(palette.text().color());
+    p.drawText(QRectF(2,area.top(),69,20),Qt::AlignRight,QString::number(high,'g',6));
+    p.drawText(QRectF(2,area.bottom()-20,69,20),Qt::AlignRight,QString::number(low,'g',6));
+    p.drawText(QRectF(4,32,70,16),Qt::AlignRight,
+      view_==2?snapshot.relativeText:QStringLiteral("mV"));
+    const double fullX=view_==0?2.0 : (d.timeSeconds.empty()?0:d.timeSeconds.back()*1e12);
+    const double x0=fullX*shift_, x1=fullX*(shift_+1/zoom_);
+    if(x1<=x0) return;
+    if(axes) axes(view_,x0,x1,low,high);
+    auto xp=[&](double x){return area.left()+(x-x0)/(x1-x0)*area.width();};
+    auto yp=[&](double y){return area.bottom()-(y-low)/(high-low)*area.height();};
+    p.drawText(QRectF(area.left(),area.bottom()+5,area.width(),20),Qt::AlignLeft,
+      QString::number(x0,'g',7)+(view_==0?QStringLiteral(" UI"):QStringLiteral(" ps")));
+    p.drawText(QRectF(area.left(),area.bottom()+5,area.width(),20),Qt::AlignRight,
+      QString::number(x1,'g',7)+(view_==0?QStringLiteral(" UI"):QStringLiteral(" ps")));
+    p.drawText(QRectF(area.left(),size.height()-23,area.width(),20),Qt::AlignCenter,
+      snapshot.axisText);
+    p.save(); p.setClipRect(area);
+    auto series=[&](const std::vector<double> &v,double xStep,double scale,QColor color) {
+      if(v.size()<2)return;
+      const size_t stride=std::max<size_t>(1,v.size()/3500);
+      QPainterPath path;bool first=true;
+      auto vertex=[&](size_t index) {
+        double x=xp(double(index)*xStep), y=yp(v[index]*scale);
+        if(first){path.moveTo(x,y);first=false;}else path.lineTo(x,y);
+      };
+      for(size_t i=0;i<v.size();i+=stride) {
+        size_t mini=i,maxi=i;
+        for(size_t j=i+1;j<std::min(v.size(),i+stride);++j) {
+          if(v[j]<v[mini])mini=j;
+          if(v[j]>v[maxi])maxi=j;
+        }
+        if(mini<=maxi){vertex(mini);if(maxi!=mini)vertex(maxi);}
+        else {vertex(maxi);vertex(mini);}
+      }
+      vertex(v.size()-1);
+      p.setPen(QPen(color,1.3));p.drawPath(path);
+    };
+    if(view_==0) {
+      if(d.overlayPhaseUI.size()>1) {
+        const double step=d.overlayPhaseUI[1]-d.overlayPhaseUI[0];
+        for(const auto &v:d.overlayV)series(v,step,1000,QColor(38,126,197,95));
+      }
+      p.setPen(QPen(QColor("#c75b44"),1.5,Qt::DashLine));
+      p.drawLine(QPointF(area.left(),yp(thresholdV_*1000)),
+                 QPointF(area.right(),yp(thresholdV_*1000)));
+      p.setPen(QPen(QColor("#128b76"),1.2,Qt::DashLine));
+      for(double y:{d.minimumHighV,d.maximumLowV})
+        p.drawLine(QPointF(area.left(),yp(y*1000)),QPointF(area.right(),yp(y*1000)));
+      if(d.samplingPhaseThresholdOpen) {
+        p.setPen(QPen(QColor("#aa6b24"),1.4,Qt::DashLine));
+        for(double x:{d.samplingPhaseUI,d.samplingPhaseUI+1.0})
+          p.drawLine(QPointF(xp(x),area.top()),QPointF(xp(x),area.bottom()));
+      }
+    } else if(view_==1) {
+      series(d.transmittedV,d.timeStepSeconds*1e12,1000,QColor("#d47a24"));
+      series(d.receivedV,d.timeStepSeconds*1e12,1000,QColor("#246cad"));
+    } else {
+      series(d.impulse.values,d.timeStepSeconds*1e12,1,QColor("#246cad"));
+      series(d.unitPulse.values,d.timeStepSeconds*1e12,1,QColor("#d47a24"));
+    }
+    p.restore();
+  }
+
+struct EyePanelSnapshot {
+  std::array<EyePlotSnapshot,3> plots;
+  QColor background;
+  int count=1;
+};
+QImage renderEyePanel(const EyePanelSnapshot &snapshot, const ExportJob &job) {
+  constexpr int width=1200,panelHeight=420,gap=4;
+  QImage result(width,snapshot.count*panelHeight+(snapshot.count-1)*gap,QImage::Format_ARGB32_Premultiplied);
+  if(result.isNull())return {};
+  result.fill(snapshot.background);
+  QPainter painter(&result);
+  for(int i=0;i<snapshot.count;++i) {
+    if(job.cancelled())return {};
+    const auto &plot=snapshot.plots[i];
+    QImage panel(width,panelHeight,QImage::Format_ARGB32_Premultiplied);
+    if(panel.isNull())return {};
+    panel.fill(plot.palette.base().color());
+    QPainter plotPainter(&panel);
+    plotPainter.setFont(plot.font);
+    drawEyeStaticPlot(plotPainter,plot,panel.size());
+    plotPainter.end();
+    painter.drawImage(0,i*(panelHeight+gap),panel);
+  }
+  painter.end();
+  return result;
+}
+
 class EyePlotWidget final : public QWidget {
 public:
   explicit EyePlotWidget(QWidget *parent=nullptr) : QWidget(parent) {
@@ -523,26 +663,16 @@ public:
     setMinimumHeight(multi?220:330); updateGeometry(); update();
   }
   void releaseLayer() { staticLayer_=QPixmap(); }
-  // Export from the accepted data and current axis transform, never from
-  // the constrained viewport. A disposable hidden widget uses the same
-  // renderer without changing the live layout, cursor, cache or zoom.
-  QImage exportImage(const QSize &size) const {
-    EyePlotWidget copy(parentWidget());
-    copy.setFont(font());
-    copy.setPalette(palette());
-    copy.setMulti(multi_);
-    copy.setView(view_);
-    copy.setData(data_,thresholdV_);
-    copy.zoom_=zoom_; copy.shift_=shift_;
-    copy.resize(size);
-    QImage result(size,QImage::Format_ARGB32_Premultiplied);
-    if(result.isNull()) return {};
-    result.fill(palette().base().color());
-    QPainter painter(&result);
-    painter.setFont(font());
-    copy.drawStaticPlot(painter);
-    painter.end();
-    return result;
+  // Capture only implicitly shared value types and immutable numerical data.
+  EyePlotSnapshot snapshot() const {
+    return {data_,font(),palette(),view_,thresholdV_,zoom_,shift_,
+      sparamview::ui_language::textFor(this,view_==0?QStringLiteral("Eye overlay (2 UI)"):
+        view_==1?QStringLiteral("TX / RX waveform"):QStringLiteral("Impulse / Unit pulse")),
+      sparamview::ui_language::textFor(this,QStringLiteral("Simulated Channel Eye — Not Measured / Not PHY Compliance")),
+      sparamview::ui_language::textFor(this,QStringLiteral("Auto Preview or enter verified settings and Run Manual")),
+      sparamview::ui_language::textFor(this,QStringLiteral("relative")),
+      view_==0?sparamview::ui_language::textFor(this,QStringLiteral("UI (2 symbols)")):
+        sparamview::ui_language::textFor(this,QStringLiteral("Time (ps)"))};
   }
 
 protected:
@@ -629,101 +759,9 @@ protected:
   }
 private:
   void drawStaticPlot(QPainter &p) {
-    p.fillRect(rect(),palette().base());
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(palette().text().color());
-    const QString title=sparamview::ui_language::textFor(this,view_==0?QStringLiteral("Eye overlay (2 UI)"):
-        view_==1?QStringLiteral("TX / RX waveform"):QStringLiteral("Impulse / Unit pulse"));
-    p.drawText(QRectF(8,1,width()-16,20),Qt::AlignCenter,title);
-    const auto warning=sparamview::ui_language::textFor(this,QStringLiteral("Simulated Channel Eye — Not Measured / Not PHY Compliance"));
-    p.drawText(QRectF(4,21,width()-8,19),Qt::AlignCenter,p.fontMetrics().elidedText(warning,Qt::ElideRight,std::max(0,width()-8)));
-    if(!data_) {
-      p.drawText(rect(),Qt::AlignCenter,sparamview::ui_language::textFor(this,QStringLiteral("Auto Preview or enter verified settings and Run Manual")));
-      return;
-    }
-    const auto &d=*data_;
-    QRectF area(75,48,std::max(50,width()-100),std::max(50,height()-100));
-    detail::PlotBounds bounds;
-    auto include=[&](double v) {bounds.include(v);};
-    if(view_==0) {
-      for(const auto &t:d.overlayV) for(double v:t) include(v*1000);
-      include(thresholdV_*1000); include(d.minimumHighV*1000);include(d.maximumLowV*1000);
-      // Include the incident TX levels as a common voltage reference so a
-      // purely attenuated eye does not expand to the same apparent opening.
-      include(d.settings.electrical.txLowV*1000);
-      include(d.settings.electrical.txHighV*1000);
-    } else if(view_==1) {
-      for(double v:d.transmittedV)include(v*1000);
-      for(double v:d.receivedV)include(v*1000);
-    } else {
-      for(double v:d.impulse.values) include(v);
-      for(double v:d.unitPulse.values)include(v);
-    }
-    if(!bounds.pad(0.10,false,false,view_==2?0.0:0.001)) return;
-    const double low=bounds.low,high=bounds.high;
-    p.setPen(palette().mid().color());p.drawRect(area);
-    p.setPen(palette().text().color());
-    p.drawText(QRectF(2,area.top(),69,20),Qt::AlignRight,QString::number(high,'g',6));
-    p.drawText(QRectF(2,area.bottom()-20,69,20),Qt::AlignRight,QString::number(low,'g',6));
-    p.drawText(QRectF(4,32,70,16),Qt::AlignRight,
-      view_==2?sparamview::ui_language::textFor(this,QStringLiteral("relative")):QStringLiteral("mV"));
-    const double fullX=view_==0?2.0 : (d.timeSeconds.empty()?0:d.timeSeconds.back()*1e12);
-    const double x0=fullX*shift_, x1=fullX*(shift_+1/zoom_);
-    if(x1<=x0) return;
-    recordPaintedAxes(this,view_,x0,x1,low,high);
-    auto xp=[&](double x){return area.left()+(x-x0)/(x1-x0)*area.width();};
-    auto yp=[&](double y){return area.bottom()-(y-low)/(high-low)*area.height();};
-    p.drawText(QRectF(area.left(),area.bottom()+5,area.width(),20),Qt::AlignLeft,
-      QString::number(x0,'g',7)+(view_==0?QStringLiteral(" UI"):QStringLiteral(" ps")));
-    p.drawText(QRectF(area.left(),area.bottom()+5,area.width(),20),Qt::AlignRight,
-      QString::number(x1,'g',7)+(view_==0?QStringLiteral(" UI"):QStringLiteral(" ps")));
-    p.drawText(QRectF(area.left(),height()-23,area.width(),20),Qt::AlignCenter,
-      view_==0?sparamview::ui_language::textFor(this,QStringLiteral("UI (2 symbols)")):sparamview::ui_language::textFor(this,QStringLiteral("Time (ps)")));
-    p.save(); p.setClipRect(area);
-    auto series=[&](const std::vector<double> &v,double xStep,double scale,QColor color) {
-      if(v.size()<2)return;
-      const size_t stride=std::max<size_t>(1,v.size()/3500);
-      QPainterPath path;bool first=true;
-      auto vertex=[&](size_t index) {
-        double x=xp(double(index)*xStep), y=yp(v[index]*scale);
-        if(first){path.moveTo(x,y);first=false;}else path.lineTo(x,y);
-      };
-      for(size_t i=0;i<v.size();i+=stride) {
-        size_t mini=i,maxi=i;
-        for(size_t j=i+1;j<std::min(v.size(),i+stride);++j) {
-          if(v[j]<v[mini])mini=j;
-          if(v[j]>v[maxi])maxi=j;
-        }
-        if(mini<=maxi){vertex(mini);if(maxi!=mini)vertex(maxi);}
-        else {vertex(maxi);vertex(mini);}
-      }
-      vertex(v.size()-1);
-      p.setPen(QPen(color,1.3));p.drawPath(path);
-    };
-    if(view_==0) {
-      if(d.overlayPhaseUI.size()>1) {
-        const double step=d.overlayPhaseUI[1]-d.overlayPhaseUI[0];
-        for(const auto &v:d.overlayV)series(v,step,1000,QColor(38,126,197,95));
-      }
-      p.setPen(QPen(QColor("#c75b44"),1.5,Qt::DashLine));
-      p.drawLine(QPointF(area.left(),yp(thresholdV_*1000)),
-                 QPointF(area.right(),yp(thresholdV_*1000)));
-      p.setPen(QPen(QColor("#128b76"),1.2,Qt::DashLine));
-      for(double y:{d.minimumHighV,d.maximumLowV})
-        p.drawLine(QPointF(area.left(),yp(y*1000)),QPointF(area.right(),yp(y*1000)));
-      if(d.samplingPhaseThresholdOpen) {
-        p.setPen(QPen(QColor("#aa6b24"),1.4,Qt::DashLine));
-        for(double x:{d.samplingPhaseUI,d.samplingPhaseUI+1.0})
-          p.drawLine(QPointF(xp(x),area.top()),QPointF(xp(x),area.bottom()));
-      }
-    } else if(view_==1) {
-      series(d.transmittedV,d.timeStepSeconds*1e12,1000,QColor("#d47a24"));
-      series(d.receivedV,d.timeStepSeconds*1e12,1000,QColor("#246cad"));
-    } else {
-      series(d.impulse.values,d.timeStepSeconds*1e12,1,QColor("#246cad"));
-      series(d.unitPulse.values,d.timeStepSeconds*1e12,1,QColor("#d47a24"));
-    }
-    p.restore();
+    drawEyeStaticPlot(p,snapshot(),size(),[this](int panel,double x0,double x1,double y0,double y1){
+      recordPaintedAxes(this,panel,x0,x1,y0,y1);
+    });
   }
   QPixmap staticLayer_;
   QSize cachedLogicalSize_;
@@ -774,22 +812,11 @@ public:
   void refreshPlots() {
     for(auto *plot:{primary_,waveform_,response_})plot->update();
   }
-  QImage exportImage() const {
-    constexpr int width=1200, panelHeight=420, gap=4;
-    const int count=multi_?3:1;
-    QImage result(width,count*panelHeight+(count-1)*gap,QImage::Format_ARGB32_Premultiplied);
-    if(result.isNull())return {};
-    result.fill(palette().base().color());
-    QPainter painter(&result);
-    const std::array<const EyePlotWidget *,3> plots{primary_,waveform_,response_};
-    for(int i=0;i<count;++i) {
-      const QImage panel=plots[i]->exportImage(QSize(width,panelHeight));
-      if(panel.isNull())return {};
-      painter.drawImage(0,i*(panelHeight+gap),panel);
-    }
-    painter.end();
-    return result;
+  EyePanelSnapshot snapshot() const {
+    return {{primary_->snapshot(),waveform_->snapshot(),response_->snapshot()},
+            palette().base().color(),multi_?3:1};
   }
+
 protected:
   void resizeEvent(QResizeEvent *e) override {
     QWidget::resizeEvent(e);
@@ -830,11 +857,14 @@ struct AsyncScheduler::Ticket {
 AsyncScheduler::AsyncScheduler(QObject *parent) : QObject(parent) {
   pool_.setMaxThreadCount(4);
   pool_.setExpiryTimeout(30000);
+  exportPool_.setMaxThreadCount(1);
 }
 AsyncScheduler::~AsyncScheduler() {
   invalidate();
   // Workers capture only value data/atomics, never QObject pointers. Shutdown
   // cooperatively; an engine must check cancellation at bounded intervals.
+  cancelExport();
+  exportPool_.waitForDone();
   pool_.waitForDone();
 }
 quint64 AsyncScheduler::submit(Feature feature, QObject *recipient,
@@ -920,6 +950,42 @@ int AsyncScheduler::progress(Feature feature) const {
   return 0;
 }
 int AsyncScheduler::inFlight() const { return int(tickets_.size()); }
+std::shared_ptr<ExportJob> AsyncScheduler::submitExport(QObject *recipient, ExportWork work,
+                                                        ExportCompletion completion) {
+  if(exportJob_ || !recipient || !work || !completion)return {};
+  auto job=std::make_shared<ExportJob>();
+  auto *watcher=new QFutureWatcher<ExportOutcome>(this);
+  QPointer<QObject> guard(recipient);
+  exportJob_=job;
+  connect(watcher,&QFutureWatcher<ExportOutcome>::finished,this,
+          [this,job,watcher,guard,completion=std::move(completion)] {
+    ExportOutcome outcome;
+    try { outcome=watcher->result(); }
+    catch(const std::exception &e) { outcome={ExportStatus::Failed,QString::fromUtf8(e.what())}; }
+    catch(...) { outcome={ExportStatus::Failed,QStringLiteral("Unknown export failure")}; }
+    if(exportJob_==job)exportJob_.reset();
+    watcher->deleteLater();
+    if(guard)completion(outcome);
+  });
+  try {
+    watcher->setFuture(QtConcurrent::run(&exportPool_,[job,work=std::move(work)] {
+      try {
+        if(job->cancelled())return ExportOutcome{ExportStatus::Cancelled,{}};
+        return work(*job);
+      } catch(const std::exception &e) {
+        return job->cancelled()?ExportOutcome{ExportStatus::Cancelled,{}}:
+          ExportOutcome{ExportStatus::Failed,QString::fromUtf8(e.what())};
+      } catch(...) {
+        return ExportOutcome{ExportStatus::Failed,QStringLiteral("Unknown export failure")};
+      }
+    }));
+  } catch(...) {
+    exportJob_.reset();
+    delete watcher;
+    throw;
+  }
+  return job;
+}
 
 AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
                                QWidget *owner)
@@ -1319,6 +1385,14 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
     });
   }
   if(feature_==Feature::Eye) {
+    cancelExport_=new QPushButton(QStringLiteral("Cancel"),this);
+    cancelExport_->setObjectName(QStringLiteral("eyeExportCancel"));
+    cancelExport_->setEnabled(false);
+    exportStatusLabel_=new QLabel(this);
+    exportStatusLabel_->setObjectName(QStringLiteral("eyeExportStatus"));
+    exports->insertWidget(2,cancelExport_);
+    exports->insertWidget(3,exportStatusLabel_);
+    connect(cancelExport_,&QPushButton::clicked,this,[this]{cancelEyeExport();});
     connect(run_,&QPushButton::clicked,this,[this]{launchEye();});
     connect(csv_,&QPushButton::clicked,this,[this]{exportEyeCsv();});
     connect(png_,&QPushButton::clicked,this,[this]{exportEyePng();});
@@ -1387,7 +1461,7 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
   Bindings translated;
   // Fixed constructor labels; dynamic results and source/channel data are excluded.
   for(auto *label:findChildren<QLabel *>()) {
-    if(label==statusLabel_ || label==icnContributions_ || label==eyeMetrics_ || label==header) continue;
+    if(label==statusLabel_ || label==icnContributions_ || label==eyeMetrics_ || label==exportStatusLabel_ || label==header) continue;
     bindUiText(translated,label,label->text(),[](QLabel *w,const QString &s){w->setText(s);});
   }
   for(auto *button:findChildren<QAbstractButton *>()) {
@@ -1581,6 +1655,7 @@ void AnalysisWindow::dismissEyeDcPrompt() {
   }
 }
 void AnalysisWindow::invalidateRequest() {
+  cancelEyeExport();
   clearIld();
   clearIcn();
   clearEye();
@@ -1596,6 +1671,7 @@ void AnalysisWindow::invalidateRequest() {
             QStringLiteral("Inputs changed; previous analysis is invalid"));
 }
 void AnalysisWindow::setContext(const AnalysisContext &context) {
+  cancelEyeExport();
   resolvedSpinValues_.clear();
   clearIld();
   clearIcn();
@@ -2472,8 +2548,8 @@ void AnalysisWindow::showEye(const WorkOutcome &outcome) {
   plot->setData(eyeResult_,eyeResult_->settings.electrical.rxThresholdV);
   plot->setView(eyeView_->currentIndex());
   renderEyeMetrics();
-  csv_->setEnabled(true);png_->setEnabled(true);
   setStatus(outcome.status,outcome.diagnostic);
+  refreshEyeExportControls();
 }
 void AnalysisWindow::renderEyeMetrics() {
   if(!eyeMetrics_)return;
@@ -2572,6 +2648,7 @@ void AnalysisWindow::exportEyeCsv() {
 }
 bool AnalysisWindow::saveEyeCsv(const QString &name) {
   exportError_.clear();
+  if(eyeExportRunning() || (scheduler_ && scheduler_->exportRunning()))return false;
   using S=si::channel::Status;
   if(!eyeResult_ || name.isEmpty() ||
     (status_!=S::Warning && status_!=S::Valid))return false;
@@ -2746,31 +2823,48 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
   return okay;
 }
 void AnalysisWindow::exportEyePng() {
-  if(!eyeResult_)return;
+  if(!eyeResult_ || eyeExportRunning())return;
   const QString name=QFileDialog::getSaveFileName(this,
       sparamview::ui_language::textFor(this,QStringLiteral("Export simulated Eye graph")),sparamview::preferences::saveSuggestion(QStringLiteral("Eye.png")),
       QStringLiteral("PNG (*.png)"));
   if(name.isEmpty()) return;
-  if(saveEyePng(name)) sparamview::preferences::rememberFile(name);
-  else if(!exportError_.isEmpty()) showExportError();
+  if(!startEyePngExport(name,[this,name](const ExportOutcome &outcome) {
+    if(outcome.status==ExportStatus::Saved)sparamview::preferences::rememberFile(name);
+    else if(outcome.status==ExportStatus::Failed && !exportError_.isEmpty())showExportError();
+  }) && !exportError_.isEmpty())showExportError();
 }
-bool AnalysisWindow::saveEyePng(const QString &name) {
+AnalysisWindow::~AnalysisWindow() { if(eyeExportJob_)eyeExportJob_->cancel(); }
+void AnalysisWindow::setProtectedPaths(const si::ProtectedPaths &paths) {
+  cancelEyeExport();
+  context_.protectedPaths=paths;
+}
+void AnalysisWindow::cancelEyeExport() {
+  if(eyeExportJob_)eyeExportJob_->cancel();
+}
+void AnalysisWindow::refreshEyeExportControls() {
+  if(feature_!=Feature::Eye)return;
+  const bool ready=eyeResult_ && (status_==si::channel::Status::Valid || status_==si::channel::Status::Warning) &&
+                    !eyeExportRunning();
+  csv_->setEnabled(ready);
+  png_->setEnabled(ready);
+  if(cancelExport_)cancelExport_->setEnabled(eyeExportRunning());
+}
+bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion completion) {
   exportError_.clear();
   using S=si::channel::Status;
-  if(!eyeResult_ || !eyeGraph_ || name.isEmpty() ||
+  if(!eyeResult_ || !eyeGraph_ || name.isEmpty() || !scheduler_ || !completion ||
+     eyeExportRunning() || scheduler_->exportRunning() ||
      (status_!=S::Warning && status_!=S::Valid))return false;
   if(!eyeResult_->rxLinearRangeValidated) {
     exportError_=QStringLiteral("Eye RX linear-range validation is not complete");
     return false;
   }
-  if (!safeExport(name)) return false;
   const auto &d=*eyeResult_;
-  const QImage graph=static_cast<EyePlotPanel *>(eyeGraph_)->exportImage();
-  if(graph.isNull()) {
-    exportError_=QStringLiteral("Eye graph cannot be rendered");
-    return false;
-  }
-  // Size the visible provenance footer before allocating the image.
+  const auto panel=static_cast<EyePlotPanel *>(eyeGraph_)->snapshot();
+  const auto background=palette().base().color(), foreground=palette().text().color();
+  const auto paths=context_.protectedPaths;
+  const auto destination=QFileInfo(name).absoluteFilePath();
+  // Resolve all GUI language and provenance values at acceptance.
   QFont font=eyeGraph_->font();
   font.setPointSizeF(10);
   const QString caption=sparamview::ui_language::textFor(this,QStringLiteral(
@@ -2823,97 +2917,129 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
       .arg(sparamview::ui_language::textFor(this,eyeResult_->dc.limited?QStringLiteral("LIMITED"):QStringLiteral("LOCAL CHECKS PASSED")))+
     sparamview::ui_language::textFor(this,QStringLiteral("\nAbsolute transit delay: NOT QUALIFIED; frame alignment is circular."))+
     (eyeResult_->dc.originalStartHz>0?sparamview::ui_language::textFor(this,QStringLiteral("\nUnmeasured DC: below-band poles cannot be excluded.")):QString());
-  const int flags=Qt::AlignLeft|Qt::AlignTop|Qt::TextWrapAnywhere;
-  const int footerHeight=std::max(208,QFontMetrics(font,&graph)
-      .boundingRect(QRect(0,0,graph.width()-20,16000),flags,labeled).height()+16);
-  if(footerHeight>2048) {
-    exportError_=QStringLiteral("Eye PNG provenance exceeds export size budget");
-    return false;
-  }
-  QImage output(graph.width(),graph.height()+footerHeight,
-                QImage::Format_ARGB32_Premultiplied);
-  if(output.isNull()) {
-    exportError_=QStringLiteral("Eye graph cannot be rendered");
-    return false;
-  }
-  output.fill(palette().base().color());
-  QPainter p(&output);
-  p.drawImage(0,0,graph);
-  p.setPen(palette().text().color());
-  p.setFont(font);
-  p.drawText(QRect(10,graph.height()+4,output.width()-20,footerHeight-8),flags,labeled);
-  p.end();
-  output.setText(QStringLiteral("AbsoluteDelayStatus"),QStringLiteral("NOT_QUALIFIED"));
-  output.setText(QStringLiteral("FrameAlignmentPs"),QString::number(eyeResult_->estimatedDelaySeconds*1e12,'g',17));
-  output.setText(QStringLiteral("OriginalRxMinimumMv"),QString::number(eyeResult_->minimumReceivedV*1000,'g',17));
-  output.setText(QStringLiteral("OriginalRxMaximumMv"),QString::number(eyeResult_->maximumReceivedV*1000,'g',17));
-  output.setText(QStringLiteral("InterpolatedRxMinimumMv"),QString::number(eyeResult_->minimumInterpolatedReceivedV*1000,'g',17));
-  output.setText(QStringLiteral("InterpolatedRxMaximumMv"),QString::number(eyeResult_->maximumInterpolatedReceivedV*1000,'g',17));
-  output.setText(QStringLiteral("RxRangeToleranceMv"),QString::number(si::channel::kEyeRxRangeToleranceV*1000,'g',17));
-  output.setText(QStringLiteral("UnmeasuredDCStatus"),eyeResult_->dc.originalStartHz>0?QStringLiteral("BELOW_BAND_UNIDENTIFIABLE"):QStringLiteral("MEASURED_DC_PRESENT"));
-  output.setText(QStringLiteral("SourceSHA256"),
+  QMap<QString,QString> metadata;
+  metadata.insert(QStringLiteral("AbsoluteDelayStatus"),QStringLiteral("NOT_QUALIFIED"));
+  metadata.insert(QStringLiteral("FrameAlignmentPs"),QString::number(eyeResult_->estimatedDelaySeconds*1e12,'g',17));
+  metadata.insert(QStringLiteral("OriginalRxMinimumMv"),QString::number(eyeResult_->minimumReceivedV*1000,'g',17));
+  metadata.insert(QStringLiteral("OriginalRxMaximumMv"),QString::number(eyeResult_->maximumReceivedV*1000,'g',17));
+  metadata.insert(QStringLiteral("InterpolatedRxMinimumMv"),QString::number(eyeResult_->minimumInterpolatedReceivedV*1000,'g',17));
+  metadata.insert(QStringLiteral("InterpolatedRxMaximumMv"),QString::number(eyeResult_->maximumInterpolatedReceivedV*1000,'g',17));
+  metadata.insert(QStringLiteral("RxRangeToleranceMv"),QString::number(si::channel::kEyeRxRangeToleranceV*1000,'g',17));
+  metadata.insert(QStringLiteral("UnmeasuredDCStatus"),eyeResult_->dc.originalStartHz>0?QStringLiteral("BELOW_BAND_UNIDENTIFIABLE"):QStringLiteral("MEASURED_DC_PRESENT"));
+  metadata.insert(QStringLiteral("SourceSHA256"),
                  QString::fromStdString(d.provenance.sourceSha256));
-  output.setText(QStringLiteral("SourceFile"),eyeSourceFilename_);
-  output.setText(QStringLiteral("Revision"),
+  metadata.insert(QStringLiteral("SourceFile"),eyeSourceFilename_);
+  metadata.insert(QStringLiteral("Revision"),
                  QString::fromStdString(d.provenance.revision));
-  output.setText(QStringLiteral("MappingIdentity"),
+  metadata.insert(QStringLiteral("MappingIdentity"),
                  QString::fromStdString(d.provenance.mappingIdentity));
-  output.setText(QStringLiteral("SettingsIdentity"),
+  metadata.insert(QStringLiteral("SettingsIdentity"),
                  QString::fromStdString(d.provenance.settingsIdentity));
-  output.setText(QStringLiteral("Algorithm"),
+  metadata.insert(QStringLiteral("Algorithm"),
                  QString::fromStdString(d.provenance.algorithm));
-  output.setText(QStringLiteral("AlgorithmVersion"),
+  metadata.insert(QStringLiteral("AlgorithmVersion"),
                  QString::fromStdString(d.provenance.version));
-  output.setText(QStringLiteral("TransferParameter"),QString::fromStdString(eyeResult_->transferParameter));
-  output.setText(QStringLiteral("VictimId"),QString::fromStdString(eyeResult_->victimId));
-  output.setText(QStringLiteral("Direction"),eyeResult_->reverse?QStringLiteral("Reverse"):QStringLiteral("Forward"));
-  output.setText(QStringLiteral("FrameBits"),QString::number(qulonglong(eyeResult_->frameBitCount)));
-  output.setText(QStringLiteral("PhaseThresholdOpen"),eyeResult_->samplingPhaseThresholdOpen?QStringLiteral("true"):QStringLiteral("false"));
-  output.setText(QStringLiteral("InputMode"),inputMode.trimmed());
-  output.setText(QStringLiteral("DCStatus"),QString::fromStdString(eyeResult_->dc.status));
-  output.setText(QStringLiteral("DCMethod"),QString::fromStdString(eyeResult_->dc.method));
-  output.setText(QStringLiteral("OriginalStartHz"),QString::number(eyeResult_->dc.originalStartHz,'g',17));
-  output.setText(QStringLiteral("EffectiveStartHz"),QString::number(eyeResult_->dc.effectiveStartHz,'g',17));
-  output.setText(QStringLiteral("DCQuality"),eyeResult_->dc.limited?QStringLiteral("LIMITED"):QStringLiteral("LOCAL_CHECKS_PASSED"));
-  output.setText(QStringLiteral("DCReal"),QString::number(eyeResult_->dc.value,'g',17));
-  output.setText(QStringLiteral("CouplingModel"),QString::fromStdString(eyeResult_->dc.couplingModel));
-  output.setText(QStringLiteral("BaselineWanderCoverage"),QStringLiteral("NOT_QUALIFIED"));
+  metadata.insert(QStringLiteral("TransferParameter"),QString::fromStdString(eyeResult_->transferParameter));
+  metadata.insert(QStringLiteral("VictimId"),QString::fromStdString(eyeResult_->victimId));
+  metadata.insert(QStringLiteral("Direction"),eyeResult_->reverse?QStringLiteral("Reverse"):QStringLiteral("Forward"));
+  metadata.insert(QStringLiteral("FrameBits"),QString::number(qulonglong(eyeResult_->frameBitCount)));
+  metadata.insert(QStringLiteral("PhaseThresholdOpen"),eyeResult_->samplingPhaseThresholdOpen?QStringLiteral("true"):QStringLiteral("false"));
+  metadata.insert(QStringLiteral("InputMode"),inputMode.trimmed());
+  metadata.insert(QStringLiteral("DCStatus"),QString::fromStdString(eyeResult_->dc.status));
+  metadata.insert(QStringLiteral("DCMethod"),QString::fromStdString(eyeResult_->dc.method));
+  metadata.insert(QStringLiteral("OriginalStartHz"),QString::number(eyeResult_->dc.originalStartHz,'g',17));
+  metadata.insert(QStringLiteral("EffectiveStartHz"),QString::number(eyeResult_->dc.effectiveStartHz,'g',17));
+  metadata.insert(QStringLiteral("DCQuality"),eyeResult_->dc.limited?QStringLiteral("LIMITED"):QStringLiteral("LOCAL_CHECKS_PASSED"));
+  metadata.insert(QStringLiteral("DCReal"),QString::number(eyeResult_->dc.value,'g',17));
+  metadata.insert(QStringLiteral("CouplingModel"),QString::fromStdString(eyeResult_->dc.couplingModel));
+  metadata.insert(QStringLiteral("BaselineWanderCoverage"),QStringLiteral("NOT_QUALIFIED"));
   if(eyeResult_->dc.acModel) {
-    output.setText(QStringLiteral("ACPoleHz"),QString::number(eyeResult_->dc.acPoleHz,'g',17));
-    output.setText(QStringLiteral("ACFitMaxResidual"),QString::number(eyeResult_->dc.acFitMaxResidual,'g',17));
-    output.setText(QStringLiteral("ACTimeConstantSeconds"),QString::number(eyeResult_->acTimeConstantSeconds,'g',17));
-    output.setText(QStringLiteral("ACAnalyticFrameDroopFraction"),QString::number(eyeResult_->acFrameDroopFraction,'g',17));
-    output.setText(QStringLiteral("ACLongestPeriodicRunBits"),QString::number(eyeResult_->acRunBits,'g',17));
-    output.setText(QStringLiteral("ACIdealRunDroopFraction"),QString::number(eyeResult_->acRunDroopFraction,'g',17));
-    output.setText(QStringLiteral("ACFiveTauRunBits"),QString::number(eyeResult_->acFiveTauBits,'g',17));
-    output.setText(QStringLiteral("ACFiveTauRemainingFraction"),QString::number(eyeResult_->acFiveTauRemainingFraction,'g',17));
-    output.setText(QStringLiteral("ACLongStepModel"),eyeResult_->acLongModelAvailable?
+    metadata.insert(QStringLiteral("ACPoleHz"),QString::number(eyeResult_->dc.acPoleHz,'g',17));
+    metadata.insert(QStringLiteral("ACFitMaxResidual"),QString::number(eyeResult_->dc.acFitMaxResidual,'g',17));
+    metadata.insert(QStringLiteral("ACTimeConstantSeconds"),QString::number(eyeResult_->acTimeConstantSeconds,'g',17));
+    metadata.insert(QStringLiteral("ACAnalyticFrameDroopFraction"),QString::number(eyeResult_->acFrameDroopFraction,'g',17));
+    metadata.insert(QStringLiteral("ACLongestPeriodicRunBits"),QString::number(eyeResult_->acRunBits,'g',17));
+    metadata.insert(QStringLiteral("ACIdealRunDroopFraction"),QString::number(eyeResult_->acRunDroopFraction,'g',17));
+    metadata.insert(QStringLiteral("ACFiveTauRunBits"),QString::number(eyeResult_->acFiveTauBits,'g',17));
+    metadata.insert(QStringLiteral("ACFiveTauRemainingFraction"),QString::number(eyeResult_->acFiveTauRemainingFraction,'g',17));
+    metadata.insert(QStringLiteral("ACLongStepModel"),eyeResult_->acLongModelAvailable?
       (eyeResult_->acLongModelConverged?QStringLiteral("GRID_AGREEMENT"):QStringLiteral("GRID_LIMITED")):
       QStringLiteral("NOT_EVALUATED"));
     if(eyeResult_->acLongModelAvailable) {
-      output.setText(QStringLiteral("ACLongStep1TauVPerV"),QString::number(eyeResult_->acLongStepVPerV[0],'g',17));
-      output.setText(QStringLiteral("ACLongStep3TauVPerV"),QString::number(eyeResult_->acLongStepVPerV[1],'g',17));
-      output.setText(QStringLiteral("ACLongStep5TauVPerV"),QString::number(eyeResult_->acLongStepVPerV[2],'g',17));
-      output.setText(QStringLiteral("ACLongGridDelta"),QString::number(eyeResult_->acLongGridMaxDelta,'g',17));
+      metadata.insert(QStringLiteral("ACLongStep1TauVPerV"),QString::number(eyeResult_->acLongStepVPerV[0],'g',17));
+      metadata.insert(QStringLiteral("ACLongStep3TauVPerV"),QString::number(eyeResult_->acLongStepVPerV[1],'g',17));
+      metadata.insert(QStringLiteral("ACLongStep5TauVPerV"),QString::number(eyeResult_->acLongStepVPerV[2],'g',17));
+      metadata.insert(QStringLiteral("ACLongGridDelta"),QString::number(eyeResult_->acLongGridMaxDelta,'g',17));
     }
   }
-  output.setText(QStringLiteral("DCModelSpread"),eyeResult_->dc.modelSpreadAvailable?
+  metadata.insert(QStringLiteral("DCModelSpread"),eyeResult_->dc.modelSpreadAvailable?
     QString::number(eyeResult_->dc.modelSpread,'g',17):QStringLiteral("NOT_EVALUATED"));
   for(const auto &field:eyeExportFields(d))
-    output.setText(field.key,field.value);
-  output.setText(QStringLiteral("DCAcknowledged"),eyeResult_->dc.requiresConfirmation &&
+    metadata.insert(field.key,field.value);
+  metadata.insert(QStringLiteral("DCAcknowledged"),eyeResult_->dc.requiresConfirmation &&
     eyeResult_->settings.acceptLimitedDc?QStringLiteral("true"):QStringLiteral("false"));
-  output.setText(QStringLiteral("PlotView"),QString::number(eyeView_->currentIndex()));
-  output.setText(QStringLiteral("SimulationStatus"),
+  metadata.insert(QStringLiteral("PlotView"),QString::number(eyeView_->currentIndex()));
+  metadata.insert(QStringLiteral("SimulationStatus"),
                  QStringLiteral("SIMULATED_ONLY / NOT_PHY_COMPLIANCE"));
-  ProtectedSaveFile file(name, context_.protectedPaths);
-  const bool okay=file.open(QIODevice::WriteOnly) &&
-                  output.save(&file,"PNG") && file.commit();
-  if(!okay)exportError_=QStringLiteral("Eye PNG write/commit failed: ")+file.errorString();
-  return okay;
+  try {
+    eyeExportJob_=scheduler_->submitExport(this,
+      [panel,background,foreground,paths,destination,font,labeled,metadata](ExportJob &job)->ExportOutcome {
+        if(job.cancelled())return {ExportStatus::Cancelled,{}};
+        // Reuse the same file preservation contract as synchronous exporters.
+        // No QWidget, QPixmap, or live analysis state is touched by the worker.
+        ProtectedSaveFile file(destination,paths);
+        if(!file.open(QIODevice::WriteOnly))
+          return {ExportStatus::Failed,QStringLiteral("Eye PNG open failed: ")+file.errorString()};
+        const QImage graph=renderEyePanel(panel,job);
+        if(job.cancelled())return {ExportStatus::Cancelled,{}};
+        if(graph.isNull())return {ExportStatus::Failed,QStringLiteral("Eye graph cannot be rendered")};
+        const int flags=Qt::AlignLeft|Qt::AlignTop|Qt::TextWrapAnywhere;
+        const int footerHeight=std::max(208,QFontMetrics(font,&graph)
+            .boundingRect(QRect(0,0,graph.width()-20,16000),flags,labeled).height()+16);
+        if(footerHeight>2048) {
+          return {ExportStatus::Failed,QStringLiteral("Eye PNG provenance exceeds export size budget")};
+        }
+        QImage output(graph.width(),graph.height()+footerHeight,
+                      QImage::Format_ARGB32_Premultiplied);
+        if(output.isNull()) {
+          return {ExportStatus::Failed,QStringLiteral("Eye graph cannot be rendered")};
+        }
+        output.fill(background);
+        QPainter p(&output);
+        p.drawImage(0,0,graph);
+        p.setPen(foreground);
+        p.setFont(font);
+        p.drawText(QRect(10,graph.height()+4,output.width()-20,footerHeight-8),flags,labeled);
+        p.end();
+              for(auto it=metadata.cbegin();it!=metadata.cend();++it)output.setText(it.key(),it.value());
+        if(job.cancelled())return {ExportStatus::Cancelled,{}};
+        if(!output.save(&file,"PNG"))
+          return {ExportStatus::Failed,QStringLiteral("Eye PNG write failed: ")+file.errorString()};
+        // Cancellation and protection changes revoke authorization until
+        // beginCommit wins. After that, report the actual atomic commit result.
+        if(!job.beginCommit())return {ExportStatus::Cancelled,{}};
+        if(!file.commit())return {ExportStatus::Failed,QStringLiteral("Eye PNG commit failed: ")+file.errorString()};
+        return {ExportStatus::Saved,{}};
+      },[this,completion=std::move(completion)](const ExportOutcome &outcome) {
+        eyeExportJob_.reset();
+        exportError_=outcome.error;
+        if(exportStatusLabel_)exportStatusLabel_->setText(outcome.status==ExportStatus::Saved?QStringLiteral("PNG: OK"):
+          outcome.status==ExportStatus::Cancelled?QStringLiteral("PNG: ")+sparamview::ui_language::textFor(this,QStringLiteral("Cancelled")):QStringLiteral("PNG: ERROR"));
+        refreshEyeExportControls();
+        completion(outcome);
+      });
+  } catch(const std::exception &e) {
+    exportError_=QString::fromUtf8(e.what());
+    return false;
+  }
+  if(!eyeExportJob_)return false;
+  if(exportStatusLabel_)exportStatusLabel_->setText(QStringLiteral("PNG…"));
+  refreshEyeExportControls();
+  return true;
 }
 
 void AnalysisWindow::closeEvent(QCloseEvent *event) {
+  cancelEyeExport();
   dismissEyeDcPrompt();
   if (scheduler_ && scheduler_->running(feature_)) cancelWork();
   progressPoll_.stop();
@@ -2963,6 +3089,7 @@ void AnalysisWindowManager::refreshLanguage(const QString &codeValue) {
   for(auto &window:windows_) if(window) window->refreshLanguage(codeValue);
 }
 void AnalysisWindowManager::setContext(AnalysisContext context) {
+  scheduler_.cancelExport();
   context.generation = ++contextGeneration_;
   context_ = std::move(context);
   scheduler_.invalidate();
@@ -2970,11 +3097,13 @@ void AnalysisWindowManager::setContext(AnalysisContext context) {
     if (window) window->setContext(context_);
 }
 void AnalysisWindowManager::setProtectedPaths(const si::ProtectedPaths &paths) {
+  scheduler_.cancelExport();
   context_.protectedPaths = paths;
   for (auto &window : windows_)
     if (window) window->setProtectedPaths(paths);
 }
 void AnalysisWindowManager::closeAllWindows() {
+  scheduler_.cancelExport();
   for (auto &window : windows_) {
     if (auto *current = window.data()) {
       // WA_DeleteOnClose defers destruction. Detach the registry immediately
