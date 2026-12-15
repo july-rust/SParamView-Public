@@ -195,6 +195,7 @@ void checkCompactLayout(AnalysisWindow *window) {
 }
 
 int main(int argc, char **argv) {
+  qputenv("SPARAMVIEW_EYE_CSV_TIMING","1");
   QApplication app(argc, argv);
   QCoreApplication::setApplicationVersion(QString::fromUtf8(si::version));
   std::cout << "Analysis GUI platform: " << QGuiApplication::platformName().toStdString() << std::endl;
@@ -1932,6 +1933,51 @@ int main(int argc, char **argv) {
         check(gui03213::measure("eye_csv_"+std::to_string(c.fft)+"_"+std::to_string(c.samples),[&]{return eyeAnalysisWindow->saveEyeCsv(csv);}) && gui03213::measure("eye_png_"+std::to_string(c.fft)+"_"+std::to_string(c.samples),[&]{return eyeAnalysisWindow->saveEyePng(png);}),
               "032_11 actual CSV/PNG export failed");
         const auto bytes=readBytes(csv);
+        // 032_13: independently read every numeric row of the maximum grid.
+        // The writer may choose a different round-trip decimal representation,
+        // but row order, count, units and binary64 values must remain intact.
+        if(c.fft==65536 && !c.automatic) {
+          const auto rows=bytes.split('\n');
+          qsizetype line=0;
+          while(line<rows.size() && rows[line].startsWith("# "))++line;
+          check(line<rows.size() && rows[line++].trimmed()=="Time_ps,TX_mV,RX_mV,Impulse_Unit,Unit_Pulse",
+                "032_13 waveform header changed");
+          auto compare=[](const QByteArray &field,double expected) {
+            bool ok=false;
+            const auto actual=field.trimmed().toDouble(&ok);
+            // Independent Core inputs use the same resolved settings; permit
+            // a narrow numerical tolerance for any adapter rounding.
+            check(ok && std::isfinite(actual) && std::isfinite(expected) &&
+                  std::abs(actual-expected)<=1e-12*std::max(1.,std::abs(expected)),
+                  "032_13 waveform numerical field changed");
+            bool legacyOk=false;
+            const auto legacy=QString::number(actual,'g',17).toDouble(&legacyOk);
+            check(legacyOk && legacy==actual,"032_13 numeric round-trip failed");
+          };
+          for(size_t i=0;i<d.timeSeconds.size();++i) {
+            check(line<rows.size(),"032_13 missing waveform row");
+            const auto cells=rows[line++].split(',');
+            check(cells.size()==5,"032_13 waveform column count changed");
+            compare(cells[0],d.timeSeconds[i]*1e12);
+            compare(cells[1],d.transmittedV[i]*1000);
+            compare(cells[2],d.receivedV[i]*1000);
+            compare(cells[3],d.impulse.values[i]);
+            compare(cells[4],d.unitPulse.values[i]);
+          }
+          check(line<rows.size() && rows[line++].trimmed()=="Overlay_Index,Phase_UI,Received_mV",
+                "032_13 overlay header changed");
+          for(size_t k=0;k<d.overlayV.size();++k) {
+            for(size_t i=0;i<d.overlayV[k].size();++i) {
+              check(line<rows.size(),"032_13 missing overlay row");
+              const auto cells=rows[line++].split(',');
+              check(cells.size()==3 && cells[0]==QByteArray::number(qulonglong(k)),
+                    "032_13 overlay index/columns changed");
+              compare(cells[1],d.overlayPhaseUI[i]);
+              compare(cells[2],d.overlayV[k][i]*1000);
+            }
+          }
+          check(line+1==rows.size() && rows[line].isEmpty(),"032_13 unexpected extra/missing rows");
+        }
         const QImage image(png);
         check(!image.isNull(),"032_11 exported PNG cannot be decoded");
         QMap<QByteArray,QByteArray> parsed;

@@ -16,6 +16,9 @@
 #include <QStatusBar>
 #include <QFileDialog>
 #include <QTextStream>
+#include <QElapsedTimer>
+#include <QDebug>
+#include <charconv>
 #include <QScreen>
 #include <QCursor>
 #include <QWindow>
@@ -2670,16 +2673,75 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
   }
   out<<"# status,SIMULATED_ONLY\n"
      <<"Time_ps,TX_mV,RX_mV,Impulse_Unit,Unit_Pulse\n";
-  for(size_t i=0;i<d.timeSeconds.size();++i)
-    out<<n(d.timeSeconds[i]*1e12)<<","<<n(d.transmittedV[i]*1000)
-       <<","<<n(d.receivedV[i]*1000)<<","<<n(d.impulse.values[i])
-       <<","<<n(d.unitPulse.values[i])<<"\n";
-  out<<"Overlay_Index,Phase_UI,Received_mV\n";
-  for(size_t k=0;k<d.overlayV.size();++k)
-    for(size_t i=0;i<d.overlayV[k].size();++i)
-      out<<k<<","<<n(d.overlayPhaseUI[i])<<","<<n(d.overlayV[k][i]*1000)<<"\n";
   out.flush();
-  const bool okay=out.status()==QTextStream::Ok && file.commit();
+  if(out.status()!=QTextStream::Ok) {
+    exportError_=QStringLiteral("Eye CSV metadata write failed: ")+file.errorString();
+    return false;
+  }
+  // Keep the metadata formatter unchanged. Numeric rows are ASCII; write
+  // bounded batches instead of constructing a QString and inserting into a
+  // QTextStream for every field. Windows' locale-independent to_chars uses
+  // 17 significant digits (binary64 round-trip); keep Qt's formatting on
+  // the other platforms and for nonfinite/zero values.
+  const auto appendNumber=[](QByteArray &bytes,double value) {
+#ifdef Q_OS_WIN
+    if(std::isfinite(value) && value!=0.) {
+      char buffer[64];
+      const auto converted=std::to_chars(buffer,buffer+sizeof(buffer),value,
+                                         std::chars_format::general,17);
+      if(converted.ec==std::errc{}) {
+        bytes.append(buffer,qsizetype(converted.ptr-buffer));
+        return;
+      }
+    }
+#endif
+    bytes.append(QByteArray::number(value,'g',17));
+  };
+  constexpr qsizetype batchBytes=64*1024;
+  QByteArray batch;
+  batch.reserve(batchBytes+256);
+  const auto flushBatch=[&] {
+    if(batch.isEmpty())return true;
+    if(file.write(batch)!=batch.size()) {
+      exportError_=QStringLiteral("Eye CSV numerical write failed: ")+file.errorString();
+      return false;
+    }
+    batch.clear();
+    batch.reserve(batchBytes+256);
+    return true;
+  };
+  QElapsedTimer rowClock;
+  rowClock.start();
+  for(size_t i=0;i<d.timeSeconds.size();++i) {
+    appendNumber(batch,d.timeSeconds[i]*1e12);batch.append(',');
+    appendNumber(batch,d.transmittedV[i]*1000);batch.append(',');
+    appendNumber(batch,d.receivedV[i]*1000);batch.append(',');
+    appendNumber(batch,d.impulse.values[i]);batch.append(',');
+    appendNumber(batch,d.unitPulse.values[i]);batch.append('\n');
+    if(batch.size()>=batchBytes && !flushBatch())return false;
+  }
+  batch.append("Overlay_Index,Phase_UI,Received_mV\n");
+  // Each overlay uses the same phase grid; format it once.
+  std::vector<QByteArray> phaseText(d.overlayPhaseUI.size());
+  for(size_t i=0;i<phaseText.size();++i)appendNumber(phaseText[i],d.overlayPhaseUI[i]);
+  for(size_t k=0;k<d.overlayV.size();++k) {
+    const auto index=QByteArray::number(qulonglong(k));
+    for(size_t i=0;i<d.overlayV[k].size();++i) {
+      batch.append(index);batch.append(',');
+      batch.append(phaseText[i]);batch.append(',');
+      appendNumber(batch,d.overlayV[k][i]*1000);batch.append('\n');
+      if(batch.size()>=batchBytes && !flushBatch())return false;
+    }
+  }
+  if(!flushBatch())return false;
+  const auto rowsMs=rowClock.nsecsElapsed()/1e6;
+  rowClock.restart();
+  const bool okay=file.commit();
+  if(qEnvironmentVariableIsSet("SPARAMVIEW_EYE_CSV_TIMING"))
+    qInfo().nospace()<<"032_13_EYE_CSV rows_ms="<<rowsMs
+                     <<" commit_ms="<<rowClock.nsecsElapsed()/1e6
+                     <<" fft="<<d.fftLength<<" samples="<<d.originalSamplesPerUI
+                     <<" success="<<okay;
   if(!okay)exportError_=QStringLiteral("Eye CSV write/commit failed: ")+file.errorString();
   return okay;
 }
