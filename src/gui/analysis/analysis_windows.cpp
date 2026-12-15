@@ -503,6 +503,25 @@ private:
   int panel_=0;
 };
 
+// 032_15 audit-only timings. No rendering or save algorithm changes.
+struct EyePngProfile {
+  qint64 imageAllocation=0, graphRendering=0, panelComposition=0;
+  qint64 graphTotal=0, footerComposition=0, metadataGeneration=0;
+  qint64 fileOpen=0, encodingAndWrite=0, fileWrite=0, fileCommit=0;
+};
+class ProfiledEyeSaveFile final : public ProtectedSaveFile {
+  EyePngProfile &profile_;
+public:
+  ProfiledEyeSaveFile(const QString &name, const si::ProtectedPaths &paths, EyePngProfile &profile)
+    : ProtectedSaveFile(name,paths), profile_(profile) {}
+protected:
+  qint64 writeData(const char *data, qint64 len) override {
+    QElapsedTimer timer; timer.start();
+    const auto written=QSaveFile::writeData(data,len);
+    profile_.fileWrite+=timer.nsecsElapsed();
+    return written;
+  }
+};
 class EyePlotWidget final : public QWidget {
 public:
   explicit EyePlotWidget(QWidget *parent=nullptr) : QWidget(parent) {
@@ -526,7 +545,8 @@ public:
   // Export from the accepted data and current axis transform, never from
   // the constrained viewport. A disposable hidden widget uses the same
   // renderer without changing the live layout, cursor, cache or zoom.
-  QImage exportImage(const QSize &size) const {
+  QImage exportImage(const QSize &size, EyePngProfile &profile) const {
+    QElapsedTimer stage; stage.start();
     EyePlotWidget copy(parentWidget());
     copy.setFont(font());
     copy.setPalette(palette());
@@ -535,13 +555,16 @@ public:
     copy.setData(data_,thresholdV_);
     copy.zoom_=zoom_; copy.shift_=shift_;
     copy.resize(size);
+    profile.graphRendering+=stage.nsecsElapsed(); stage.restart();
     QImage result(size,QImage::Format_ARGB32_Premultiplied);
     if(result.isNull()) return {};
     result.fill(palette().base().color());
     QPainter painter(&result);
     painter.setFont(font());
+    profile.imageAllocation+=stage.nsecsElapsed(); stage.restart();
     copy.drawStaticPlot(painter);
     painter.end();
+    profile.graphRendering+=stage.nsecsElapsed();
     return result;
   }
 
@@ -774,18 +797,22 @@ public:
   void refreshPlots() {
     for(auto *plot:{primary_,waveform_,response_})plot->update();
   }
-  QImage exportImage() const {
+  QImage exportImage(EyePngProfile &profile) const {
+    QElapsedTimer stage; stage.start();
     constexpr int width=1200, panelHeight=420, gap=4;
     const int count=multi_?3:1;
     QImage result(width,count*panelHeight+(count-1)*gap,QImage::Format_ARGB32_Premultiplied);
     if(result.isNull())return {};
     result.fill(palette().base().color());
     QPainter painter(&result);
+    profile.imageAllocation+=stage.nsecsElapsed();
     const std::array<const EyePlotWidget *,3> plots{primary_,waveform_,response_};
     for(int i=0;i<count;++i) {
-      const QImage panel=plots[i]->exportImage(QSize(width,panelHeight));
+      const QImage panel=plots[i]->exportImage(QSize(width,panelHeight),profile);
       if(panel.isNull())return {};
+      stage.restart();
       painter.drawImage(0,i*(panelHeight+gap),panel);
+      profile.panelComposition+=stage.nsecsElapsed();
     }
     painter.end();
     return result;
@@ -2755,6 +2782,8 @@ void AnalysisWindow::exportEyePng() {
   else if(!exportError_.isEmpty()) showExportError();
 }
 bool AnalysisWindow::saveEyePng(const QString &name) {
+  EyePngProfile profile;
+  QElapsedTimer total,stage; total.start();
   exportError_.clear();
   using S=si::channel::Status;
   if(!eyeResult_ || !eyeGraph_ || name.isEmpty() ||
@@ -2765,7 +2794,9 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
   }
   if (!safeExport(name)) return false;
   const auto &d=*eyeResult_;
-  const QImage graph=static_cast<EyePlotPanel *>(eyeGraph_)->exportImage();
+  stage.start();
+  const QImage graph=static_cast<EyePlotPanel *>(eyeGraph_)->exportImage(profile);
+  profile.graphTotal=stage.nsecsElapsed(); stage.restart();
   if(graph.isNull()) {
     exportError_=QStringLiteral("Eye graph cannot be rendered");
     return false;
@@ -2830,6 +2861,7 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
     exportError_=QStringLiteral("Eye PNG provenance exceeds export size budget");
     return false;
   }
+  profile.footerComposition+=stage.nsecsElapsed(); stage.restart();
   QImage output(graph.width(),graph.height()+footerHeight,
                 QImage::Format_ARGB32_Premultiplied);
   if(output.isNull()) {
@@ -2837,12 +2869,14 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
     return false;
   }
   output.fill(palette().base().color());
+  profile.imageAllocation+=stage.nsecsElapsed(); stage.restart();
   QPainter p(&output);
   p.drawImage(0,0,graph);
   p.setPen(palette().text().color());
   p.setFont(font);
   p.drawText(QRect(10,graph.height()+4,output.width()-20,footerHeight-8),flags,labeled);
   p.end();
+  profile.footerComposition+=stage.nsecsElapsed(); stage.restart();
   output.setText(QStringLiteral("AbsoluteDelayStatus"),QStringLiteral("NOT_QUALIFIED"));
   output.setText(QStringLiteral("FrameAlignmentPs"),QString::number(eyeResult_->estimatedDelaySeconds*1e12,'g',17));
   output.setText(QStringLiteral("OriginalRxMinimumMv"),QString::number(eyeResult_->minimumReceivedV*1000,'g',17));
@@ -2906,10 +2940,30 @@ bool AnalysisWindow::saveEyePng(const QString &name) {
   output.setText(QStringLiteral("PlotView"),QString::number(eyeView_->currentIndex()));
   output.setText(QStringLiteral("SimulationStatus"),
                  QStringLiteral("SIMULATED_ONLY / NOT_PHY_COMPLIANCE"));
-  ProtectedSaveFile file(name, context_.protectedPaths);
-  const bool okay=file.open(QIODevice::WriteOnly) &&
-                  output.save(&file,"PNG") && file.commit();
+  profile.metadataGeneration=stage.nsecsElapsed(); stage.restart();
+  ProfiledEyeSaveFile file(name, context_.protectedPaths, profile);
+  const bool opened=file.open(QIODevice::WriteOnly);
+  profile.fileOpen=stage.nsecsElapsed(); stage.restart();
+  const bool encoded=opened && output.save(&file,"PNG");
+  profile.encodingAndWrite=stage.nsecsElapsed(); stage.restart();
+  const bool okay=encoded && file.commit();
+  profile.fileCommit=stage.nsecsElapsed();
   if(!okay)exportError_=QStringLiteral("Eye PNG write/commit failed: ")+file.errorString();
+  const auto ms=[](qint64 ns){return double(ns)/1e6;};
+  qInfo().nospace()<<"032_15_PNG fft="<<qulonglong(d.fftLength)
+    <<" samples="<<qulonglong(d.originalSamplesPerUI)<<" view="<<eyeView_->currentIndex()
+    <<" graph_total_ms="<<ms(profile.graphTotal)
+    <<" graph_render_ms="<<ms(profile.graphRendering)
+    <<" panel_composition_ms="<<ms(profile.panelComposition)
+    <<" image_allocation_and_init_ms="<<ms(profile.imageAllocation)
+    <<" footer_ms="<<ms(profile.footerComposition)
+    <<" metadata_ms="<<ms(profile.metadataGeneration)
+    <<" file_open_ms="<<ms(profile.fileOpen)
+    <<" encoding_inclusive_ms="<<ms(profile.encodingAndWrite)
+    <<" encoding_excluding_writeData_ms="<<ms(profile.encodingAndWrite-profile.fileWrite)
+    <<" file_writeData_ms="<<ms(profile.fileWrite)
+    <<" file_commit_ms="<<ms(profile.fileCommit)
+    <<" total_ms="<<ms(total.nsecsElapsed())<<" success="<<okay;
   return okay;
 }
 
