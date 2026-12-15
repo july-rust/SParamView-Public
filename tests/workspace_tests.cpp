@@ -1051,6 +1051,24 @@ struct WorkspaceProbe {
      QFile file(path);check(file.open(QIODevice::ReadOnly),"Integrated export missing");
      return file.readAll();
    };
+   // Exercise the production asynchronous API. No nested wait in the product.
+   auto waitForExport=[&](const std::function<bool()> &predicate) {
+     QElapsedTimer clock;clock.start();
+     while(!predicate() && clock.elapsed()<15000) {
+       QApplication::processEvents(QEventLoop::AllEvents,10);
+       QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+       QThread::msleep(1);
+     }
+     check(predicate(),"032_15 integrated export wait timed out");
+   };
+   auto saveEyePng=[&](si::gui::AnalysisWindow *window,const QString &path) {
+     auto result=std::make_shared<std::optional<si::gui::ExportOutcome>>();
+     if(!window->startEyePngExport(path,[result](const si::gui::ExportOutcome &outcome){*result=outcome;}))
+       return false;
+     waitForExport([&]{return result->has_value();});
+     check(!window->eyeExportRunning(),"032_15 integrated terminal state");
+     return (*result)->status==si::gui::ExportStatus::Saved;
+   };
    auto *ild=open(Feature::Ild);
    auto *icn=open(Feature::Icn);
    auto *eye=open(Feature::Eye);
@@ -1104,12 +1122,17 @@ struct WorkspaceProbe {
        const auto before=si::sha256File(fp(source));
        check(!ild->saveIldCsv(source) && !ild->saveIldPng(source) &&
              !icn->saveIcnCsv(source) && !icn->saveIcnPng(source) &&
-             !eye->saveEyeCsv(source) && !eye->saveEyePng(source),
+             !eye->saveEyeCsv(source) && !saveEyePng(eye,source),
              "020 extended export overwrote protected revision");
        check(si::sha256File(fp(source))==before,"020 source bytes changed");
      }
      check(ild->saveIldCsv(prefix+"ild.csv") && icn->saveIcnCsv(prefix+"icn.csv") &&
            eye->saveEyeCsv(prefix+"eye.csv"),"Integrated CSV export failed");
+     check(gui03213::measure("integrated_eye_png",[&]{return saveEyePng(eye,prefix+"eye.png");}),
+           "032_15 integrated PNG export failed");
+     const QImage exported(prefix+"eye.png");
+     check(!exported.isNull() && exported.text("SourceSHA256")==qs(w.revisions[size_t(rev)].cache->meta().sha256),
+           "032_15 integrated PNG source identity");
      const auto expectedSha=qs(w.revisions[size_t(rev)].cache->meta().sha256).toUtf8();
      for(const auto &suffix:{"ild.csv","icn.csv","eye.csv"}) {
        const auto csv=read(prefix+QString::fromLatin1(suffix));
@@ -1217,6 +1240,31 @@ struct WorkspaceProbe {
    check(savedUi["group"].toString()=="All groups" && savedUi["aggressor"].toString()=="AUTO (same group)",
          "Localized project persisted translated sentinel");
    w.findChild<QAction *>("uiLanguage_en")->trigger();
+   // Hold an actual PNG save immediately before authorization. Both the
+   // existing held numerical snapshot and this independent job must survive
+   // safe retirement without overwriting the old destination.
+   struct ExportGate {
+     std::atomic_bool arrived{false},release{false},callback{false};
+   };
+   struct ReleaseExport {
+     std::shared_ptr<ExportGate> gate;
+     ~ReleaseExport(){gate->release.store(true);}
+   };
+   auto holdExport=[&](const QString &path,const std::shared_ptr<ExportGate> &gate) {
+     check(eye->startEyePngExport(path,[gate](const si::gui::ExportOutcome &){gate->callback.store(true);},
+       [gate](si::gui::ExportStage stage) {
+         if(stage!=si::gui::ExportStage::BeforeCommit)return;
+         gate->arrived.store(true);
+         QElapsedTimer deadline;deadline.start();
+         while(!gate->release.load() && deadline.elapsed()<12000)QThread::msleep(2);
+       }),"032_15 integrated held PNG request failed");
+     waitForExport([&]{return gate->arrived.load();});
+   };
+   const auto newPng=write("03215-new-existing.png","ORIGINAL NEW TARGET");
+   const auto newBytes=read(newPng);
+   auto newGate=std::make_shared<ExportGate>();
+   ReleaseExport releaseNew{newGate};
+   holdExport(newPng,newGate);
    // Hold a real verified source snapshot inside the same scheduler used by
    // Eye. This lifetime probe is separate from the actual Eye runs above.
    // A bounded release guard prevents hangs even if an assertion throws.
@@ -1250,12 +1298,20 @@ struct WorkspaceProbe {
    }
    check(gate->acquired.load(),"Worker did not acquire source snapshot");
    const auto retired=w.workspaceCache->path();
-   gui03213::measure("integrated_new_workspace",[&]{w.newWorkspace();settle(w);});
+   auto *newAction=w.findChild<QAction *>("newWorkspaceAction");
+   check(newAction,"032_15 actual File New action missing");
+   gui03213::measure("integrated_new_workspace",[&]{newAction->trigger();settle(w);});
    check(unexpectedModal.isEmpty() && w.revisions.empty() &&
          manager.scheduler().inFlight()>0 && QDir(retired).exists() &&
          !manager.existingWindow(Feature::Ild) && !manager.existingWindow(Feature::Icn) &&
          !manager.existingWindow(Feature::Eye),
          "New removed cache before held source worker released");
+   newGate->release.store(true);
+   gui03213::measure("integrated_eye_png_new_drain",[&]{
+     waitForExport([&]{return !manager.scheduler().exportRunning();});
+   });
+   check(!newGate->callback.load() && read(newPng)==newBytes,
+         "032_15 actual File New changed pending PNG destination or published obsolete callback");
    gate->release.store(true);drain();
    check(gate->readOk.load(),"Held worker could not read retired source");
    QElapsedTimer cleanup;cleanup.start();
@@ -1279,9 +1335,24 @@ struct WorkspaceProbe {
    configure();
    exercise(1);
    check(unexpectedModal.isEmpty(),"Unexpected modal during integrated workflow");
-   modalGuard.stop();
    w.dirty=false;
-   ild->close();icn->close();eye->close();QApplication::processEvents();
+   const auto exitPng=write("03215-exit-existing.png","ORIGINAL EXIT TARGET");
+   const auto exitBytes=read(exitPng);
+   auto exitGate=std::make_shared<ExportGate>();
+   ReleaseExport releaseExit{exitGate};
+   holdExport(exitPng,exitGate);
+   auto *exitAction=w.findChild<QAction *>("exitApplicationAction");
+   check(exitAction,"032_15 actual File Exit action missing");
+   gui03213::measure("integrated_eye_png_exit",[&]{exitAction->trigger();});
+   check(!w.isVisible() && !manager.existingWindow(Feature::Eye) && unexpectedModal.isEmpty(),
+         "032_15 actual File Exit did not retire Eye");
+   exitGate->release.store(true);
+   gui03213::measure("integrated_eye_png_exit_drain",[&]{
+     waitForExport([&]{return !manager.scheduler().exportRunning();});
+   });
+   check(!exitGate->callback.load() && read(exitPng)==exitBytes,
+         "032_15 actual File Exit changed pending PNG or published obsolete callback");
+   modalGuard.stop();
    check(QFileInfo(saved).isFile(),"Workspace lifecycle removed saved project");
    {auto p=sparamview::preferences::store();p.remove("workspace/v1/lastDirectory");p.sync();}
    stage("012_49 integrated application workflow passed");
