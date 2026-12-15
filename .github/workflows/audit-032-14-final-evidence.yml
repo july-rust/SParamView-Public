@@ -1,0 +1,122 @@
+name: 032_14 final focused evidence (no rebuild or publication)
+on:
+  push:
+    branches: ['audit/032-14-final-evidence']
+    paths: ['.github/workflows/audit-032-14-final-evidence.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  BASE_RUN: '49459173014'
+  HEAD_SHA: fc66f76245d4ffff11a8bf0619c06fd2d9cfb00a
+  BASE_SHA: 85289db94f2f719146dcb96c1e1c885d6898e4bc
+  TREE_SHA: e12a6b77d9dd2d6953eb5f0f577d78e598bf0999
+jobs:
+  windows:
+    name: Exact x64 QA bundle repeated GUI evidence
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - name: Download exact successful x64 artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $a = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/16851145103" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $a.digest -ne 'sha256:042900cb03cf90fdeae4e1ed68dfb1122f023803660131b67bc58d5992ddef00' -or [string]$a.workflow_run.id -ne $env:BASE_RUN) { throw 'wrong artifact identity' }
+          gh run download $env:BASE_RUN --repo $env:GITHUB_REPOSITORY --name 'SParamView-v1.4.8-Windows-x64' --dir bundle
+          if ($LASTEXITCODE -ne 0) { throw 'artifact download failed' }
+      - name: Exercise existing executable three times per QPA without changing gate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bundle = Join-Path $PWD 'bundle'
+          $qa = Join-Path $PWD 'evidence'
+          New-Item -ItemType Directory -Force $qa | Out-Null
+          $env:PATH = $bundle + [IO.Path]::PathSeparator + (Join-Path $bundle 'tests') + [IO.Path]::PathSeparator + $env:PATH
+          $env:QT_PLUGIN_PATH = $bundle
+          $env:SPARAMVIEW_ANALYSIS_CAPTURE_FONT = Join-Path $bundle 'fonts/NanumGothic-Regular.ttf'
+          if ([string][System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') { throw 'wrong native architecture' }
+          $exe = Join-Path $bundle 'tests/si_channel_gui_tests.exe'
+          $prov = Get-Content (Join-Path $bundle 'build-provenance.json') -Raw | ConvertFrom-Json
+          if ($prov.commit -ne $env:BASE_SHA -or $prov.version -ne '1.4.8') { throw 'bundle provenance mismatch' }
+          Get-FileHash -Algorithm SHA256 $exe | Format-List | Out-String | Set-Content "$qa/executable-sha256.txt"
+          $results = @()
+          foreach ($mode in @('offscreen','windows')) {
+            $env:QT_QPA_PLATFORM = $mode
+            foreach ($trial in 1..3) {
+              $dir = Join-Path $qa "$mode-$trial"
+              New-Item -ItemType Directory -Force $dir | Out-Null
+              Push-Location $dir
+              try {
+                & $exe 2>&1 | Tee-Object -FilePath "$dir/gui.log"
+                $exit = $LASTEXITCODE
+              } finally { Pop-Location }
+              $records = @(Get-Content "$dir/gui.log" | Where-Object { $_ -match '032_13_GUI stage=' })
+              $max = 0.0
+              $failed = @()
+              foreach ($line in $records) {
+                if ($line -match 'heartbeat_max_gap_ms=([0-9.]+) queued_dispatch_ms=([0-9.]+)') {
+                  $max = [Math]::Max($max,[Math]::Max([double]$Matches[1],[double]$Matches[2]))
+                }
+                if ($line -notmatch "qt_platform=$mode" -or $line -notmatch 'verdict=PASS') { $failed += $line }
+              }
+              $pass = ($exit -eq 0 -and $records.Count -gt 0 -and $failed.Count -eq 0 -and $max -le 200)
+              $results += [pscustomobject]@{qpa=$mode;trial=$trial;exit=$exit;stages=$records.Count;max_ms=$max;pass=$pass;failed=$failed}
+              Write-Host "FOCUSED_RESULT qpa=$mode trial=$trial exit=$exit stages=$($records.Count) max_ms=$max pass=$pass"
+            }
+          }
+          $results | ConvertTo-Json -Depth 5 | Set-Content "$qa/results.json"
+          if (@($results | Where-Object { -not $_.pass }).Count -gt 0) { throw '200 ms or functional gate failed in focused repeats' }
+      - name: Preserve exact artifact repeat evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 032-14-x64-repeated-exact-qa
+          path: evidence/
+          if-no-files-found: error
+  manifest:
+    name: Read exact release asset manifest and compare frozen identity
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read retained manifest and exact candidate state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/pulls/167" > pr.json
+          jq -e --arg h "$HEAD_SHA" --arg m "$BASE_SHA" '.head.sha==$h and .merge_commit_sha==$m and .draft and (.merged|not) and .auto_merge==null' pr.json
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$BASE_SHA" --jq .tree.sha)" = "$TREE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16851570440" --jq .digest)" = 'sha256:a80d1b4e3588f7236fccfdf24dd35cfb16263ebd1652954f9527541dfc797b81'
+          gh run download "$BASE_RUN" --repo "$GITHUB_REPOSITORY" --name SParamView-v1.4.8-candidate-release-manifest --dir manifest
+          python - <<'PY'
+          import json,hashlib,os
+          from pathlib import Path
+          root=Path('manifest')
+          status=list(root.rglob('*_Release_Status_FINAL.json'))
+          assert len(status)==1
+          data=json.loads(status[0].read_text())
+          print('STATUS',json.dumps(data,sort_keys=True))
+          assert data['version']=='1.4.8' and data['release_commit']==os.environ['BASE_SHA']
+          assert str(data['workflow_run'])==os.environ['BASE_RUN']
+          hashes={}
+          for p in root.rglob('*.sha256'):
+              digest,name=p.read_text().strip().split(maxsplit=1)
+              assert len(digest)==64 and all(c in '0123456789abcdef' for c in digest)
+              assert name not in hashes
+              hashes[name]=digest
+              print('ASSET_SHA256',name,digest)
+          assert len(hashes)==13
+          assert len(data['asset_sha256'])==12
+          assert all(hashes[k]==v for k,v in data['asset_sha256'].items())
+          assert hashes[status[0].name]==hashlib.sha256(status[0].read_bytes()).hexdigest()
+          print('PASS: 13 primary assets and 13 SHA-256 sidecars; exact PR build provenance')
+          PY
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = v1.4.7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 032-14-final-manifest-evidence
+          path: manifest/
+          if-no-files-found: error
