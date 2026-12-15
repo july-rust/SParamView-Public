@@ -1,6 +1,7 @@
 #include <QScreen>
 #include "../src/gui/window_geometry.hpp"
 #include "app.hpp"
+#include "gui_responsiveness_03213.hpp"
 #include "../src/ui_language.hpp"
 #include <QTextLayout>
 #include <QGlyphRun>
@@ -776,7 +777,7 @@ struct WorkspaceProbe {
    check(prompts==2 && warnings==1 && w.dirty && w.workspaceCache->path()==oldCache &&
          w.revisions.size()==oldCount && values(w)==oldResults && windowsPreserved(),"Failed save lost workspace");
    const auto saved=QDir(root).filePath("saved.siproject");
-   w.projectPath=saved; answers.start(); newAction->trigger(); answers.stop(); settle(w);
+   w.projectPath=saved; answers.start(); gui03213::measure("file_new_save_scripted_dialog",[&]{newAction->trigger(); settle(w);},true); answers.stop();
    check(prompts==3 && QFileInfo(saved).isFile() && !w.dirty && w.revisions.empty() &&
          w.results.empty() && w.lastJobs.empty() && w.lastRevisions.empty() &&
          w.plot->snapshot.curves.empty() && w.table->rowCount()==0 &&
@@ -791,14 +792,14 @@ struct WorkspaceProbe {
          !w.tdrLimit->isChecked(),"New changed default limit contract");
    check(sparamview::preferences::workingDirectory()==root,"New lost saved working directory");
    const auto secondCache=w.workspaceCache->path();
-   newAction->trigger(); settle(w);
+   gui03213::measure("file_new_clean",[&]{newAction->trigger(); settle(w);});
    check(!QDir(secondCache).exists() && QDir(otherCache).exists(),"Repeated New cleanup failed");
    {
      MainWindow exitWindow; exitWindow.show();
      auto &exitManager=*exitWindow.analysisWindows;
      for (auto feature : {Feature::Ild,Feature::Icn,Feature::Eye})
        check(exitManager.openWindow(feature)!=nullptr,"Cannot open analysis window for Exit test");
-     exitWindow.findChild<QAction *>("exitApplicationAction")->trigger();
+     gui03213::measure("file_exit_clean",[&]{exitWindow.findChild<QAction *>("exitApplicationAction")->trigger();});
      check(!exitWindow.isVisible() && !exitManager.existingWindow(Feature::Ild) &&
            !exitManager.existingWindow(Feature::Icn) && !exitManager.existingWindow(Feature::Eye),
            "Exit retained main or analysis windows");
@@ -850,7 +851,7 @@ struct WorkspaceProbe {
        if(buttons && buttons->button(QDialogButtonBox::Save))buttons->button(QDialogButtonBox::Save)->click();
      }
    });
-   mapping.start();w.openPaths({a,b,invalid,c,se});settle(w);mapping.stop();
+   mapping.start();gui03213::measure("batch_open_scripted_mapping",[&]{w.openPaths({a,b,invalid,c,se});settle(w);},true);mapping.stop();
    check(importGeometryOk && boundedDialogs>=4,"Import dialog frame or footer escaped screen work area");
    check(reviewed.size()==4 && reviewed[0].contains("first") && reviewed[1].contains("skip") &&
          reviewed[2].contains("last") && reviewed[3].contains("mixed-size") && failures==1,
@@ -867,12 +868,50 @@ struct WorkspaceProbe {
    const auto beforeCancelledBatch=w.revisions.size();
    const auto beforeDirectory=sparamview::preferences::workingDirectory();
    cancelEveryMapping=true;reviewed.clear();
-   mapping.start();w.openPaths({a,c});settle(w);mapping.stop();
+   mapping.start();gui03213::measure("batch_mapping_cancel",[&]{w.openPaths({a,c});settle(w);},true);mapping.stop();
    check(importGeometryOk,"Repeated import dialog escaped screen work area");
    check(reviewed.size()==2 && w.revisions.size()==beforeCancelledBatch &&
          sparamview::preferences::workingDirectory()==beforeDirectory,
          "All-cancelled batch registered a revision or changed preferences");
    cancelEveryMapping=false;
+   // Real import task, not mapping-dialog rejection. Use a unique synthetic
+   // multiport source and verify cancellation cannot register either batch item.
+   {
+     QTemporaryDir cancelFixture;
+     check(cancelFixture.isValid(),"032_13 cannot create private cancel fixture");
+     const auto large=cancelFixture.filePath("cancel-import.s36p");
+     QFile source(large);
+     check(source.open(QIODevice::WriteOnly|QIODevice::NewOnly),"032_13 fixture open failed");
+     QByteArray matrix;
+     for(int k=0;k<36*36;++k)matrix+=" .001 0";
+     for(int k=1;k<=2049;++k) {
+       const auto row=QByteArray::number(k*1000000LL)+matrix+"\n";
+       if(k==1) {
+         const QByteArray header="# Hz S RI R 50\n";
+         check(source.write(header)==header.size(),"032_13 fixture header write failed");
+       }
+       check(source.write(row)==row.size(),"032_13 fixture write failed");
+     }
+     source.close();
+     const auto sha=si::sha256File(fp(large));
+     const auto prior=w.revisions.size();
+     const auto priorDirectory=sparamview::preferences::workingDirectory();
+     gui03213::Sample import("s36p_real_import_and_cancel");
+     w.openPaths({large,a});
+     check(w.busy && w.cancelButton->isEnabled(),"032_13 real import cancellation was not exercised");
+     gui03213::measure("s36p_cancel_request_to_idle",[&]{
+       w.cancelButton->click();
+       QElapsedTimer deadline;deadline.start();
+       while(w.busy) {
+         QApplication::processEvents(QEventLoop::AllEvents,10);
+         QThread::msleep(1);
+         check(deadline.elapsed()<30000,"032_13 import cancellation timeout");
+       }
+     });
+     import.finish();
+     check(w.revisions.size()==prior && sparamview::preferences::workingDirectory()==priorDirectory &&
+           si::sha256File(fp(large))==sha,"032_13 cancelled import registered a file or changed source/preferences");
+   }
    w.revisionBox->setCurrentIndex(0);w.run({si::Metric::RL});settle(w);
    check(!w.results.empty() && !w.lastRevisions.empty(),"Expected old analysis snapshot");
    const auto oldName=w.revisions[0].name;
@@ -1211,7 +1250,7 @@ struct WorkspaceProbe {
    }
    check(gate->acquired.load(),"Worker did not acquire source snapshot");
    const auto retired=w.workspaceCache->path();
-   w.newWorkspace();settle(w);
+   gui03213::measure("integrated_new_workspace",[&]{w.newWorkspace();settle(w);});
    check(unexpectedModal.isEmpty() && w.revisions.empty() &&
          manager.scheduler().inFlight()>0 && QDir(retired).exists() &&
          !manager.existingWindow(Feature::Ild) && !manager.existingWindow(Feature::Icn) &&
@@ -1587,6 +1626,6 @@ int main(int argc,char**argv){
   WorkspaceProbe::stage("construct MainWindow");
   {MainWindow w;WorkspaceProbe::stage("MainWindow constructed");applyCompactAnalysisSettings(w);w.installHeaderProjectButtons();result=WorkspaceProbe::run(w,QString::fromLocal8Bit(argv[1]),out,size);}
   {MainWindow w;WorkspaceProbe::persistence(w);}
-  result["031_04_widget_ownership_qualified"]=true;result["file_dialog_navigation_qualified"]=true;result["preferences_restored"]=true;result["012_47_preferences_qualified"]=true;result["012_48_file_workflow_qualified"]=true;result["012_49_integration_qualified"]=true;QFile f(out+"/Workspace.json");check(f.open(QIODevice::WriteOnly),"Cannot save QA");f.write(QJsonDocument(result).toJson());std::cout<<QJsonDocument(result).toJson().constData();return 0;
+  result["031_04_widget_ownership_qualified"]=true;result["file_dialog_navigation_qualified"]=true;result["preferences_restored"]=true;result["012_47_preferences_qualified"]=true;result["012_48_file_workflow_qualified"]=true;result["012_49_integration_qualified"]=true;QFile f(out+"/Workspace.json");check(f.open(QIODevice::WriteOnly),"Cannot save QA");f.write(QJsonDocument(result).toJson());std::cout<<QJsonDocument(result).toJson().constData();check(gui03213::withinBudget,"032_13 GUI measurement missing or exceeds 200 ms");return 0;
  }catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}
 }

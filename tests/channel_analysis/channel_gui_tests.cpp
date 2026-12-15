@@ -1,6 +1,7 @@
 // 012_04: event-loop and worker lifecycle tests (no numerical engine needed).
 #include "gui/analysis/analysis_windows.hpp"
 #include "../../src/gui/analysis/plot_axis.hpp"
+#include "../gui_responsiveness_03213.hpp"
 #include <QApplication>
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -194,6 +195,7 @@ void checkCompactLayout(AnalysisWindow *window) {
 }
 
 int main(int argc, char **argv) {
+  qputenv("SPARAMVIEW_EYE_CSV_TIMING","1");
   QApplication app(argc, argv);
   QCoreApplication::setApplicationVersion(QString::fromUtf8(si::version));
   std::cout << "Analysis GUI platform: " << QGuiApplication::platformName().toStdString() << std::endl;
@@ -346,8 +348,10 @@ int main(int argc, char **argv) {
     check(windows[0]->startWork(slowWork()), "Test job failed to start");
     check(pumpUntil([&] { return timerFired; }, 1000),
           "A worker blocked the Qt event loop");
-    windows[0]->cancelButton()->click();
-    drain(manager.scheduler());
+    gui03213::measure("fixture_cancel_request_to_drain",[&]{
+      windows[0]->cancelButton()->click();
+      drain(manager.scheduler());
+    });
     check(windows[0]->status() == S::Cancelled,
           "Cancelled job must not publish a VALID result");
 
@@ -464,7 +468,7 @@ int main(int argc, char **argv) {
     check(ildModel && ildModel->currentIndex()==1,"ILD default must be root-linear");
     auto *ildAuto=ild->findChild<QPushButton *>(QStringLiteral("analysisAuto"));
     check(ildAuto && ildAuto->isEnabled(),"ILD auto action missing");
-    ildAuto->click();drain(manager.scheduler());
+    gui03213::measure("ild_auto",[&]{ildAuto->click();drain(manager.scheduler());});
     check(ild->status()==S::Valid,"ILD automatic measured-band fit failed");
     const QString autoIldPath=ildDir.filePath(QStringLiteral("ild-auto.csv"));
     check(ild->saveIldCsv(autoIldPath),"ILD auto CSV failed");
@@ -478,7 +482,7 @@ int main(int argc, char **argv) {
     check(ildModel->currentIndex()==1 &&
           std::abs(ild->findChild<QDoubleSpinBox *>("ildStopGhz")->value()-16)<1e-8,
           "ILD Auto did not seed fit and measured band");
-    ild->runButton()->click();drain(manager.scheduler());
+    gui03213::measure("ild_manual",[&]{ild->runButton()->click();drain(manager.scheduler());});
     check(ild->status()==S::Valid,"Unedited Auto-to-Manual ILD failed");
     auto sameNumericalCsv=[&](const QString &autoPath,const QString &manualPath,
                              const QByteArray &header) {
@@ -564,8 +568,8 @@ int main(int argc, char **argv) {
     }
     const QString csvPath=ildDir.filePath(QStringLiteral("ild-result.csv"));
     const QString pngPath=ildDir.filePath(QStringLiteral("ild-result.png"));
-    check(ild->saveIldCsv(csvPath),"Actual ILD CSV file export failed");
-    check(ild->saveIldPng(pngPath),"Actual ILD PNG file export failed");
+    check(gui03213::measure("ild_csv",[&]{return ild->saveIldCsv(csvPath);}),"Actual ILD CSV file export failed");
+    check(gui03213::measure("ild_png",[&]{return ild->saveIldPng(pngPath);}),"Actual ILD PNG file export failed");
     QFile csvFile(csvPath);
     check(csvFile.open(QIODevice::ReadOnly),"ILD CSV cannot be read back");
     const QByteArray csvBytes=csvFile.readAll();
@@ -764,7 +768,7 @@ int main(int argc, char **argv) {
     check(items && items->count()==2,"Expected NEXT and FEXT aggressor choices");
     auto *icnAuto=icn->findChild<QPushButton *>(QStringLiteral("analysisAuto"));
     check(icnAuto && icnAuto->isEnabled(),"ICN auto action missing");
-    icnAuto->click();drain(manager.scheduler());
+    gui03213::measure("icn_auto",[&]{icnAuto->click();drain(manager.scheduler());});
     check(icn->status()==S::Valid || icn->status()==S::Warning,"ICN automatic mapped paths failed");
     const QString autoIcnPath=ildDir.filePath(QStringLiteral("icn-auto.csv"));
     check(icn->saveIcnCsv(autoIcnPath),"ICN auto CSV failed");
@@ -781,7 +785,7 @@ int main(int argc, char **argv) {
           "ICN Auto did not seed selected NEXT/FEXT paths");
     auto *rss=icn->findChild<QCheckBox *>(QStringLiteral("icnIndependentAssumption"));
     check(rss && rss->isChecked() && rss->text().contains("assumed"),"Default exploratory RSS assumption must be visible");
-    icn->runButton()->click();drain(manager.scheduler());
+    gui03213::measure("icn_manual",[&]{icn->runButton()->click();drain(manager.scheduler());});
     check(icn->status()==S::Valid || icn->status()==S::Warning,"Default multi-path ICN failed");
     const auto manualIcnPath=ildDir.filePath(QStringLiteral("icn-auto-replay.csv"));
     check(icn->saveIcnCsv(manualIcnPath),"ICN replay CSV failed");
@@ -870,7 +874,7 @@ int main(int argc, char **argv) {
     }
     const QString icnCsvPath=ildDir.filePath(QStringLiteral("icn-result.csv"));
     const QString icnPngPath=ildDir.filePath(QStringLiteral("icn-result.png"));
-    check(icn->saveIcnCsv(icnCsvPath) && icn->saveIcnPng(icnPngPath),
+    check(gui03213::measure("icn_csv",[&]{return icn->saveIcnCsv(icnCsvPath);}) && gui03213::measure("icn_png",[&]{return icn->saveIcnPng(icnPngPath);}),
           "Real ICN file export failed");
     QFile output(icnCsvPath);
     check(output.open(QIODevice::ReadOnly),"ICN CSV readback failed");
@@ -988,7 +992,7 @@ int main(int argc, char **argv) {
           "Manual without electrical inputs must fail closed");
     auto *preview=eyeAnalysisWindow->findChild<QPushButton *>(QStringLiteral("eyeAutoPreview"));
     check(preview && preview->isEnabled(),"Auto Preview unavailable");
-    preview->click();drain(manager.scheduler());
+    gui03213::measure("eye_auto",[&]{preview->click();drain(manager.scheduler());});
     check(eyeAnalysisWindow->status()==S::Warning,"Auto Preview did not simulate verified DC source");
     const auto previewCsv=ildDir.filePath(QStringLiteral("auto-preview-eye.csv"));
     check(eyeAnalysisWindow->saveEyeCsv(previewCsv),"Auto Preview CSV failed");
@@ -1014,7 +1018,7 @@ int main(int argc, char **argv) {
     check(eyeAnalysisWindow->findChild<QLineEdit *>("eyeTxLowMv")->text().toDouble()==-200 &&
           eyeAnalysisWindow->findChild<QLineEdit *>("eyeTxHighMv")->text().toDouble()==200,
           "Eye Auto Preview did not seed manual electrical fields");
-    eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());
+    gui03213::measure("eye_manual",[&]{eyeAnalysisWindow->runButton()->click();drain(manager.scheduler());});
     check(eyeAnalysisWindow->status()==S::Warning,"Unedited Auto-to-Manual Eye failed");
     const auto manualEyePath=ildDir.filePath(QStringLiteral("eye-auto-replay.csv"));
     check(eyeAnalysisWindow->saveEyeCsv(manualEyePath),"Eye replay CSV failed");
@@ -1174,7 +1178,7 @@ int main(int argc, char **argv) {
     }
     const QString eyeCsvPath=ildDir.filePath(QStringLiteral("eye-result.csv"));
     const QString eyePngPath=ildDir.filePath(QStringLiteral("eye-result.png"));
-    check(eyeAnalysisWindow->saveEyeCsv(eyeCsvPath) && eyeAnalysisWindow->saveEyePng(eyePngPath),
+    check(gui03213::measure("eye_csv",[&]{return eyeAnalysisWindow->saveEyeCsv(eyeCsvPath);}) && gui03213::measure("eye_png",[&]{return eyeAnalysisWindow->saveEyePng(eyePngPath);}),
           "Eye CSV/PNG export failed");
     QFile eyeRead(eyeCsvPath);
     check(eyeRead.open(QIODevice::ReadOnly),"Eye CSV not readable");
@@ -1905,6 +1909,7 @@ int main(int argc, char **argv) {
         check(std::abs(*d.phaseSlopeDelaySeconds*1e12-c.delayPs)<1e-5 &&
               (!c.phaseAware || std::abs(d.interpolationDelaySeconds*1e12-c.delayPs)<1e-5),
               "032_11 Core delay differs from analytic fixture");
+        gui03213::Sample calculation("eye_"+std::to_string(c.fft)+"_"+std::to_string(c.samples)+(c.automatic?"_auto":"_manual"));
         if(c.automatic) {
           preview->click();
         } else {
@@ -1922,11 +1927,57 @@ int main(int argc, char **argv) {
         }
         check(pumpUntil([&]{return manager.scheduler().inFlight()==0;},20000),
               "032_11 GUI worker timed out");
+        calculation.finish();
         check(eyeAnalysisWindow->status()==S::Warning,"032_11 GUI calculation failed");
         const auto csv=ildDir.filePath(stem+".csv"),png=ildDir.filePath(stem+".png");
-        check(eyeAnalysisWindow->saveEyeCsv(csv)&&eyeAnalysisWindow->saveEyePng(png),
+        check(gui03213::measure("eye_csv_"+std::to_string(c.fft)+"_"+std::to_string(c.samples),[&]{return eyeAnalysisWindow->saveEyeCsv(csv);}) && gui03213::measure("eye_png_"+std::to_string(c.fft)+"_"+std::to_string(c.samples),[&]{return eyeAnalysisWindow->saveEyePng(png);}),
               "032_11 actual CSV/PNG export failed");
         const auto bytes=readBytes(csv);
+        // 032_13: independently read every numeric row of the maximum grid.
+        // The writer may choose a different round-trip decimal representation,
+        // but row order, count, units and binary64 values must remain intact.
+        if(c.fft==65536 && !c.automatic) {
+          const auto rows=bytes.split('\n');
+          qsizetype line=0;
+          while(line<rows.size() && rows[line].startsWith("# "))++line;
+          check(line<rows.size() && rows[line++].trimmed()=="Time_ps,TX_mV,RX_mV,Impulse_Unit,Unit_Pulse",
+                "032_13 waveform header changed");
+          auto compare=[](const QByteArray &field,double expected) {
+            bool ok=false;
+            const auto actual=field.trimmed().toDouble(&ok);
+            // Independent Core inputs use the same resolved settings; permit
+            // a narrow numerical tolerance for any adapter rounding.
+            check(ok && std::isfinite(actual) && std::isfinite(expected) &&
+                  std::abs(actual-expected)<=1e-12*std::max(1.,std::abs(expected)),
+                  "032_13 waveform numerical field changed");
+            bool legacyOk=false;
+            const auto legacy=QString::number(actual,'g',17).toDouble(&legacyOk);
+            check(legacyOk && legacy==actual,"032_13 numeric round-trip failed");
+          };
+          for(size_t i=0;i<d.timeSeconds.size();++i) {
+            check(line<rows.size(),"032_13 missing waveform row");
+            const auto cells=rows[line++].split(',');
+            check(cells.size()==5,"032_13 waveform column count changed");
+            compare(cells[0],d.timeSeconds[i]*1e12);
+            compare(cells[1],d.transmittedV[i]*1000);
+            compare(cells[2],d.receivedV[i]*1000);
+            compare(cells[3],d.impulse.values[i]);
+            compare(cells[4],d.unitPulse.values[i]);
+          }
+          check(line<rows.size() && rows[line++].trimmed()=="Overlay_Index,Phase_UI,Received_mV",
+                "032_13 overlay header changed");
+          for(size_t k=0;k<d.overlayV.size();++k) {
+            for(size_t i=0;i<d.overlayV[k].size();++i) {
+              check(line<rows.size(),"032_13 missing overlay row");
+              const auto cells=rows[line++].split(',');
+              check(cells.size()==3 && cells[0]==QByteArray::number(qulonglong(k)),
+                    "032_13 overlay index/columns changed");
+              compare(cells[1],d.overlayPhaseUI[i]);
+              compare(cells[2],d.overlayV[k][i]*1000);
+            }
+          }
+          check(line+1==rows.size() && rows[line].isEmpty(),"032_13 unexpected extra/missing rows");
+        }
         const QImage image(png);
         check(!image.isNull(),"032_11 exported PNG cannot be decoded");
         QMap<QByteArray,QByteArray> parsed;
@@ -2014,8 +2065,8 @@ int main(int argc, char **argv) {
         // A failed export to a protected input and a stale export to an
         // existing result must leave the original files byte-identical.
         const auto sourceName=QString::fromStdString(si::utf8(path));
-        check(!eyeAnalysisWindow->saveEyeCsv(sourceName) &&
-              !eyeAnalysisWindow->saveEyePng(sourceName) &&
+        check(gui03213::measure("eye_csv_protected_failure",[&]{return !eyeAnalysisWindow->saveEyeCsv(sourceName);}) &&
+              gui03213::measure("eye_png_protected_failure",[&]{return !eyeAnalysisWindow->saveEyePng(sourceName);}) &&
               si::sha256File(path)==originalSha,"032_11 protected source changed");
         const auto pngBytes=readBytes(png);
         baud->setValue(c.rateGbps+0.1);
@@ -2023,6 +2074,20 @@ int main(int argc, char **argv) {
               !eyeAnalysisWindow->saveEyeCsv(csv) && !eyeAnalysisWindow->saveEyePng(png) &&
               readBytes(csv)==bytes && readBytes(png)==pngBytes,
               "032_11 failed stale export changed previous result files");
+        if(c.fft==65536 && c.samples==128 && !c.automatic) {
+          baud->setValue(c.rateGbps);
+          gui03213::Sample cancelLaunch("eye_max_run_and_cancel");
+          eyeAnalysisWindow->runButton()->click();
+          check(manager.scheduler().inFlight()>0 && eyeAnalysisWindow->cancelButton()->isEnabled(),
+                "032_13 maximum Eye cancellation was not exercised");
+          gui03213::measure("eye_max_cancel_request_to_drain",[&]{
+            eyeAnalysisWindow->cancelButton()->click();
+            drain(manager.scheduler());
+          });
+          cancelLaunch.finish();
+          check(eyeAnalysisWindow->status()==S::Cancelled,
+                "032_13 cancelled maximum Eye run published a result");
+        }
         std::cout<<std::setprecision(17)<<"032_11_EXPORT_PASS fft="<<c.fft
                  <<" samples="<<c.samples<<" factor="<<factor
                  <<" grid_ui="<<field("interpolation_grid_interval_ui").constData()
@@ -2069,6 +2134,7 @@ int main(int argc, char **argv) {
           check(window->status()==S::Valid,"Repeated completed worker did not publish");
         }
         QPointer<AnalysisWindow> dying(window);
+        gui03213::Sample closeSample("analysis_window_close_"+std::to_string(i));
         window->close();
         check(pumpUntil([&]{
           QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
@@ -2078,12 +2144,14 @@ int main(int argc, char **argv) {
         for(const auto &widget:ownedWidgets)
           check(widget.isNull(),"Analysis child widget survived destruction");
         drain(manager.scheduler());
+        closeSample.finish();
         check(manager.existingWindow(feature)==nullptr,"Repeated feature registry retained window");
       }
     }
     std::cout << "012_61 feature_lifecycle_cycles=3 windows_closed="
               << 3*releaseFeatureCount << " elapsed_ms=" << lifecycle.elapsed()
               << " workers_remaining=" << manager.scheduler().inFlight() << std::endl;
+    check(gui03213::withinBudget,"032_13 GUI measurement missing or exceeds 200 ms");
     std::cout << "012_04/012_05/012_06 QT GUI, ILD and ICN workflow PASS\n";
     return 0;
   } catch (const std::exception &error) {
