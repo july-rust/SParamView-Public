@@ -125,7 +125,8 @@ public:
   void setIldSourceProvider(IldSourceProvider provider);
   void setIcnSourceProvider(IcnSourceProvider provider);
   void setEyeSourceProvider(EyeSourceProvider provider);
-  bool saveEyeCsv(const QString &filename);
+  bool startEyeCsvExport(const QString &filename, ExportCompletion completion,
+                         ExportStageProbe probe={});
   bool startEyePngExport(const QString &filename, ExportCompletion completion,
                          ExportStageProbe probe={});
   void cancelEyeExport();

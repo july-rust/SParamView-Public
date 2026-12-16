@@ -1069,6 +1069,14 @@ struct WorkspaceProbe {
      check(!window->eyeExportRunning(),"032_15 integrated terminal state");
      return (*result)->status==si::gui::ExportStatus::Saved;
    };
+   auto saveEyeCsv=[&](si::gui::AnalysisWindow *window,const QString &path) {
+     auto result=std::make_shared<std::optional<si::gui::ExportOutcome>>();
+     if(!window->startEyeCsvExport(path,[result](const si::gui::ExportOutcome &outcome){*result=outcome;}))
+       return false;
+     waitForExport([&]{return result->has_value();});
+     check(!window->eyeExportRunning(),"032_16A integrated CSV terminal state");
+     return (*result)->status==si::gui::ExportStatus::Saved;
+   };
    auto *ild=open(Feature::Ild);
    auto *icn=open(Feature::Icn);
    auto *eye=open(Feature::Eye);
@@ -1122,12 +1130,12 @@ struct WorkspaceProbe {
        const auto before=si::sha256File(fp(source));
        check(!ild->saveIldCsv(source) && !ild->saveIldPng(source) &&
              !icn->saveIcnCsv(source) && !icn->saveIcnPng(source) &&
-             !eye->saveEyeCsv(source) && !saveEyePng(eye,source),
+             !saveEyeCsv(eye,source) && !saveEyePng(eye,source),
              "020 extended export overwrote protected revision");
        check(si::sha256File(fp(source))==before,"020 source bytes changed");
      }
      check(ild->saveIldCsv(prefix+"ild.csv") && icn->saveIcnCsv(prefix+"icn.csv") &&
-           eye->saveEyeCsv(prefix+"eye.csv"),"Integrated CSV export failed");
+           saveEyeCsv(eye,prefix+"eye.csv"),"Integrated CSV export failed");
      check(gui03213::measure("integrated_eye_png",[&]{return saveEyePng(eye,prefix+"eye.png");}),
            "032_15 integrated PNG export failed");
      const QImage exported(prefix+"eye.png");
@@ -1160,7 +1168,7 @@ struct WorkspaceProbe {
    w.revisionBox->setCurrentIndex(1);settle(w);
    const auto forbidden=QDir(fixture.path()).filePath("stale.csv");
    check(!ild->saveIldCsv(forbidden) && !icn->saveIcnCsv(forbidden) &&
-         !eye->saveEyeCsv(forbidden) && !QFileInfo::exists(forbidden),
+         !saveEyeCsv(eye,forbidden) && !QFileInfo::exists(forbidden),
          "Revision change left stale feature export enabled");
    stage("012_49 second revision analysis");
    exercise(1);
@@ -1204,7 +1212,7 @@ struct WorkspaceProbe {
      check(values(w)==legacy && eye->status()==statusBefore && manager.context().generation==contextBefore &&
            manager.scheduler().inFlight()==0,"Language switch changed computed result/context");
      check(ild->saveIldCsv(parityPrefix+"ild.csv") && icn->saveIcnCsv(parityPrefix+"icn.csv") &&
-           eye->saveEyeCsv(parityPrefix+"eye.csv"),"Localized CSV export failed");
+           saveEyeCsv(eye,parityPrefix+"eye.csv"),"Localized CSV export failed");
      check(read(parityPrefix+"ild.csv")==ildBefore && read(parityPrefix+"icn.csv")==icnBefore &&
            read(parityPrefix+"eye.csv")==eyeBefore,"Language switch changed canonical CSV bytes");
      int featureIndex=0;
@@ -1330,7 +1338,7 @@ struct WorkspaceProbe {
    check(values(w)==legacy,"Legacy results changed after project roundtrip");
    ild=open(Feature::Ild);icn=open(Feature::Icn);eye=open(Feature::Eye);
    check(!ild->saveIldCsv(forbidden) && !icn->saveIcnCsv(forbidden) &&
-         !eye->saveEyeCsv(forbidden) && !QFileInfo::exists(forbidden),
+         !saveEyeCsv(eye,forbidden) && !QFileInfo::exists(forbidden),
          "Reopened analysis window published stale results");
    configure();
    exercise(1);

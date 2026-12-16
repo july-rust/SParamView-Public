@@ -91,11 +91,10 @@ struct EyeExportField {
   QString value;
   bool quote = false;
 };
-std::vector<EyeExportField> eyeExportFields(const si::channel::EyeData &d) {
+std::vector<EyeExportField> eyeExportFields(const si::channel::EyeData &d, QString applicationVersion) {
   const auto number=[](double value) { return QString::number(value,'g',17); };
   const auto integer=[](size_t value) { return QString::number(qulonglong(value)); };
   const auto &p=d.provenance;
-  QString applicationVersion=QCoreApplication::applicationVersion();
   if(applicationVersion.isEmpty()) applicationVersion=QStringLiteral("NOT_AVAILABLE");
   const bool phaseSlopeAvailable=d.phaseSlopeDelaySeconds &&
       std::isfinite(*d.phaseSlopeDelaySeconds*1e12);
@@ -516,6 +515,11 @@ struct EyePlotSnapshot {
   double threshold=0,zoom=1,shift=0;
   QString title,warning,emptyText,relativeText,axisText;
 };
+// Shared renderer: immutable analysis data, palette, font and translated labels
+// are captured before worker dispatch. The optional axes callback is supplied
+// only by the live widget; export workers paint a QImage without GUI objects.
+// Bounds include full-resolution data; zoom and shift affect the displayed
+// coordinate transform, not the source waveform or numerical Eye metrics.
 void drawEyeStaticPlot(QPainter &p, const EyePlotSnapshot &snapshot, const QSize &size,
                        const std::function<void(int,double,double,double,double)> &axes={}) {
     const auto &data_=snapshot.data;
@@ -2760,32 +2764,20 @@ void AnalysisWindow::renderEyeMetrics() {
     (d.samplingPhaseThresholdOpen?sparamview::ui_language::textFor(this,QStringLiteral("\nDecision margin exists at selected phase under this model (not a mask PASS).")):
       sparamview::ui_language::textFor(this,QStringLiteral("\nAttention: threshold not open at selected phase under this model."))));
 }
-void AnalysisWindow::exportEyeCsv() {
-  if(!eyeResult_)return;
-  const QString name=QFileDialog::getSaveFileName(this,
-      sparamview::ui_language::textFor(this,QStringLiteral("Export simulated Eye numerical data")),sparamview::preferences::saveSuggestion(QStringLiteral("Eye.csv")),
-      QStringLiteral("CSV (*.csv)"));
-  if(name.isEmpty()) return;
-  if(saveEyeCsv(name)) sparamview::preferences::rememberFile(name);
-  else if(!exportError_.isEmpty()) showExportError();
-}
-bool AnalysisWindow::saveEyeCsv(const QString &name) {
-  exportError_.clear();
-  if(eyeExportRunning() || (scheduler_ && (scheduler_->exportRunning() || scheduler_->exportSuspended())))return false;
-  using S=si::channel::Status;
-  if(!eyeResult_ || name.isEmpty() ||
-    (status_!=S::Warning && status_!=S::Valid))return false;
-  if(!eyeResult_->rxLinearRangeValidated) {
-    exportError_=QStringLiteral("Eye RX linear-range validation is not complete");
-    return false;
-  }
-  if (!safeExport(name)) return false;
-  ProtectedSaveFile file(name, context_.protectedPaths);
-  if(!file.open(QIODevice::WriteOnly|QIODevice::Text)) {
-    exportError_=QStringLiteral("Cannot open Eye CSV: ")+file.errorString();return false;
-  }
+// The accepted EyeData is immutable and shared with the plot and PNG worker.
+// This function owns only value captures and a worker-local atomic save file.
+static ExportOutcome writeEyeCsv(const std::shared_ptr<const si::channel::EyeData> &data,
+    const QString &sourceFilename,const QString &applicationVersion,
+    const QString &destination,const si::ProtectedPaths &paths,ExportJob &job,
+    const ExportStageProbe &probe,qint64 captureNs) {
+  QElapsedTimer total,stage;total.start();stage.start();
+  if(job.cancelled())return {ExportStatus::Cancelled,{}};
+  ProtectedSaveFile file(destination,paths);
+  if(!file.open(QIODevice::WriteOnly|QIODevice::Text))
+    return {ExportStatus::Failed,QStringLiteral("Cannot open Eye CSV: ")+file.errorString()};
+  const auto openNs=stage.nsecsElapsed();stage.restart();
   QTextStream out(&file);
-  const auto &d=*eyeResult_;
+  const auto &d=*data;
   const auto &eyeSettings=d.settings;
   std::string customBits;
   for(auto bit:eyeSettings.customBits) customBits.push_back(bit?'1':'0');
@@ -2802,7 +2794,7 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
   const auto n=[](double v){return QString::number(v,'g',17);};
   out<<"# warning,\"Simulated Channel Eye — Not Measured / Not PHY Compliance\"\n"
      <<"# input_mode,"<<(d.provenance.settingsIdentity.ends_with("|AUTO_PREVIEW_ASSUMED_MATCHED_400mVpp")?"AUTO_PREVIEW_ASSUMED":"MANUAL")<<"\n"
-     <<"# source_filename,"<<safe(eyeSourceFilename_.toStdString())<<"\n"
+     <<"# source_filename,"<<safe(sourceFilename.toStdString())<<"\n"
      <<"# algorithm,"<<safe(d.provenance.algorithm)<<"\n"
      <<"# version,"<<safe(d.provenance.version)<<"\n"
      <<"# dc_status,"<<safe(d.dc.status)<<"\n"
@@ -2865,7 +2857,7 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
      <<"# min_received_mv,"<<n(d.minimumReceivedV*1000)<<"\n"
      <<"# max_received_mv,"<<n(d.maximumReceivedV*1000)<<"\n"
      <<"# band_limited,"<<(d.bandLimited?"true":"false")<<"\n";
-  for(const auto &field:eyeExportFields(d)) {
+  for(const auto &field:eyeExportFields(d,applicationVersion)) {
     out<<"# "<<field.key<<",";
     if(field.quote) out<<safe(field.value.toStdString());
     else out<<field.value;
@@ -2875,9 +2867,12 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
      <<"Time_ps,TX_mV,RX_mV,Impulse_Unit,Unit_Pulse\n";
   out.flush();
   if(out.status()!=QTextStream::Ok) {
-    exportError_=QStringLiteral("Eye CSV metadata write failed: ")+file.errorString();
-    return false;
+    return {ExportStatus::Failed,QStringLiteral("Eye CSV metadata write failed: ")+file.errorString()};
   }
+  const auto metadataNs=stage.nsecsElapsed();
+  if(job.cancelled())return {ExportStatus::Cancelled,{}};
+  if(probe)probe(ExportStage::BeforeEncoding);
+  if(job.cancelled())return {ExportStatus::Cancelled,{}};
   // Keep the metadata formatter unchanged. Numeric rows are ASCII; write
   // bounded batches instead of constructing a QString and inserting into a
   // QTextStream for every field. Windows' locale-independent to_chars uses
@@ -2900,15 +2895,21 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
   constexpr qsizetype batchBytes=64*1024;
   QByteArray batch;
   batch.reserve(batchBytes+256);
+  qint64 writeNs=0;
   const auto flushBatch=[&] {
+    if(job.cancelled())return false;
     if(batch.isEmpty())return true;
-    if(file.write(batch)!=batch.size()) {
-      exportError_=QStringLiteral("Eye CSV numerical write failed: ")+file.errorString();
-      return false;
-    }
+    QElapsedTimer writeClock;writeClock.start();
+    const auto count=file.write(batch);
+    writeNs+=writeClock.nsecsElapsed();
+    if(count!=batch.size())return false;
     batch.clear();
     batch.reserve(batchBytes+256);
     return true;
+  };
+  const auto batchFailure=[&]()->ExportOutcome {
+    if(job.cancelled())return {ExportStatus::Cancelled,{}};
+    return {ExportStatus::Failed,QStringLiteral("Eye CSV numerical write failed: ")+file.errorString()};
   };
   QElapsedTimer rowClock;
   rowClock.start();
@@ -2918,7 +2919,7 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
     appendNumber(batch,d.receivedV[i]*1000);batch.append(',');
     appendNumber(batch,d.impulse.values[i]);batch.append(',');
     appendNumber(batch,d.unitPulse.values[i]);batch.append('\n');
-    if(batch.size()>=batchBytes && !flushBatch())return false;
+    if(batch.size()>=batchBytes && !flushBatch())return batchFailure();
   }
   batch.append("Overlay_Index,Phase_UI,Received_mV\n");
   // Each overlay uses the same phase grid; format it once.
@@ -2930,20 +2931,88 @@ bool AnalysisWindow::saveEyeCsv(const QString &name) {
       batch.append(index);batch.append(',');
       batch.append(phaseText[i]);batch.append(',');
       appendNumber(batch,d.overlayV[k][i]*1000);batch.append('\n');
-      if(batch.size()>=batchBytes && !flushBatch())return false;
+      if(batch.size()>=batchBytes && !flushBatch())return batchFailure();
     }
   }
-  if(!flushBatch())return false;
-  const auto rowsMs=rowClock.nsecsElapsed()/1e6;
+  if(!flushBatch())return batchFailure();
+  const auto rowsNs=rowClock.nsecsElapsed();
+  if(probe)probe(ExportStage::BeforeCommit);
+  if(!job.beginCommit())return {ExportStatus::Cancelled,{}};
+  if(probe)probe(ExportStage::CommitAuthorized);
   rowClock.restart();
   const bool okay=file.commit();
-  if(qEnvironmentVariableIsSet("SPARAMVIEW_EYE_CSV_TIMING"))
-    qInfo().nospace()<<"032_13_EYE_CSV rows_ms="<<rowsMs
-                     <<" commit_ms="<<rowClock.nsecsElapsed()/1e6
-                     <<" fft="<<d.fftLength<<" samples="<<d.originalSamplesPerUI
-                     <<" success="<<okay;
-  if(!okay)exportError_=QStringLiteral("Eye CSV write/commit failed: ")+file.errorString();
-  return okay;
+  const auto commitNs=rowClock.nsecsElapsed();
+  if(qEnvironmentVariableIsSet("SPARAMVIEW_EYE_CSV_TIMING")) {
+    const auto ms=[](qint64 ns){return double(ns)/1e6;};
+    std::ostringstream line;
+    line<<std::fixed<<std::setprecision(6)<<"032_16A_CSV_WORKER fft="<<d.fftLength
+      <<" samples="<<d.originalSamplesPerUI<<" gui_capture_ms="<<ms(captureNs)
+      <<" file_open_ms="<<ms(openNs)<<" metadata_ms="<<ms(metadataNs)
+      <<" rows_ms="<<ms(rowsNs)<<" row_format_and_serialize_ms="<<ms(rowsNs-writeNs)
+      <<" batch_write_ms="<<ms(writeNs)<<" commit_ms="<<ms(commitNs)
+      <<" worker_total_ms="<<ms(total.nsecsElapsed())<<" success="<<okay;
+    std::cerr<<line.str()<<std::endl;
+  }
+  if(!okay)return {ExportStatus::Failed,QStringLiteral("Eye CSV write/commit failed: ")+file.errorString()};
+  return {ExportStatus::Saved,{}};
+}
+void AnalysisWindow::exportEyeCsv() {
+  if(!eyeResult_ || eyeExportRunning())return;
+  const QString name=QFileDialog::getSaveFileName(this,
+      sparamview::ui_language::textFor(this,QStringLiteral("Export simulated Eye numerical data")),sparamview::preferences::saveSuggestion(QStringLiteral("Eye.csv")),
+      QStringLiteral("CSV (*.csv)"));
+  if(name.isEmpty())return;
+  if(!startEyeCsvExport(name,[this,name](const ExportOutcome &outcome) {
+    if(outcome.status==ExportStatus::Saved)sparamview::preferences::rememberFile(name);
+    else if(outcome.status==ExportStatus::Failed && !exportError_.isEmpty())showExportError();
+  }) && !exportError_.isEmpty())showExportError();
+}
+bool AnalysisWindow::startEyeCsvExport(const QString &name, ExportCompletion completion, ExportStageProbe probe) {
+  exportError_.clear();
+  using S=si::channel::Status;
+  if(!eyeResult_ || name.isEmpty() || !scheduler_ || !completion || closing_ ||
+     eyeExportRunning() || scheduler_->exportRunning() ||
+     (status_!=S::Warning && status_!=S::Valid))return false;
+  if(!eyeResult_->rxLinearRangeValidated) {
+    exportError_=QStringLiteral("Eye RX linear-range validation is not complete");
+    return false;
+  }
+  if(scheduler_->exportSuspended()) {
+    exportError_=QStringLiteral("Workspace operation in progress. Retry after it finishes.");
+    return false;
+  }
+  QElapsedTimer capture;capture.start();
+  const auto data=eyeResult_;
+  const auto sourceFilename=eyeSourceFilename_;
+  const auto applicationVersion=QCoreApplication::applicationVersion();
+  const auto paths=context_.protectedPaths;
+  const auto destination=QFileInfo(name).absoluteFilePath();
+  const auto captureNs=capture.nsecsElapsed();
+  try {
+    eyeExportJob_=scheduler_->submitExport(this,
+      [data,sourceFilename,applicationVersion,paths,destination,captureNs,probe=std::move(probe)](ExportJob &job) {
+        return writeEyeCsv(data,sourceFilename,applicationVersion,destination,paths,job,probe,captureNs);
+      },[this,completion=std::move(completion),capture](const ExportOutcome &outcome) {
+        QElapsedTimer restore;restore.start();
+        eyeExportJob_.reset();
+        if(closing_)return;
+        exportError_=outcome.error;
+        if(exportStatusLabel_)exportStatusLabel_->setText(outcome.status==ExportStatus::Saved?QStringLiteral("CSV: OK"):
+          outcome.status==ExportStatus::Cancelled?QStringLiteral("CSV: ")+sparamview::ui_language::textFor(this,QStringLiteral("Cancelled")):QStringLiteral("CSV: ERROR"));
+        refreshEyeExportControls();
+        if(qEnvironmentVariableIsSet("SPARAMVIEW_EYE_CSV_TIMING"))
+          qInfo().nospace()<<"032_16A_CSV_GUI completion_ms="<<restore.nsecsElapsed()/1e6
+            <<" request_to_completion_ms="<<capture.nsecsElapsed()/1e6;
+        completion(outcome);
+      });
+  } catch(const std::exception &e) {
+    exportError_=QString::fromUtf8(e.what());
+    return false;
+  }
+  if(!eyeExportJob_)return false;
+  if(exportStatusLabel_)exportStatusLabel_->setText(QStringLiteral("CSV…"));
+  refreshEyeExportControls();
+  return true;
 }
 void AnalysisWindow::exportEyePng() {
   if(!eyeResult_ || eyeExportRunning())return;
@@ -3106,7 +3175,7 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
   }
   metadata.insert(QStringLiteral("DCModelSpread"),eyeResult_->dc.modelSpreadAvailable?
     QString::number(eyeResult_->dc.modelSpread,'g',17):QStringLiteral("NOT_EVALUATED"));
-  for(const auto &field:eyeExportFields(d))
+  for(const auto &field:eyeExportFields(d,QCoreApplication::applicationVersion()))
     metadata.insert(field.key,field.value);
   metadata.insert(QStringLiteral("DCAcknowledged"),eyeResult_->dc.requiresConfirmation &&
     eyeResult_->settings.acceptLimitedDc?QStringLiteral("true"):QStringLiteral("false"));
