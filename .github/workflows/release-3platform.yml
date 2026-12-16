@@ -893,6 +893,70 @@ jobs:
           QT_QPA_PLATFORM=cocoa build-macos/si_workspace_tests examples/demo.siproject build-macos/workspace-test-macos 1440 900
           QT_QPA_PLATFORM=cocoa build-macos/si_open_tests build-macos/signal-type-test-macos signaltype
 
+
+
+      - name: Preserve three exact pre-diagnostic Cocoa baseline measurements
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.head_ref == 'release/v1.4.8-candidate' && needs.prepare.outputs.version == '1.4.8' }}
+        timeout-minutes: 35
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$PWD/build-macos/mapping-03217a/baseline"
+          mkdir -p "$evidence"
+          baseline=42be710879173fe75f6e52b77d76c330d8a5bdc4
+          git fetch --no-tags --depth=1 origin "$baseline"
+          scratch="$(mktemp -d)"
+          trap 'git worktree remove --force "$scratch/source" || true; rm -rf "$scratch"' EXIT
+          git worktree add --detach "$scratch/source" "$baseline"
+          test "$(git -C "$scratch/source" rev-parse HEAD^{tree})" = b3a26ed979d9c3d6266652bd88c704511b1ef2c3
+          git -C "$scratch/source" rev-parse HEAD HEAD^{tree} > "$evidence/source.txt"
+          cmake -S "$scratch/source" -B "$scratch/build" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT/lib/cmake" -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_DEPLOYMENT_TARGET"
+          cmake --build "$scratch/build" --target si_workspace_tests --parallel 3
+          shasum -a 256 "$scratch/build/si_workspace_tests" > "$evidence/binary.sha256"
+          for round in 1 2 3; do
+            if (cd "$scratch/source" && QT_QPA_PLATFORM=cocoa "$scratch/build/si_workspace_tests" examples/demo.siproject "$evidence/round-$round" 1440 900) 2>&1 | tee "$evidence/round-$round.log"; then
+              echo "baseline-$round PASS" | tee -a "$evidence/status.txt"
+            else
+              echo "baseline-$round FAIL" | tee -a "$evidence/status.txt"
+            fi
+            # A historical failure is diagnostic evidence, not permission to
+            # suppress the unchanged candidate's required GUI release gate.
+            grep -q 'stage=batch_open_scripted_mapping qt_platform=cocoa' "$evidence/round-$round.log"
+            grep -q 'stage=batch_mapping_cancel qt_platform=cocoa' "$evidence/round-$round.log"
+          done
+
+      - name: Repeat native Cocoa mapping qualification on the same build
+        if: ${{ !cancelled() && needs.prepare.outputs.version == '1.4.8' }}
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -uo pipefail
+          evidence="$PWD/build-macos/mapping-03217a"
+          mkdir -p "$evidence" || exit 1
+          test -x build-macos/si_workspace_tests || exit 1
+          shasum -a 256 build-macos/si_workspace_tests > "$evidence/binary.sha256" || exit 1
+          git rev-parse HEAD HEAD^{tree} > "$evidence/source.txt" || exit 1
+          sw_vers > "$evidence/runner.txt"
+          uname -m >> "$evidence/runner.txt"
+          failed=0
+          for round in 1 2 3 4 5; do
+            if env -u SPARAMVIEW_MAPPING_TRACE QT_QPA_PLATFORM=cocoa build-macos/si_workspace_tests examples/demo.siproject "$evidence/repeat-$round" 1440 900 --mapping-focus 2>&1 | tee "$evidence/repeat-$round.log"; then
+              echo "repeat-$round PASS" | tee -a "$evidence/status.txt"
+            else
+              echo "repeat-$round FAIL" | tee -a "$evidence/status.txt"
+              failed=1
+            fi
+          done
+          if SPARAMVIEW_MAPPING_TRACE=1 QT_QPA_PLATFORM=cocoa build-macos/si_workspace_tests examples/demo.siproject "$evidence/profile" 1440 900 --mapping-focus 2>&1 | tee "$evidence/profile.log"; then
+            echo "profile PASS" | tee -a "$evidence/status.txt"
+          else
+            echo "profile FAIL" | tee -a "$evidence/status.txt"
+            failed=1
+          fi
+          exit "$failed"
+
       # One-time controlled comparison for 012_61: identical new test harness,
       # same runner and Qt kit, reverting only the changed GUI implementation files
       # in an isolated worktree. Never package or publish the baseline binary.
@@ -1210,6 +1274,7 @@ jobs:
           path: |
             build-macos/Testing/Temporary/*.log
             build-macos/workspace-test-macos/*.json
+            build-macos/mapping-03217a/
             build-macos/navigation-test-macos/benchmark.json
             build-macos/022-native-paired/comparison.json
             build-macos/022-native-paired/measurements.csv

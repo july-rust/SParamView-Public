@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "gui/mapping_timing_03217a.hpp"
 #include <cmath>
 #include <map>
 #include <set>
@@ -81,6 +82,7 @@ si::ProtectedPaths MainWindow::protectedOutputPaths(bool includeProject) const {
 }
 
 void MainWindow::refreshAnalysisContext() {
+  mapping03217a::Scope timing03217a("refreshAnalysisContext");
   if (!analysisWindows) return;
   si::gui::AnalysisContext context;
   context.protectedPaths = protectedOutputPaths();

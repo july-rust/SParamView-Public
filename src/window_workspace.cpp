@@ -47,6 +47,7 @@ void MainWindow::saveStartupWindowState() {
     sparamview::preferences::writeWindowState({normal.size(), maximized});
 }
 void MainWindow::updateActiveTouchstoneTitle() {
+  mapping03217a::Scope timing03217a("updateActiveTouchstoneTitle");
   QString title = "SParamView · " + qs(si::version);
   if (QString::fromLatin1(architectureName()) == "ARM64")
     title += " · ARM64";
@@ -250,6 +251,8 @@ void MainWindow::task(std::function<void(si::Control *)> work,
   auto watcher = new QFutureWatcher<void>(this);
   connect(watcher, &QFutureWatcher<void>::finished, this,
           [this, watcher, failure, done, state] {
+            mapping03217a::Scope callback("worker_finished_callback_inclusive");
+            mapping03217a::Scope restore("worker_gui_restore");
             busy = false;
             body->setEnabled(true);
             menuBar()->setEnabled(true);
@@ -257,6 +260,7 @@ void MainWindow::task(std::function<void(si::Control *)> work,
             cancelButton->hide();
             watcher->deleteLater();
             sparamview::ui_language::status(statusBar(),state->cancelled ? "Cancelled · Ready" : "Ready");
+            restore.finish();
             if (!failure->isEmpty())
               error(*failure);
             else if (!state->cancelled && done)

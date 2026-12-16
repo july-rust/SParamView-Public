@@ -2,6 +2,7 @@
 // 032_13: measure an explicitly bounded operation, including its terminal gap.
 // A queued Qt callback is a dispatch probe, NOT a physical keyboard/mouse event.
 #include <QCoreApplication>
+#include "../src/gui/mapping_timing_03217a.hpp"
 #include <QElapsedTimer>
 #include <QTimer>
 #include <QGuiApplication>
@@ -22,7 +23,14 @@ class Sample {
   int ticks = 0;
   std::string stage;
   const bool scriptedModal;
+  bool traced=false;
+  std::int64_t traceLast=0, traceStart=0;
   void observe() {
+    if(traced) {
+      const auto current=mapping03217a::now();
+      mapping03217a::record("heartbeat_gap",traceLast,current);
+      traceLast=current;
+    }
     const auto now = clock.nsecsElapsed();
     maximum = std::max(maximum, now-last);
     last = now;
@@ -35,13 +43,21 @@ public:
     QObject::connect(&timer, &QTimer::timeout, &timer, [this] {
       observe(); ++ticks;
       const auto queued=clock.nsecsElapsed();
-      QTimer::singleShot(0,&timer,[this,queued] {
+      const auto traceQueued=traced?mapping03217a::now():0;
+      QTimer::singleShot(0,&timer,[this,queued,traceQueued] {
         dispatch=std::max(dispatch,clock.nsecsElapsed()-queued);
+        if(traced) mapping03217a::record("queued_dispatch",traceQueued,mapping03217a::now());
       });
     });
+    traced=qEnvironmentVariableIsSet("SPARAMVIEW_MAPPING_TRACE") &&
+      (stage=="batch_open_scripted_mapping" || stage=="batch_mapping_cancel");
+    if(traced) { mapping03217a::begin(); traceStart=traceLast=mapping03217a::now(); }
     clock.start();
     timer.start();
-    QTimer::singleShot(0, &timer, [this] { dispatch=std::max(dispatch,clock.nsecsElapsed()); });
+    QTimer::singleShot(0, &timer, [this] {
+      dispatch=std::max(dispatch,clock.nsecsElapsed());
+      if(traced) mapping03217a::record("initial_dispatch",traceStart,mapping03217a::now());
+    });
   }
   Sample(const Sample&) = delete;
   Sample& operator=(const Sample&) = delete;
@@ -65,6 +81,7 @@ public:
              <<" ticks="<<ticks<<" scripted_modal="<<scriptedModal
              <<" verdict="<<(pass?"PASS":valid?"OVER_200_MS":"UNMEASURED")
              <<std::endl;
+    if(traced) mapping03217a::end(stage);
   }
 };
 

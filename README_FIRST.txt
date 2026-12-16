@@ -20,7 +20,7 @@ Hover over the Revision selector for its full source path. Open Project rotates 
 the previous project cache/plot/comparison state after successful import; Open Touchstone
 continues to append revisions for comparison.
 
-New in v1.4.8: Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves large Eye CSV export responsiveness without changing the Width/Height formulas.
+New in v1.4.8: Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves Eye CSV and PNG export responsiveness through background serialization/rendering and protected saving without changing the Width/Height formulas.
 
 New in v1.4.7: Improves simulated NRZ Eye Width with bounded Fourier sub-sample interpolation and guarded phase-aware interpolation; clarifies Eye diagnostics and fixes hidden TDR widget ownership. No measured BER or PHY compliance is claimed.
 

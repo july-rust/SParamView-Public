@@ -281,8 +281,10 @@ struct WorkspaceProbe {
    check(located==6,"Expected all six compact workspace toolbar actions");
  }
  static void settle(MainWindow &w) {
+  mapping03217a::Scope timing03217a("test_settle_inclusive");
   QElapsedTimer t; t.start();
-  do { QApplication::processEvents(QEventLoop::AllEvents, 10); QThread::msleep(1);
+  do { { mapping03217a::Scope pump("test_processEvents_inclusive");
+          QApplication::processEvents(QEventLoop::AllEvents, 10); } QThread::msleep(1);
    check(t.elapsed() < 120000, "Workspace operation timed out");
   } while (w.busy || w.viewRunning || t.elapsed() < 200);
  }
@@ -814,6 +816,7 @@ struct WorkspaceProbe {
    QObject::connect(&mapping,&QTimer::timeout,&w,[&]{
      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
      if(!d)return;
+     mapping03217a::Scope scripted("test_scripted_modal_callback");
      if(auto *box=qobject_cast<QMessageBox*>(d)){
        if(auto *ok=box->button(QMessageBox::Ok)){++failures;ok->click();}
        return;
@@ -828,6 +831,7 @@ struct WorkspaceProbe {
        ++boundedDialogs;
      }
      if(d->objectName()=="signalTypeDetectionDialog"){
+       mapping03217a::Scope timing("test_signal_dialog_response");
        auto *selector=d->findChild<QComboBox*>("signalTypeSelector");
        if(selector)selector->setCurrentIndex(selector->findData(d->windowTitle().contains("mixed-size")?"Single-ended":"Differential"));
        auto *buttons=d->findChild<QDialogButtonBox*>();
@@ -835,7 +839,8 @@ struct WorkspaceProbe {
      }else if(d->objectName()=="channelMappingDialog"){
        const auto title=d->windowTitle();
        reviewed<<title;
-       if(cancelEveryMapping || title.contains("skip")){d->reject();return;}
+       if(cancelEveryMapping || title.contains("skip")){mapping03217a::Scope timing("test_mapping_reject");d->reject();return;}
+       mapping03217a::Scope timing("test_mapping_edit_and_accept");
        auto *grid=d->findChild<QTableWidget*>();
        if(!grid||grid->rowCount()!=1){d->reject();return;}
        grid->item(0,0)->setText(title.contains("mixed-size")?"MAP_SE":title.contains("first")?"MAP_A":"MAP_C");
@@ -1704,6 +1709,10 @@ int main(int argc,char**argv){
   WorkspaceProbe::languageMenuQualification();
   WorkspaceProbe::preferencesQualification(out);
   WorkspaceProbe::fileWorkflowQualification(QString::fromLocal8Bit(argv[1]),out);
+  if(argc>5 && QString::fromLocal8Bit(argv[5])=="--mapping-focus") {
+    check(gui03213::withinBudget,"032_13 focused GUI measurement missing or exceeds 200 ms");
+    return 0;
+  }
   WorkspaceProbe::integratedAnalysisQualification(out);
   WorkspaceProbe::tdrCompareQualification(out);
   QJsonObject result;

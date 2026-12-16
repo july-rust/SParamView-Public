@@ -8,8 +8,9 @@ The sections below record the state at each historical development stage. Earlie
 
 ## v1.4.8 — Eye validation, export integrity and responsiveness
 
-- Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves large Eye CSV export responsiveness without changing the Width/Height formulas.
-- RSS qualification rejects invalid samples, distinguishes process-access failures and prevents pipe-buffer deadlocks. These changes affect test tooling, not the application numerical engines.
+- Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves Eye CSV and PNG export responsiveness through background serialization/rendering and protected saving without changing the Width/Height formulas.
+- Eye CSV and PNG background export share cancellation, duplicate admission control and protected atomic saving.
+- RSS qualification rejects invalid samples, distinguishes independently witnessed same-child terminal races from invalid live samples, and prevents pipe-buffer deadlocks. Both v1.4.8 candidate qualification and publication require the RSS regression matrix. These changes affect test tooling, not the application numerical engines.
 - [Release notes](Release_1.4.8.md).
 
 ## v1.4.7 — Official Release

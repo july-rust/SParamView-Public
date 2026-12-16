@@ -1,7 +1,7 @@
 # SParamView 사용자 설명서
 
 **적용 기준:** SParamView **v1.4.8**
-**릴리즈 안내:** [v1.4.8 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.8) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [릴리즈 노트](Release_1.4.8.md). Eye 결과를 승인하기 전에 원본 및 Fourier 보간 RX 파형의 선형 범위를 모두 검증하고, CSV/PNG 계산 메타데이터를 일치시키며, Width/Height 계산식을 변경하지 않고 대용량 Eye CSV 저장 응답성을 개선합니다. 기존 Screenshot의 실제 버전은 보존합니다.
+**릴리즈 안내:** [v1.4.8 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.8) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [릴리즈 노트](Release_1.4.8.md). Eye 결과를 승인하기 전에 원본 및 Fourier 보간 RX 파형의 선형 범위를 모두 검증하고, CSV/PNG 계산 메타데이터를 일치시키며, Width/Height 계산식을 변경하지 않고 Eye CSV 직렬화 및 PNG 렌더링·저장을 비동기 처리하여 저장 중 GUI 응답성을 개선합니다. 기존 Screenshot의 실제 버전은 보존합니다.
 **지원 플랫폼:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
 v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-12 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리즈 검증 결과에 별도로 기록합니다. 기존 v1.4.7 및 이전 배포 파일은 변경하지 않습니다.
@@ -922,7 +922,9 @@ v1.4.7은 주기적인 수신 파형을 제한된 Fourier 보간 격자에서 �
 
 ## 28. v1.4.8 — RX 범위 및 Export 무결성
 
-Eye 결과를 승인하기 전에 원본 및 Fourier 보간 RX 파형의 선형 범위를 모두 검증하고, CSV/PNG 계산 메타데이터를 일치시키며, Width/Height 계산식을 변경하지 않고 대용량 Eye CSV 저장 응답성을 개선합니다. 원본 샘플이 정상이어도 Fourier 보간 파형이 범위를 벗어나면 결과를 무효 처리합니다. 기존 NRZ 시뮬레이션 가정과 자원 한계는 유지합니다.
+Eye 결과를 승인하기 전에 원본 및 Fourier 보간 RX 파형의 선형 범위를 모두 검증하고, CSV/PNG 계산 메타데이터를 일치시키며, Width/Height 계산식을 변경하지 않고 Eye CSV 직렬화 및 PNG 렌더링·저장을 비동기 처리하여 저장 중 GUI 응답성을 개선합니다. 원본 샘플이 정상이어도 Fourier 보간 파형이 범위를 벗어나면 결과를 무효 처리합니다. 기존 NRZ 시뮬레이션 가정과 자원 한계는 유지합니다.
+
+Eye CSV 직렬화와 PNG 렌더링·인코딩은 내보낼 수 있는 결과를 확보한 후 백그라운드 작업으로 실행합니다. 저장 중 중복 요청을 막고 Cancel로 취소를 요청할 수 있습니다. Workspace/Context 변경 또는 Eye 창 종료 시 진행 중인 저장을 취소합니다. 보호된 원본 경로에는 덮어쓸 수 없으며 원자적 저장으로 불완전한 결과가 기존 출력 파일을 대체하지 않도록 합니다. 전체 완료 시간은 데이터, 렌더링 및 저장장치에 따라 달라집니다.
 
 Eye CSV 및 PNG Export는 Core의 `EyeData` 계산 결과를 메타데이터의 기준으로 사용합니다. 두 형식은 Application Version, Algorithm Name/Version, FFT 길이, 원본 Samples/UI와 샘플 간격, Core가 실제 사용한 Fourier 보간 배수, 보간 Samples/UI, 원본/보간 격자 간격, Width 및 교차점 계산 방법, 위상 인지 보간 적용 여부와 지연, 복소 선형 Fallback, 분석 주파수 상한, 원본/보간 RX 최대·최소값, RX 범위 검증 상태 및 기존 Source/Mapping/Revision/Settings Identity를 동일한 공통 키로 기록합니다. 기존 CSV의 `width_resolution_ui`는 이제 **Fourier 보간 격자 간격**을 나타냅니다. 원본 \(1/M\) 격자 간격은 `original_grid_interval_ui`에 별도로 기록하며 기존 `samples_per_ui` 키도 유지합니다.
 

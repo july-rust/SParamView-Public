@@ -813,6 +813,7 @@ MainWindow::MainWindow(bool deferCacheReap) : cacheSession({}, deferCacheReap) {
     sparamview::ui_language::status(statusBar(),"Cancelling...");
   });
   connect(revisionBox, &QComboBox::currentIndexChanged, this, [this] {
+    mapping03217a::Scope timing("revision_currentIndexChanged_inclusive");
     updateActiveTouchstoneTitle();
     rebuildChannels();
     if (!busy) { refreshResults(); refreshPlot(); }

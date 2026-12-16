@@ -5,7 +5,9 @@ public:
   ImportMappingDialog(QWidget *owner, QSize preferred)
       : QDialog(owner), preferred_(preferred) {}
   int execBounded() {
-    sparamview::geometry::prepareDialog(*this,preferred_);
+    { mapping03217a::Scope timing("dialog_geometry");
+      sparamview::geometry::prepareDialog(*this,preferred_); }
+    mapping03217a::Scope modal("dialog_exec_inclusive");
     return exec();
   }
 private:
@@ -196,6 +198,7 @@ void MainWindow::openPaths(QStringList paths) {
 // Parse one file, then finish its mapping on the GUI thread before starting
 // the next. An explicit progress cancellation stops the remaining batch.
 void MainWindow::openNextPath(QStringList paths, bool batch) {
+  mapping03217a::Scope timing03217a("openNextPath");
   if (paths.isEmpty() || busy) return;
   if (analysisWindows && analysisWindows->scheduler().exportRunning()) {
     analysisWindows->scheduler().cancelExport();
@@ -217,7 +220,9 @@ void MainWindow::openNextPath(QStringList paths, bool batch) {
         catch (const std::exception &e) { *failure = qs(e.what()); }
       },
       [this, loaded, failure, path, paths, batch] {
+        mapping03217a::Scope callback("import_gui_callback_inclusive");
         if (!failure->isEmpty()) {
+          mapping03217a::Scope warning("invalid_file_warning_inclusive");
           QMessageBox::warning(this, "SParamView", QFileInfo(path).fileName() + ": " +
               sparamview::ui_language::diagnosticText(*failure,sparamview::ui_language::current(this)));
         } else {
@@ -242,12 +247,15 @@ void MainWindow::openNextPath(QStringList paths, bool batch) {
           // Preserve the legacy single-file review-later option. A cancelled
           // individual review in a multi-file selection never registers it.
           if (mappingAccepted || !batch) {
+            mapping03217a::Scope registration("revision_registration_inclusive");
             revisions.push_back(std::move(r));
             auto &current = revisions.back();
             if (projectName == "Untitled") projectName = revisions.front().name;
-            revisionBox->addItem(current.name);
+            { mapping03217a::Scope combo("revision_addItem_inclusive");
+              revisionBox->addItem(current.name); }
             revisionBox->setItemData(revisionBox->count() - 1, current.source, Qt::ToolTipRole);
-            revisionBox->setCurrentIndex(int(revisions.size()) - 1);
+            { mapping03217a::Scope combo("revision_setCurrentIndex_inclusive");
+              revisionBox->setCurrentIndex(int(revisions.size()) - 1); }
             updateActiveTouchstoneTitle();
             rebuildChannels();
             refreshAnalysisContext();
@@ -263,6 +271,7 @@ void MainWindow::openNextPath(QStringList paths, bool batch) {
       });
 }
 void MainWindow::rebuildChannels() {
+  mapping03217a::Scope timing03217a("rebuildChannels");
   QScopedValueRollback<bool> restoring(restoringProject,true);
   QSignalBlocker block(groupBox);
   channels->clear();
@@ -465,6 +474,7 @@ void MainWindow::chooseTerminations() {
 bool MainWindow::reviewSignalType(Revision &rev) {
   if (rev.signalTypeReviewed || rev.confirmed)
     return true;
+  mapping03217a::Scope construct("signal_dialog_construction");
   ImportMappingDialog dialog(this, QSize(680, 360));
   dialog.setWindowTitle(sparamview::ui_language::textFor(this, "Signal Type Detection") + " — " + rev.name);
   dialog.setObjectName("signalTypeDetectionDialog");
@@ -508,9 +518,14 @@ bool MainWindow::reviewSignalType(Revision &rev) {
   outer->addWidget(buttons);
   sparamview::ui_language::localizeButtons(buttons,this);
   buttons->button(QDialogButtonBox::Ok)->setText(sparamview::ui_language::textFor(this, "Continue to Channel Mapping"));
-  if (dialog.execBounded() != QDialog::Accepted)
+  construct.finish();
+  int signalResult;
+  { mapping03217a::Scope modal("signal_dialog_modal_inclusive");
+    signalResult=dialog.execBounded(); }
+  if (signalResult != QDialog::Accepted)
     return false;
 
+  mapping03217a::Scope apply("signal_type_apply");
   const QString selected = selector->currentData().toString();
   rev.inferNamedDifferential = selected != "Single-ended";
   if (selected == "Single-ended") {
@@ -557,6 +572,7 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
   if (!reviewSignalType(mappingRevision)) return false;
   // The caller owns the staged revision; no workspace mutation occurs here.
   // Signal review and channel confirmation use the same file-local metadata.
+  mapping03217a::Scope construct("mapping_dialog_construction");
   ImportMappingDialog dialog(this, QSize(980, 620));
   dialog.setWindowTitle(sparamview::ui_language::textFor(this, "Channel Mapping") + " — " + mappingRevision.name);
   dialog.setObjectName("channelMappingDialog");
@@ -588,6 +604,7 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
   layout->addWidget(grid, 1);
   // Rebuild the editable rows without changing the underlying staged mapping.
   auto fill = [&](const std::vector<si::Channel> &channels) {
+    mapping03217a::Scope timing("mapping_table_fill");
     grid->setRowCount(int(channels.size()));
     for (size_t i = 0; i < channels.size(); ++i) {
       auto &c = channels[i];
@@ -755,6 +772,7 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
   sparamview::ui_language::localizeButtons(bottom,this);
   connect(bottom, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   connect(bottom, &QDialogButtonBox::accepted, &dialog, [&] {
+    mapping03217a::Scope approval("mapping_approval");
     try {
       std::vector<si::Channel> cs;
       for (int i = 0; i < grid->rowCount(); ++i) {
@@ -810,6 +828,8 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
       error(qs(e.what()));
     }
   });
+  construct.finish();
+  mapping03217a::Scope modal("mapping_dialog_modal_inclusive");
   return dialog.execBounded() == QDialog::Accepted;
 }
 void MainWindow::importMapping() {

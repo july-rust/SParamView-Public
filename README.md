@@ -30,7 +30,7 @@ Documentation:
 
 ### What's new in v1.4.8
 
-- Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves large Eye CSV export responsiveness without changing the Width/Height formulas.
+- Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves Eye CSV and PNG export responsiveness through background serialization/rendering and protected saving without changing the Width/Height formulas.
 - [Release notes](docs/Release_1.4.8.md).
 
 ### What's new in v1.4.7

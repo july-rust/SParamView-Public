@@ -17,6 +17,7 @@ QString resultPresentationUnit(const si::Result &r,sparamview::ui_language::Lang
 }
 }
 void MainWindow::refreshResults() {
+  mapping03217a::Scope timing03217a("refreshResults");
   QString sort = rankBox->currentIndex() == 0 ? "Margin" : rankBox->currentIndex() == 1 ? "Value" : rankBox->currentIndex() == 2 ? "Channel" : "Result";
   si::rankResults(results, ss(sort)); resultRows.clear();
   const auto activeRevision = activeRevisionName();
