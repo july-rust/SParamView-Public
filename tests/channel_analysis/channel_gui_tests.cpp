@@ -1397,8 +1397,8 @@ int main(int argc, char **argv) {
     }
     // 032_16A: both formats use one job slot, including before atomic commit.
     {
-      const auto csvPath=ildDir.filePath("eye-async-lifecycle.csv");
-      const auto pngPath=ildDir.filePath("eye-cross-format.png");
+      const auto lifecycleCsvPath=ildDir.filePath("eye-async-lifecycle.csv");
+      const auto crossFormatPngPath=ildDir.filePath("eye-cross-format.png");
       auto done=std::make_shared<std::optional<ExportOutcome>>();
       auto arrived=std::make_shared<std::atomic_bool>(false);
       auto release=std::make_shared<std::atomic_bool>(false);
@@ -1410,24 +1410,24 @@ int main(int argc, char **argv) {
         while(!release->load() && deadline.elapsed()<3000)QThread::msleep(2);
       };
       gui03213::Sample csvSample("eye_csv_cross_format_lifecycle");
-      check(eyeAnalysisWindow->startEyeCsvExport(csvPath,callback,gate),"032_16A CSV request");
+      check(eyeAnalysisWindow->startEyeCsvExport(lifecycleCsvPath,callback,gate),"032_16A CSV request");
       check(pumpUntil([&]{return arrived->load();},15000),"032_16A CSV before commit");
-      check(!eyeAnalysisWindow->startEyePngExport(pngPath,callback) &&
-            !eyeAnalysisWindow->startEyeCsvExport(csvPath,callback),"032_16A concurrent export accepted");
+      check(!eyeAnalysisWindow->startEyePngExport(crossFormatPngPath,callback) &&
+            !eyeAnalysisWindow->startEyeCsvExport(lifecycleCsvPath,callback),"032_16A concurrent export accepted");
       release->store(true);
       check(pumpUntil([&]{return done->has_value();},15000) &&
             (*done)->status==ExportStatus::Saved,"032_16A CSV save");
       csvSample.finish();
-      QFile originalFile(csvPath);
+      QFile originalFile(lifecycleCsvPath);
       check(originalFile.open(QIODevice::ReadOnly),"032_16A CSV saved file");
       const auto original=originalFile.readAll();originalFile.close();
       done->reset();arrived->store(false);release->store(false);
       gui03213::Sample cancelledSample("eye_csv_cancel_protection");
-      check(eyeAnalysisWindow->startEyeCsvExport(csvPath,callback,gate),"032_16A CSV cancellation request");
+      check(eyeAnalysisWindow->startEyeCsvExport(lifecycleCsvPath,callback,gate),"032_16A CSV cancellation request");
       check(pumpUntil([&]{return arrived->load();},15000),"032_16A CSV cancellation gate");
       const auto originalPaths=manager.context().protectedPaths;
       auto updated=originalPaths;
-      updated.push_back(si::pathFromUtf8(csvPath.toUtf8().toStdString()));
+      updated.push_back(si::pathFromUtf8(lifecycleCsvPath.toUtf8().toStdString()));
       manager.setProtectedPaths(updated);
       release->store(true);
       check(pumpUntil([&]{return done->has_value();},15000) &&
@@ -1457,9 +1457,9 @@ int main(int argc, char **argv) {
       check(lateFile.open(QIODevice::ReadOnly) && lateFile.readAll()==original,"032_16A authorized CSV output changed");
       lateFile.close();
       done->reset();arrived->store(false);release->store(false);
-      check(eyeAnalysisWindow->startEyePngExport(pngPath,callback,gate),"032_16A PNG cross-format request");
+      check(eyeAnalysisWindow->startEyePngExport(crossFormatPngPath,callback,gate),"032_16A PNG cross-format request");
       check(pumpUntil([&]{return arrived->load();},15000),"032_16A PNG before commit");
-      check(!eyeAnalysisWindow->startEyeCsvExport(csvPath,callback),"032_16A CSV accepted during PNG");
+      check(!eyeAnalysisWindow->startEyeCsvExport(lifecycleCsvPath,callback),"032_16A CSV accepted during PNG");
       release->store(true);
       check(pumpUntil([&]{return done->has_value();},15000) &&
             (*done)->status==ExportStatus::Saved,"032_16A PNG cross-format completion");
@@ -1468,7 +1468,7 @@ int main(int argc, char **argv) {
             "032_16A failure request");
       check(pumpUntil([&]{return done->has_value();},15000) &&
             (*done)->status==ExportStatus::Failed,"032_16A CSV failure not reported");
-      check(gui03213::measure("eye_csv_recovery",[&]{return saveEyeCsv(eyeAnalysisWindow,csvPath);}),
+      check(gui03213::measure("eye_csv_recovery",[&]{return saveEyeCsv(eyeAnalysisWindow,lifecycleCsvPath);}),
             "032_16A CSV recovery");
     }
     for(int i=0;i<100;++i) {

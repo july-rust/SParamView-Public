@@ -540,6 +540,8 @@ void drawEyeStaticPlot(QPainter &p, const EyePlotSnapshot &snapshot, const QSize
     }
     const auto &d=*data_;
     QRectF area(75,48,std::max(50,size.width()-100),std::max(50,size.height()-100));
+    // Establish voltage or relative-amplitude bounds from the entire accepted
+    // waveform, independent of the viewport and drawing decimation.
     detail::PlotBounds bounds;
     auto include=[&](double v) {bounds.include(v);};
     if(view_==0) {
@@ -565,6 +567,8 @@ void drawEyeStaticPlot(QPainter &p, const EyePlotSnapshot &snapshot, const QSize
     p.drawText(QRectF(4,32,70,16),Qt::AlignRight,
       view_==2?snapshot.relativeText:QStringLiteral("mV"));
     const double fullX=view_==0?2.0 : (d.timeSeconds.empty()?0:d.timeSeconds.back()*1e12);
+    // Map the visible physical interval (UI or ps) to painter coordinates;
+    // the optional live-widget callback receives these same displayed axes.
     const double x0=fullX*shift_, x1=fullX*(shift_+1/zoom_);
     if(x1<=x0) return;
     if(axes) axes(view_,x0,x1,low,high);
@@ -579,6 +583,8 @@ void drawEyeStaticPlot(QPainter &p, const EyePlotSnapshot &snapshot, const QSize
     p.save(); p.setClipRect(area);
     auto series=[&](const std::vector<double> &v,double xStep,double scale,QColor color) {
       if(v.size()<2)return;
+      // Preserve each drawing bucket's extrema in temporal order so narrow
+      // peaks are not lost when a large waveform is reduced for rendering.
       const size_t stride=std::max<size_t>(1,v.size()/3500);
       QPainterPath path;bool first=true;
       auto vertex=[&](size_t index) {
