@@ -251,14 +251,17 @@ void MainWindow::openNextPath(QStringList paths, bool batch) {
             revisions.push_back(std::move(r));
             auto &current = revisions.back();
             if (projectName == "Untitled") projectName = revisions.front().name;
-            { mapping03217a::Scope combo("revision_addItem_inclusive");
-              revisionBox->addItem(current.name); }
-            revisionBox->setItemData(revisionBox->count() - 1, current.source, Qt::ToolTipRole);
-            { mapping03217a::Scope combo("revision_setCurrentIndex_inclusive");
-              revisionBox->setCurrentIndex(int(revisions.size()) - 1); }
-            updateActiveTouchstoneTitle();
-            rebuildChannels();
-            refreshAnalysisContext();
+            // Qt may auto-select the first item during addItem(). Register the
+            // complete combo state before doing exactly one coherent refresh.
+            {
+              const QSignalBlocker blockRevision(revisionBox);
+              { mapping03217a::Scope combo("revision_addItem_inclusive");
+                revisionBox->addItem(current.name); }
+              revisionBox->setItemData(revisionBox->count() - 1, current.source, Qt::ToolTipRole);
+              { mapping03217a::Scope combo("revision_setCurrentIndex_inclusive");
+                revisionBox->setCurrentIndex(int(revisions.size()) - 1); }
+            }
+            refreshActiveRevisionSelection();
             dirty = true;
             sparamview::preferences::rememberFile(current.source);
             if(mappingAccepted) sparamview::ui_language::message(notice,"Touchstone data loaded. Mapping validated from %1. Select channels and run analysis.",{current.mappingSource},{0});

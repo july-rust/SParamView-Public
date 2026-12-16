@@ -201,6 +201,7 @@ private:
   QByteArray normalSplitState, normalHorizontalState;
   void setWorkspaceMode(int);
   void updateActiveTouchstoneTitle();
+  void refreshActiveRevisionSelection();
   void setResultsTextSize(int);
   void setDirectionMode(int);
   void restoreWorkspaceLayout();

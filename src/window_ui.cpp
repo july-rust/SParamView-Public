@@ -814,10 +814,7 @@ MainWindow::MainWindow(bool deferCacheReap) : cacheSession({}, deferCacheReap) {
   });
   connect(revisionBox, &QComboBox::currentIndexChanged, this, [this] {
     mapping03217a::Scope timing("revision_currentIndexChanged_inclusive");
-    updateActiveTouchstoneTitle();
-    rebuildChannels();
-    if (!busy) { refreshResults(); refreshPlot(); }
-    refreshAnalysisContext();
+    refreshActiveRevisionSelection();
   });
   connect(groupBox, &QComboBox::currentIndexChanged, this, [this] {
     QString group = groupBox->currentText();
@@ -953,4 +950,13 @@ MainWindow::MainWindow(bool deferCacheReap) : cacheSession({}, deferCacheReap) {
 }
 void MainWindow::markDirty() {
   if(!restoringProject && !revisions.empty()) dirty=true;
+}
+
+// Single refresh path for user selection and a newly registered revision.
+void MainWindow::refreshActiveRevisionSelection() {
+  mapping03217a::Scope timing("revision_refresh");
+  updateActiveTouchstoneTitle();
+  rebuildChannels();
+  if (!busy) { refreshResults(); refreshPlot(); }
+  refreshAnalysisContext();
 }

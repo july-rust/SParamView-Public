@@ -856,7 +856,27 @@ struct WorkspaceProbe {
        if(buttons && buttons->button(QDialogButtonBox::Save))buttons->button(QDialogButtonBox::Save)->click();
      }
    });
+   int revisionSelectionSignals=0;
+   const auto revisionSignal=QObject::connect(w.revisionBox,&QComboBox::currentIndexChanged,&w,[&]{++revisionSelectionSignals;});
    mapping.start();gui03213::measure("batch_open_scripted_mapping",[&]{w.openPaths({a,b,invalid,c,se});settle(w);},true);mapping.stop();
+   QObject::disconnect(revisionSignal);
+   check(revisionSelectionSignals==0,"032_17A registration emitted intermediate revision selection signals");
+   check(w.revisionBox->count()==3 && w.revisionBox->currentIndex()==2 &&
+         w.revisionBox->toolTip()==se && w.windowTitle().contains(QFileInfo(se).fileName()) &&
+         w.channels->count()==1 && w.channels->item(0)->text()=="MAP_SE" &&
+         w.analysisWindows->context().sources.size()==3 &&
+         w.analysisWindows->context().activeSource==2,
+         "032_17A atomic revision registration left inconsistent GUI context");
+   if(qEnvironmentVariableIsSet("SPARAMVIEW_MAPPING_TRACE")) {
+     check(mapping03217a::lastDropped==0 &&
+           mapping03217a::lastCount("revision_registration_inclusive")==3 &&
+           mapping03217a::lastCount("revision_refresh")==3 &&
+           mapping03217a::lastCount("updateActiveTouchstoneTitle")==3 &&
+           mapping03217a::lastCount("rebuildChannels")==3 &&
+           mapping03217a::lastCount("refreshAnalysisContext")==3 &&
+           mapping03217a::lastCount("revision_currentIndexChanged_inclusive")==0,
+           "032_17A revision refresh count or trace integrity failed");
+   }
    check(importGeometryOk && boundedDialogs>=4,"Import dialog frame or footer escaped screen work area");
    check(reviewed.size()==4 && reviewed[0].contains("first") && reviewed[1].contains("skip") &&
          reviewed[2].contains("last") && reviewed[3].contains("mixed-size") && failures==1,
@@ -874,6 +894,11 @@ struct WorkspaceProbe {
    const auto beforeDirectory=sparamview::preferences::workingDirectory();
    cancelEveryMapping=true;reviewed.clear();
    mapping.start();gui03213::measure("batch_mapping_cancel",[&]{w.openPaths({a,c});settle(w);},true);mapping.stop();
+   if(qEnvironmentVariableIsSet("SPARAMVIEW_MAPPING_TRACE"))
+     check(mapping03217a::lastDropped==0 &&
+           mapping03217a::lastCount("revision_registration_inclusive")==0 &&
+           mapping03217a::lastCount("revision_refresh")==0,
+           "032_17A cancelled mapping unexpectedly registered/refreshed a revision");
    check(importGeometryOk,"Repeated import dialog escaped screen work area");
    check(reviewed.size()==2 && w.revisions.size()==beforeCancelledBatch &&
          sparamview::preferences::workingDirectory()==beforeDirectory,
