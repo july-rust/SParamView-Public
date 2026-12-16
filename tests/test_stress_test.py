@@ -285,7 +285,6 @@ class StressTestRssTests(unittest.TestCase):
         cases = (
             (SimpleNamespace(rss=0, vms=4096), psutil.STATUS_ZOMBIE, [None, None, 0]),
             (SimpleNamespace(rss=0, vms=0), psutil.STATUS_RUNNING, [None, None, 0]),
-            (SimpleNamespace(rss=0, vms=0), psutil.STATUS_ZOMBIE, [None, None, None, 0]),
             (SimpleNamespace(rss=0, vms=False), psutil.STATUS_ZOMBIE, [None, None, 0]),
             (SimpleNamespace(rss=-1, vms=0), psutil.STATUS_ZOMBIE, [None, None, 0]),
             (SimpleNamespace(rss=0, vms=0), psutil.NoSuchProcess(12345), [None, None, 0]),
@@ -300,6 +299,25 @@ class StressTestRssTests(unittest.TestCase):
                 self.assertEqual(result["rss_measurement_status"], "partial")
                 self.assertFalse(result["overall_success"])
                 self.assertFalse(proc.waited)
+
+    def test_witnessed_zombie_may_wait_for_lagging_poll(self):
+        proc = FakePopen([None, None, None])
+        result, _ = self.run_fake(proc, FakeProcess(
+            [250, SimpleNamespace(rss=0, vms=0)], status=psutil.STATUS_ZOMBIE))
+        self.assertTrue(proc.waited)
+        self.assertEqual(result["rss_valid_sample_count"], 1)
+        self.assertEqual(result["rss_exit_race_reasons"], {"terminal_zero": 1})
+        self.assertEqual(result["rss_failed_sample_count"], 0)
+        self.assertTrue(result["overall_success"])
+
+    def test_witnessed_zombie_with_unconfirmed_reap_remains_failed(self):
+        proc = FakePopen([None, None, None, None, 0])
+        with mock.patch.object(proc, "wait", side_effect=subprocess.TimeoutExpired("fake-child", 0.25)):
+            result, _ = self.run_fake(proc, FakeProcess(
+                [250, SimpleNamespace(rss=0, vms=0)], status=psutil.STATUS_ZOMBIE))
+        self.assertEqual(result["rss_failed_sample_count"], 1)
+        self.assertEqual(result["rss_exit_race_count"], 0)
+        self.assertFalse(result["overall_success"])
 
     def test_only_terminal_zero_is_unavailable_not_success(self):
         proc = FakePopen([None, 0])
@@ -584,9 +602,9 @@ def _output_probe(case):
         mock.patch.object(stress_test.tempfile, "TemporaryFile", side_effect=tracked_temporary),
     ):
         if case == "sampling-error":
-            with mock.patch.object(stress_test.psutil, "Process", return_value=FakeProcess([
+            with mock.patch.object(stress_test.psutil, "Process", side_effect=lambda pid: FakeProcess([
                 RuntimeError("injected sampling error")
-            ])):
+            ], pid=pid)):
                 try:
                     stress_test._measure_with_psutil(command, 0.01)
                 except RuntimeError as exc:

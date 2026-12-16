@@ -34,25 +34,40 @@ def _confirm_process_exit(proc):
     return proc.poll() is not None
 
 
-def _terminal_zero_sample(proc, process, memory):
-    """Recognize an empty address space of the same unreaped zombie child.
+def _terminal_zero_sample(proc, process, memory, deadline):
+    """Classify zero only with an independent same-child terminal witness.
 
-    An RSS-only zero, later normal exit, missing identity, or inconclusive
-    status is insufficient. Check identity and zombie state before poll()
-    reaps the child. The memory and status APIs are separate observations;
-    require both zero RSS and zero VMS from the same memory snapshot.
+    A confirmed zombie can briefly precede the waitable exit notification.
+    Allow bounded reaping only after that irreversible state is witnessed,
+    never to turn a live or otherwise inconclusive zero into an exit race.
     """
     vms = getattr(memory, "vms", None)
-    if type(memory.rss) is not int or memory.rss != 0 or type(vms) is not int or vms != 0:
-        return False
+    if type(memory.rss) is not int or memory.rss != 0:
+        return False, ""
+    if type(vms) is not int or vms != 0:
+        detail = str(vms) if type(vms) is int else type(vms).__name__
+        return False, "VMS=" + detail + "; empty address space not established"
     try:
-        if (process.pid != proc.pid or not process.is_running()
-                or process.status() != psutil.STATUS_ZOMBIE):
-            return False
+        if process.pid != proc.pid or not process.is_running():
+            return False, "VMS=0; same process identity not established"
+        status = process.status()
+        if status != psutil.STATUS_ZOMBIE:
+            return False, "VMS=0; nonterminal status=" + str(status)
     except psutil.NoSuchProcess:
-        # The zero was observed but its terminal identity was not established.
-        return False
-    return _confirm_process_exit(proc)
+        return False, "VMS=0; zombie identity not established"
+    if _confirm_process_exit(proc):
+        return True, "VMS=0; same zombie child reaped"
+    # Only this witnessed terminal state may use a bounded wait. Preserve
+    # the measurement watchdog deadline even if poll() lags the zombie state.
+    wait_limit = 0.25 if deadline is None else min(0.25, max(0, deadline - time.monotonic()))
+    if wait_limit > 0:
+        try:
+            proc.wait(timeout=wait_limit)
+        except subprocess.TimeoutExpired:
+            return _confirm_process_exit(proc), "VMS=0; same zombie child; bounded reap check"
+        if proc.returncode is not None:
+            return True, "VMS=0; same zombie child reaped after poll lag"
+    return False, "VMS=0; same zombie child not reaped within limit"
 
 
 def _terminate_and_reap(proc):
@@ -181,11 +196,14 @@ def _sample_child(proc, cmd, sample_interval, deadline, timeout, stdout_file, st
                     if error is None:
                         peak = rss if peak is None else max(peak, rss)
                         valid_sample_count += 1
-                    elif _terminal_zero_sample(proc, process, memory):
-                        exit_race_count += 1
-                        exit_race_reasons["terminal_zero"] = exit_race_reasons.get("terminal_zero", 0) + 1
-                        break
                     else:
+                        terminal, detail = _terminal_zero_sample(proc, process, memory, deadline)
+                        if terminal:
+                            exit_race_count += 1
+                            exit_race_reasons["terminal_zero"] = exit_race_reasons.get("terminal_zero", 0) + 1
+                            break
+                        if detail:
+                            error = ValueError(f"{error}; {detail}")
                         _record_rss_failure(failure_reasons, error)
                         failed_sample_count += 1
                 except psutil.NoSuchProcess as exc:
