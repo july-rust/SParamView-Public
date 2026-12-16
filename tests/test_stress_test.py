@@ -1,6 +1,8 @@
 """Regression tests for stress_test.py RSS measurement integrity."""
 
+import hashlib
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -63,14 +65,27 @@ class FakePopen:
 
 
 class FakeProcess:
-    def __init__(self, values):
+    def __init__(self, values, *, status=psutil.STATUS_RUNNING, identity=True, pid=12345):
         self._values = iter(values)
+        self._status = status
+        self._identity = identity
+        self.pid = pid
+
+    def is_running(self):
+        return self._identity
+
+    def status(self):
+        if isinstance(self._status, BaseException):
+            raise self._status
+        return self._status
 
     def memory_info(self):
         value = next(self._values)
         if isinstance(value, BaseException):
             raise value
-        return SimpleNamespace(rss=value)
+        if isinstance(value, SimpleNamespace):
+            return value
+        return SimpleNamespace(rss=value, vms=4096)
 
 
 class StressTestRssTests(unittest.TestCase):
@@ -218,7 +233,7 @@ class StressTestRssTests(unittest.TestCase):
         self.assertFalse(result["overall_success"])
 
     def test_no_such_process_after_exit_is_a_race_not_a_psutil_failure(self):
-        proc = FakePopen([None], returncode=0)
+        proc = FakePopen([0], returncode=0)
         missing = psutil.NoSuchProcess(proc.pid)
         result, _ = self.run_fake(proc, process_side_effect=missing)
         self.assertEqual(result["returncode"], 0)
@@ -246,6 +261,136 @@ class StressTestRssTests(unittest.TestCase):
         self.assertEqual(result["rss_exit_race_count"], 1)
         self.assertEqual(result["rss_measurement_status"], "success")
         self.assertTrue(result["rss_measurement_success"])
+
+    def test_terminal_zero_requires_empty_address_space_same_zombie_and_immediate_exit(self):
+        proc = FakePopen([None, None, 0])
+        process = FakeProcess([250, SimpleNamespace(rss=0, vms=0)],
+                              status=psutil.STATUS_ZOMBIE)
+        # Exercise psutil explicitly on every runner, including Linux.
+        with (
+            mock.patch.object(stress_test.psutil, "Process", return_value=process),
+            mock.patch.object(stress_test.subprocess, "Popen", return_value=proc),
+            mock.patch.object(stress_test.time, "sleep"),
+        ):
+            result = stress_test._measure_with_psutil(["fake-child"], 0)
+        self.assertEqual(result["peak_rss_bytes"], 250)
+        self.assertEqual(result["rss_valid_sample_count"], 1)
+        self.assertEqual(result["rss_failed_sample_count"], 0)
+        self.assertEqual(result["rss_exit_race_count"], 1)
+        self.assertEqual(result["rss_exit_race_reasons"], {"terminal_zero": 1})
+        self.assertTrue(result["overall_success"])
+        self.assertFalse(proc.waited)
+
+    def test_live_or_inconclusive_zero_stays_failed_even_if_child_exits_next(self):
+        cases = (
+            (SimpleNamespace(rss=0, vms=4096), psutil.STATUS_ZOMBIE, [None, None, 0]),
+            (SimpleNamespace(rss=0, vms=0), psutil.STATUS_RUNNING, [None, None, 0]),
+            (SimpleNamespace(rss=0, vms=0), psutil.STATUS_ZOMBIE, [None, None, None, 0]),
+            (SimpleNamespace(rss=0, vms=False), psutil.STATUS_ZOMBIE, [None, None, 0]),
+            (SimpleNamespace(rss=-1, vms=0), psutil.STATUS_ZOMBIE, [None, None, 0]),
+            (SimpleNamespace(rss=0, vms=0), psutil.NoSuchProcess(12345), [None, None, 0]),
+        )
+        for memory, status, polls in cases:
+            with self.subTest(memory=memory, status=status):
+                proc = FakePopen(polls)
+                result, _ = self.run_fake(proc, FakeProcess([250, memory], status=status))
+                self.assertEqual(result["peak_rss_bytes"], 250)
+                self.assertEqual(result["rss_failed_sample_count"], 1)
+                self.assertEqual(result["rss_exit_race_count"], 0)
+                self.assertEqual(result["rss_measurement_status"], "partial")
+                self.assertFalse(result["overall_success"])
+                self.assertFalse(proc.waited)
+
+    def test_only_terminal_zero_is_unavailable_not_success(self):
+        proc = FakePopen([None, 0])
+        result, _ = self.run_fake(proc, FakeProcess(
+            [SimpleNamespace(rss=0, vms=0)], status=psutil.STATUS_ZOMBIE))
+        self.assertIsNone(result["peak_rss_bytes"])
+        self.assertEqual(result["rss_exit_race_count"], 1)
+        self.assertEqual(result["rss_measurement_status"], "unavailable")
+        self.assertFalse(result["overall_success"])
+
+    def test_identity_mismatch_is_not_an_exit_race(self):
+        for process in (FakeProcess([250], identity=False), FakeProcess([250], pid=999)):
+            proc = FakePopen([None, 0])
+            result, _ = self.run_fake(proc, process)
+            self.assertEqual(result["rss_failed_sample_count"], 1)
+            self.assertEqual(result["rss_exit_race_count"], 0)
+            self.assertIn("identity changed", result["rss_failure_reasons"]["ValueError"]["example"])
+            self.assertFalse(result["overall_success"])
+
+    def test_terminal_status_access_denied_stays_failed(self):
+        proc = FakePopen([None, None, 0])
+        result, _ = self.run_fake(proc, FakeProcess(
+            [250, SimpleNamespace(rss=0, vms=0)], status=psutil.AccessDenied(12345)))
+        self.assertEqual(result["rss_failed_sample_count"], 1)
+        self.assertIn("AccessDenied", result["rss_failure_reasons"])
+        self.assertEqual(result["rss_exit_race_count"], 0)
+        self.assertFalse(result["overall_success"])
+
+    def test_no_such_process_with_later_normal_exit_is_not_a_confirmed_race(self):
+        proc = FakePopen([None, None, 0])
+        result, _ = self.run_fake(proc, FakeProcess([psutil.NoSuchProcess(proc.pid)]))
+        self.assertEqual(result["rss_failed_sample_count"], 1)
+        self.assertEqual(result["rss_exit_race_count"], 0)
+        self.assertFalse(result["overall_success"])
+        self.assertFalse(proc.waited)
+
+    def test_no_such_process_for_another_pid_is_not_an_exit_race(self):
+        proc = FakePopen([None, 0])
+        result, _ = self.run_fake(proc, FakeProcess([psutil.NoSuchProcess(999)]))
+        self.assertEqual(result["rss_failed_sample_count"], 1)
+        self.assertEqual(result["rss_exit_race_count"], 0)
+        self.assertFalse(result["overall_success"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and hasattr(os, "WNOWAIT"),
+                         "Linux waitid WNOWAIT is required")
+    def test_real_linux_terminal_zero_snapshot(self):
+        # Hold the real child alive for one sample; then observe the same
+        # exited child without reaping it inside the next memory_info call.
+        # This deterministically reproduces the poll -> exit -> memory race.
+        with (
+            stress_test.tempfile.TemporaryFile(mode="w+t") as out,
+            stress_test.tempfile.TemporaryFile(mode="w+t") as err,
+        ):
+            child = subprocess.Popen([sys.executable, "-c",
+                                      "import sys; print('ready', flush=True); sys.stdin.read()"],
+                                     stdin=subprocess.PIPE, stdout=out, stderr=err)
+            real_memory_info = psutil.Process.memory_info
+            samples = []
+            def sample(process):
+                if samples:
+                    child.stdin.close()
+                    limit = time.monotonic() + 5
+                    while os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is None:
+                        if time.monotonic() >= limit:
+                            raise TimeoutError("child did not reach terminal state")
+                        time.sleep(0.005)
+                    self.assertEqual(process.status(), psutil.STATUS_ZOMBIE)
+                memory = real_memory_info(process)
+                samples.append((memory.rss, memory.vms))
+                return memory
+            try:
+                ready_limit = time.monotonic() + 5
+                while b"ready" not in os.pread(out.fileno(), 64, 0):
+                    if time.monotonic() >= ready_limit:
+                        raise TimeoutError("child did not become ready")
+                    time.sleep(0.005)
+                with mock.patch.object(psutil.Process, "memory_info", autospec=True, side_effect=sample):
+                    result = stress_test._sample_child(child, ["real-child"], 0.01,
+                                                       time.monotonic() + 10, 10, out, err)
+                self.assertGreater(samples[0][0], 0)
+                self.assertEqual(samples[-1], (0, 0))
+                self.assertEqual(result["rss_exit_race_reasons"], {"terminal_zero": 1})
+                self.assertEqual(result["rss_failed_sample_count"], 0)
+                self.assertTrue(result["overall_success"])
+                print("RSS_TERMINAL_ZERO_PROBE " + json.dumps({
+                    "samples_rss_vms": samples, "returncode": result["returncode"],
+                    "exit_races": result["rss_exit_race_reasons"]}), flush=True)
+            finally:
+                if not child.stdin.closed:
+                    child.stdin.close()
+                stress_test._terminate_and_reap(child)
 
     def test_other_psutil_errors_are_recorded_not_suppressed(self):
         proc = FakePopen([None, 0])
@@ -361,6 +506,17 @@ _OUTPUT_CASES = (
 )
 
 
+def _output_summary(value):
+    encoded = value.encode("utf-8")
+    return {"length_bytes": len(encoded), "sha256": hashlib.sha256(encoded).hexdigest(),
+            "preview": value[:160]}
+
+
+def _rss_diagnostic(result):
+    return {key: _output_summary(value) if key in ("stdout", "stderr") else value
+            for key, value in result.items()}
+
+
 def _output_probe(case):
     large_out = "0123456789abcdef" * 65536
     large_err = "fedcba9876543210" * 65536
@@ -454,19 +610,20 @@ def _output_probe(case):
             assert error == "TimeoutExpired", error
         else:
             result = stress_test._measure_with_psutil(command, 0.01)
-            assert result["stdout"] == expected_out, (case, len(result["stdout"]))
-            assert result["stderr"] == expected_err, (case, len(result["stderr"]))
-            assert result["returncode"] == exit_code, result["returncode"]
-            assert result["process_success"] == (exit_code == 0), result
-            assert result["rss_failed_sample_count"] == 0, result
+            diagnostic = _rss_diagnostic(result)
+            assert result["stdout"] == expected_out, (case, diagnostic, _output_summary(expected_out))
+            assert result["stderr"] == expected_err, (case, diagnostic, _output_summary(expected_err))
+            assert result["returncode"] == exit_code, diagnostic
+            assert result["process_success"] == (exit_code == 0), diagnostic
+            assert result["rss_failed_sample_count"] == 0, diagnostic
             if case == "fast-exit":
-                assert result["rss_measurement_status"] in ("success", "unavailable"), result
+                assert result["rss_measurement_status"] in ("success", "unavailable"), diagnostic
             else:
-                assert result["rss_measurement_success"], result
-                assert result["peak_rss_bytes"] > 0, result
-                assert result["rss_valid_sample_count"] >= 1, result
+                assert result["rss_measurement_success"], diagnostic
+                assert result["peak_rss_bytes"] > 0, diagnostic
+                assert result["rss_valid_sample_count"] >= 1, diagnostic
             if case == "long-running":
-                assert result["rss_valid_sample_count"] >= 2, result
+                assert result["rss_valid_sample_count"] >= 2, diagnostic
 
     assert len(children) == 1, children
     assert children[0].poll() is not None, "child was not reaped"
@@ -486,6 +643,7 @@ def _output_probe(case):
         "seconds": round(time.monotonic() - started, 4),
         "rss_status": result["rss_measurement_status"] if result else "exception",
         "rss_samples": result["rss_valid_sample_count"] if result else None,
+        "rss_diagnostic": _rss_diagnostic(result) if result else None,
         "error": error,
         "child_reaped": True,
         "files_closed": True,
@@ -515,9 +673,19 @@ class StressTestOutputTests(unittest.TestCase):
                 self.run_probe(case)
 
     def test_repeated_large_output_cleanup(self):
-        for repetition in range(3):
-            with self.subTest(repetition=repetition):
-                self.run_probe("large-both")
+        for case in ("large-both", "large-stderr", "long-running", "utf8"):
+            for repetition in range(3):
+                with self.subTest(case=case, repetition=repetition):
+                    self.run_probe(case)
+
+    def test_failure_diagnostics_are_bounded_but_keep_hash_and_length(self):
+        output = "0123456789abcdef" * 65536
+        diagnostic = _rss_diagnostic({"stdout": output, "stderr": output,
+                                      "rss_failed_sample_count": 1, "peak_rss_bytes": 4096})
+        self.assertEqual(diagnostic["stdout"]["length_bytes"], 1048576)
+        self.assertEqual(diagnostic["stderr"]["sha256"], hashlib.sha256(output.encode()).hexdigest())
+        self.assertEqual(diagnostic["rss_failed_sample_count"], 1)
+        self.assertLess(len(json.dumps(diagnostic)), 1024)
 
 
 if __name__ == "__main__":

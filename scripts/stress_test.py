@@ -30,15 +30,29 @@ def _rss_sample_error(value):
 
 
 def _confirm_process_exit(proc):
-    """Confirm a psutil NoSuchProcess race even if Popen.poll() lags behind."""
-    if proc.poll() is not None:
-        return True
+    """Require contemporaneous child-exit evidence; never wait for a later exit."""
+    return proc.poll() is not None
+
+
+def _terminal_zero_sample(proc, process, memory):
+    """Recognize an empty address space of the same unreaped zombie child.
+
+    An RSS-only zero, later normal exit, missing identity, or inconclusive
+    status is insufficient. Check identity and zombie state before poll()
+    reaps the child. The memory and status APIs are separate observations;
+    require both zero RSS and zero VMS from the same memory snapshot.
+    """
+    vms = getattr(memory, "vms", None)
+    if type(memory.rss) is not int or memory.rss != 0 or type(vms) is not int or vms != 0:
+        return False
     try:
-        proc.wait(timeout=0.25)
-    except subprocess.TimeoutExpired:
-        # Catch an exit that happened just as the bounded wait expired.
-        return proc.poll() is not None
-    return proc.returncode is not None
+        if (process.pid != proc.pid or not process.is_running()
+                or process.status() != psutil.STATUS_ZOMBIE):
+            return False
+    except psutil.NoSuchProcess:
+        # The zero was observed but its terminal identity was not established.
+        return False
+    return _confirm_process_exit(proc)
 
 
 def _terminate_and_reap(proc):
@@ -91,6 +105,7 @@ def _measure_linux(cmd):
         rss_failed_sample_count=0 if valid else 1,
         rss_failure_reasons=failure_reasons,
         rss_exit_race_count=0,
+        rss_exit_race_reasons={},
         rss_measurement_status="success" if valid else "failed",
         rss_measurement_success=valid,
         rss_measurement_note="" if valid else "Linux getrusage returned an invalid RSS value",
@@ -126,15 +141,16 @@ def _sample_child(proc, cmd, sample_interval, deadline, timeout, stdout_file, st
     failed_sample_count = 0
     failure_reasons = {}
     exit_race_count = 0
+    exit_race_reasons = {}
     process = None
 
     try:
         try:
             process = psutil.Process(proc.pid)
         except psutil.NoSuchProcess as exc:
-            if _confirm_process_exit(proc):
-                # wait() also covers platforms where poll() briefly lags process exit.
+            if exc.pid == proc.pid and _confirm_process_exit(proc):
                 exit_race_count += 1
+                exit_race_reasons["no_such_process"] = 1
             else:
                 _record_rss_failure(failure_reasons, exc)
                 failed_sample_count += 1
@@ -150,18 +166,33 @@ def _sample_child(proc, cmd, sample_interval, deadline, timeout, stdout_file, st
                 raise subprocess.TimeoutExpired(cmd, timeout)
             if process is not None:
                 try:
-                    rss = process.memory_info().rss
+                    if process.pid != proc.pid or not process.is_running():
+                        # Distinguish a vanished process from an observable
+                        # replacement; PID reuse must not become an exit race.
+                        if process.pid == proc.pid:
+                            psutil.Process(proc.pid)  # May raise NoSuchProcess.
+                        _record_rss_failure(failure_reasons, ValueError("RSS process identity changed"))
+                        failed_sample_count += 1
+                        process = None
+                        continue
+                    memory = process.memory_info()
+                    rss = memory.rss
                     error = _rss_sample_error(rss)
                     if error is None:
                         peak = rss if peak is None else max(peak, rss)
                         valid_sample_count += 1
+                    elif _terminal_zero_sample(proc, process, memory):
+                        exit_race_count += 1
+                        exit_race_reasons["terminal_zero"] = exit_race_reasons.get("terminal_zero", 0) + 1
+                        break
                     else:
                         _record_rss_failure(failure_reasons, error)
                         failed_sample_count += 1
                 except psutil.NoSuchProcess as exc:
-                    if _confirm_process_exit(proc):
+                    if exc.pid == proc.pid and _confirm_process_exit(proc):
                         # Normal exit race: psutil saw exit before Popen.poll().
                         exit_race_count += 1
+                        exit_race_reasons["no_such_process"] = exit_race_reasons.get("no_such_process", 0) + 1
                         break
                     _record_rss_failure(failure_reasons, exc)
                     failed_sample_count += 1
@@ -207,6 +238,7 @@ def _sample_child(proc, cmd, sample_interval, deadline, timeout, stdout_file, st
         "rss_failed_sample_count": failed_sample_count,
         "rss_failure_reasons": failure_reasons,
         "rss_exit_race_count": exit_race_count,
+        "rss_exit_race_reasons": exit_race_reasons,
         "rss_measurement_status": status,
         "rss_measurement_success": status == "success",
         "rss_measurement_note": note,

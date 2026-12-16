@@ -124,7 +124,7 @@ jobs:
               'tests/test_stress_test.py',
               '.github/workflows/release-3platform.yml',
           }
-          rss_ci = event_name not in ('push', 'pull_request')
+          rss_ci = event_name not in ('push', 'pull_request') or os.environ['SPARAMVIEW_VERSION'] == '1.4.8'
           try:
               if event_name in ('push', 'pull_request') and base and set(base) != {'0'}:
                   changed = {p.decode('utf-8') for p in git('diff', '--name-only', '--no-renames', '-z', base, 'HEAD').split(b'\0') if p}
@@ -1327,8 +1327,18 @@ jobs:
 
   release:
     name: Publish three-platform release
-    if: needs.prepare.outputs.full_ci == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [prepare, quality, windows, windows-arm64-native, macos-arm64, release-codeql, audit022-linux-gui]
+    # Preserve older maintenance routing while requiring the entire RSS matrix
+    # for v1.4.8. An explicit status function prevents a legacy skipped RSS
+    # job from implicitly skipping a valid older release.
+    if: >-
+      ${{ !cancelled() && needs.prepare.outputs.full_ci == 'true' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          needs.prepare.result == 'success' && needs.quality.result == 'success' &&
+          needs.windows.result == 'success' && needs.windows-arm64-native.result == 'success' &&
+          needs.macos-arm64.result == 'success' && needs.release-codeql.result == 'success' &&
+          needs.audit022-linux-gui.result == 'success' &&
+          (needs.prepare.outputs.version != '1.4.8' || needs.rss-measurement.result == 'success') }}
+    needs: [prepare, quality, windows, windows-arm64-native, macos-arm64, release-codeql, audit022-linux-gui, rss-measurement]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -439,6 +439,77 @@ class ReleaseSafety(unittest.TestCase):
                 publisher.main()
             gh.assert_not_called()
 
+    def test_032_16b_rss_gate_exact_matrix_and_identity(self):
+        jobs = [dict(name=name, status="completed", conclusion="success", run_id=42,
+                     head_sha="a"*40, run_attempt=1, html_url="https://example.invalid")
+                for name in publisher.RSS_REQUIRED_JOBS]
+        self.assertEqual(set(publisher.require_rss_gates(jobs, 42, "a"*40, 1)),
+                         set(publisher.RSS_REQUIRED_JOBS))
+        for index, job in enumerate(jobs):
+            for changes in ({"conclusion": "failure"}, {"conclusion": "cancelled"},
+                            {"conclusion": "skipped"}, {"conclusion": None},
+                            {"status": "in_progress"}, {"run_id": 43},
+                            {"head_sha": "b"*40}, {"run_attempt": 2}):
+                with self.subTest(job=job["name"], changes=changes):
+                    bad = [dict(j) for j in jobs]
+                    bad[index].update(changes)
+                    with self.assertRaisesRegex(RuntimeError, "Required RSS gate"):
+                        publisher.require_rss_gates(bad, 42, "a"*40, 1)
+            with self.assertRaisesRegex(RuntimeError, "Required RSS gate"):
+                publisher.require_rss_gates(jobs[:index]+jobs[index+1:], 42, "a"*40, 1)
+        with self.assertRaisesRegex(RuntimeError, "duplicated"):
+            publisher.require_rss_gates(jobs + [jobs[0]], 42, "a"*40, 1)
+
+    def test_032_16b_both_publisher_paths_block_before_package_or_remote_write(self):
+        existing_names = ["Version and release consistency", "Core quality gates", "Windows x64",
+                          "Windows ARM64", "Native Windows ARM64 packaged-binary gate",
+                          "macOS Apple Silicon arm64", "Original 019 Linux GUI and export replay"]
+        existing_jobs = [dict(name=n, conclusion="success", html_url="https://example.invalid")
+                         for n in existing_names]
+        with tempfile.TemporaryDirectory() as folder:
+            event_path = Path(folder)/"event.json"
+            event_path.write_text(json.dumps({"pull_request": {"head": {"sha": "b"*40}}}),
+                                  encoding="utf-8")
+            for candidate in (False, True):
+                env = dict(SPARAMVIEW_VERSION="1.4.8", GITHUB_SHA="a"*40,
+                           GITHUB_REPOSITORY="owner/repo", GITHUB_RUN_ID="42", GITHUB_RUN_ATTEMPT="1",
+                           GITHUB_EVENT_NAME="pull_request" if candidate else "push",
+                           GITHUB_REF="refs/pull/1/merge" if candidate else "refs/heads/main",
+                           GITHUB_BASE_REF="main", GITHUB_EVENT_PATH=str(event_path))
+                head = "b"*40 if candidate else "a"*40
+                rss = [dict(name=n, status="completed", conclusion="success", run_id=42,
+                            head_sha=head, run_attempt=1, html_url="https://example.invalid")
+                       for n in publisher.RSS_REQUIRED_JOBS]
+                with patch.dict(os.environ, env, clear=True), \
+                     patch.object(publisher.subprocess, "check_output", return_value="a"*40), \
+                     patch.object(publisher, "gh") as gh:
+                    for index in range(len(rss)):
+                        for conclusion in ("failure", "cancelled", "skipped", None):
+                            bad = [dict(j) for j in rss]
+                            bad[index]["conclusion"] = conclusion
+                            with self.subTest(candidate=candidate, index=index, conclusion=conclusion):
+                                with patch.object(publisher, "api", side_effect=[None, None, {"jobs": existing_jobs+bad}]) as api:
+                                    with self.assertRaisesRegex(RuntimeError, "Required RSS gate"):
+                                        publisher.main(verify_candidate=candidate)
+                                    self.assertEqual(api.call_count, 3)
+                        with patch.object(publisher, "api", side_effect=[None, None, {"jobs": existing_jobs+rss[:index]+rss[index+1:]}]):
+                            with self.assertRaisesRegex(RuntimeError, "Required RSS gate"):
+                                publisher.main(verify_candidate=candidate)
+                    for field, value in (("run_id", 41), ("head_sha", "c"*40), ("run_attempt", 2)):
+                        bad = [dict(j) for j in rss]
+                        bad[0][field] = value
+                        with patch.object(publisher, "api", side_effect=[None, None, {"jobs": existing_jobs+bad}]):
+                            with self.assertRaisesRegex(RuntimeError, "Required RSS gate"):
+                                publisher.main(verify_candidate=candidate)
+                    # Stop deliberately at the next package step: proves the
+                    # exact successful RSS matrix permits existing verification,
+                    # without performing any publication or package mutation.
+                    with patch.object(publisher, "api", side_effect=[None, None, {"jobs": existing_jobs+rss}]), \
+                         patch.object(publisher.Path, "mkdir", side_effect=RuntimeError("package boundary")):
+                        with self.assertRaisesRegex(RuntimeError, "package boundary"):
+                            publisher.main(verify_candidate=candidate)
+                    gh.assert_not_called()
+
     def test_documentation_current_release_links_and_artifacts(self):
         """The release version cannot advance without synchronized user docs.
 

@@ -379,6 +379,42 @@ def require_022_release_qualification(version, receipt_path=None):
     except (KeyError,TypeError,ValueError,OSError) as error:
         raise RuntimeError('022 final qualification incomplete; v1.4.5 publication blocked: '+str(error)) from error
 
+RSS_REQUIRED_RELEASES = frozenset(("1.4.8",))
+RSS_REQUIRED_JOBS = tuple("Stress-test RSS regression (" + runner + ")" for runner in
+                          ("ubuntu-latest", "windows-latest", "macos-latest"))
+
+
+def require_rss_gates(jobs, run_id, head_sha, run_attempt):
+    """Require each exact RSS matrix job from the current run, attempt and head."""
+    gates = {}
+    for name in RSS_REQUIRED_JOBS:
+        matching = [job for job in jobs if job.get("name") == name]
+        if len(matching) != 1:
+            raise RuntimeError("Required RSS gate missing or duplicated: " + name)
+        job = matching[0]
+        if (job.get("status") != "completed" or job.get("conclusion") != "success"
+                or job.get("run_id") != run_id or job.get("head_sha") != head_sha
+                or job.get("run_attempt") != run_attempt):
+            raise RuntimeError("Required RSS gate did not succeed for exact run/commit/attempt: " + name)
+        gates[name] = dict(conclusion="success", url=job["html_url"])
+    return gates
+
+
+def rss_workflow_head(commit, verify_candidate):
+    # GitHub's PR job head_sha is the source branch SHA, not the synthetic
+    # merge checkout GITHUB_SHA (already checked independently in main).
+    if not verify_candidate:
+        return commit
+    try:
+        payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+        head = payload["pull_request"]["head"]["sha"]
+        if not isinstance(head, str) or len(head) != 40 or any(c not in "0123456789abcdef" for c in head):
+            raise ValueError("invalid PR head SHA")
+        return head
+    except (KeyError, TypeError, ValueError, OSError) as error:
+        raise RuntimeError("Cannot establish RSS candidate head identity") from error
+
+
 def main(*, verify_candidate=False):
     version, commit, repo = (os.environ[k] for k in
                              ('SPARAMVIEW_VERSION', 'GITHUB_SHA', 'GITHUB_REPOSITORY'))
@@ -426,6 +462,17 @@ def main(*, verify_candidate=False):
         if len(matching) != 1 or matching[0]['conclusion'] != 'success':
             raise RuntimeError('Required gate did not succeed: ' + name)
         gates[name] = dict(conclusion='success', url=matching[0]['html_url'])
+
+    if version in RSS_REQUIRED_RELEASES and not ci_only_maintenance:
+        try:
+            run_id = int(os.environ["GITHUB_RUN_ID"])
+            run_attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+            if run_id <= 0 or run_attempt <= 0:
+                raise ValueError("invalid run identity")
+        except (KeyError, ValueError) as error:
+            raise RuntimeError("Cannot establish RSS workflow run identity") from error
+        gates.update(require_rss_gates(jobs, run_id, rss_workflow_head(commit, verify_candidate),
+                                      run_attempt))
 
     if ci_only_maintenance:
         print('Validated repository-only maintenance of a published SParamView release. '
