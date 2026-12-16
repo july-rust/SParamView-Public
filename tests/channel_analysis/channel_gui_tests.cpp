@@ -43,6 +43,24 @@ void capture016(AnalysisWindow *window,const QString &name) {
   const auto original=window->size();
   window->resize(1024,768);
   QApplication::processEvents();
+  // Multi-view raster completion is asynchronous at every FFT size. Preserve
+  // the real screenshot evidence: do not capture a visible loading panel.
+  if(window->feature()==Feature::Eye) {
+    QElapsedTimer deadline;deadline.start();
+    const auto ready=[&] {
+      for(const auto *id:{"eyeResultGraph","eyeWaveformGraph","eyeResponseGraph"}) {
+        const auto *plot=window->findChild<QWidget *>(id);
+        if(plot && plot->isVisible() && !plot->visibleRegion().isEmpty() &&
+           !plot->property("eyeLiveRasterReady").toBool())return false;
+      }
+      return true;
+    };
+    while(!ready() && deadline.elapsed()<10000) {
+      QCoreApplication::processEvents(QEventLoop::AllEvents,30);
+      QThread::msleep(2);
+    }
+    check(ready(),"032_16A visible multi-view raster not ready for evidence");
+  }
   check(window->grab().save(QDir(path).filePath(name)),"016 actual GUI capture failed");
   window->resize(original);
   QApplication::processEvents();
@@ -1258,7 +1276,10 @@ int main(int argc, char **argv) {
       eyeScroll->ensureWidgetVisible(plot,0,0);
       check(pumpUntil([&]{return !plot->visibleRegion().isEmpty();}),
             "Multi-view plot cannot be reached by scrolling");
-      return paintedAxes(plot,view);
+      const auto axes=paintedAxes(plot,view);
+      check(plot->property("eyeLiveRasterReady").toBool(),
+            "032_16A visible multi-view plot did not use completed worker raster");
+      return axes;
     };
     const QString multiPngPath=ildDir.filePath("eye-multi.png");
     const QString multiCsvPath=ildDir.filePath("eye-multi.csv");

@@ -678,7 +678,7 @@ QImage renderEyePanel(const EyePanelSnapshot &snapshot, const ExportJob &job, Ey
   return result;
 }
 
-// High-FFT multi-view paints can otherwise occupy the GUI event loop while
+// Multi-view paints, including FFT 8192, can occupy the GUI event loop while
 // an export worker is running. Use the identical raster renderer and retain
 // just one in-flight request per widget; never publish an obsolete raster.
 struct EyeLiveKey {
@@ -779,7 +779,11 @@ protected:
     const QString language=sparamview::ui_language::code(sparamview::ui_language::current(this));
     const bool cacheable=data_ && !pixels.isEmpty() &&
         qint64(pixels.width())*pixels.height()<=(multi_?5:16)*1024*1024;
-    if(cacheable && asynchronousLive()) {
+    const bool asyncRaster=cacheable && asynchronousLive();
+    const bool trace=qEnvironmentVariableIsSet("SPARAMVIEW_EYE_PNG_TIMING");
+    QElapsedTimer paintClock;
+    if(trace)paintClock.start();
+    if(asyncRaster) {
       staticLayer_=QPixmap();
       drawLiveRaster(p);
     } else if(cacheable) {
@@ -816,6 +820,10 @@ protected:
       p.restore();
     }
     setProperty("eyePaintCount",++paintCount_);
+    if(trace && data_ && paintClock.nsecsElapsed()>=50000000)
+      qInfo().nospace()<<"032_16A_EYE_LIVE_PAINT fft="<<data_->fftLength
+        <<" view="<<view_<<" multi="<<multi_<<" async="<<asyncRaster
+        <<" paint_ms="<<paintClock.nsecsElapsed()/1e6;
   }
 private:
   void drawStaticPlot(QPainter &p) {
@@ -824,17 +832,19 @@ private:
     });
   }
   bool asynchronousLive() const {
-    return previewPool_ && multi_ && data_ && data_->fftLength>=32768;
+    return previewPool_ && multi_ && data_;
   }
   void invalidateLive() {
     liveKey_.reset();
     liveRaster_={};
+    setProperty("eyeLiveRasterReady",false);
   }
   EyeLiveKey liveKey() const { return {size(),devicePixelRatioF(),snapshot()}; }
   void drawLiveRaster(QPainter &p) {
     const auto key=liveKey();
     if(liveKey_ && *liveKey_==key && !liveRaster_.image.isNull()) {
       p.drawImage(QPointF(0,0),liveRaster_.image);
+      setProperty("eyeLiveRasterReady",true);
       if(liveRaster_.axesValid)
         recordPaintedAxes(this,key.plot.view,liveRaster_.axes[0],liveRaster_.axes[1],
                           liveRaster_.axes[2],liveRaster_.axes[3]);
@@ -842,6 +852,7 @@ private:
     }
     if(liveKey_ || !liveRaster_.image.isNull()) invalidateLive();
     clearPaintedAxes(this);
+    setProperty("eyeLiveRasterReady",false);
     p.fillRect(rect(),palette().base());
     p.setPen(palette().text().color());
     p.drawText(rect(),Qt::AlignCenter,sparamview::ui_language::textFor(this,QStringLiteral("Calculation running")));
