@@ -811,6 +811,11 @@ struct WorkspaceProbe {
    int failures=0;
    bool cancelEveryMapping=false;
    bool importGeometryOk=true;
+   bool sameNativeDialog=true;
+   bool cancelSignalReview=false;
+   QPointer<QDialog> signalPageDialog;
+   WId signalNativeId=0;
+   int transitions=0, signalRejects=0;
    int boundedDialogs=0;
    QTimer mapping; mapping.setInterval(10);
    QObject::connect(&mapping,&QTimer::timeout,&w,[&]{
@@ -832,12 +837,22 @@ struct WorkspaceProbe {
      }
      if(d->objectName()=="signalTypeDetectionDialog"){
        mapping03217a::Scope timing("test_signal_dialog_response");
+       if(cancelSignalReview) {
+         ++signalRejects;
+         d->reject();
+         return;
+       }
+       signalPageDialog=d;
+       signalNativeId=d->winId();
        auto *selector=d->findChild<QComboBox*>("signalTypeSelector");
        if(selector)selector->setCurrentIndex(selector->findData(d->windowTitle().contains("mixed-size")?"Single-ended":"Differential"));
        auto *buttons=d->findChild<QDialogButtonBox*>();
        if(buttons && buttons->button(QDialogButtonBox::Ok))buttons->button(QDialogButtonBox::Ok)->click();
      }else if(d->objectName()=="channelMappingDialog"){
        const auto title=d->windowTitle();
+       sameNativeDialog &= signalPageDialog && signalPageDialog.data()==d && signalNativeId==d->winId();
+       signalPageDialog.clear();
+       ++transitions;
        reviewed<<title;
        if(cancelEveryMapping || title.contains("skip")){mapping03217a::Scope timing("test_mapping_reject");d->reject();return;}
        mapping03217a::Scope timing("test_mapping_edit_and_accept");
@@ -874,9 +889,12 @@ struct WorkspaceProbe {
            mapping03217a::lastCount("updateActiveTouchstoneTitle")==3 &&
            mapping03217a::lastCount("rebuildChannels")==3 &&
            mapping03217a::lastCount("refreshAnalysisContext")==3 &&
-           mapping03217a::lastCount("revision_currentIndexChanged_inclusive")==0,
+           mapping03217a::lastCount("revision_currentIndexChanged_inclusive")==0 &&
+           mapping03217a::lastCount("mapping_page_transition")==4 &&
+           mapping03217a::lastCount("dialog_exec_inclusive")==4,
            "032_17A revision refresh count or trace integrity failed");
    }
+   check(sameNativeDialog && transitions==4,"032_17A two-step import recreated its native dialog");
    check(importGeometryOk && boundedDialogs>=4,"Import dialog frame or footer escaped screen work area");
    check(reviewed.size()==4 && reviewed[0].contains("first") && reviewed[1].contains("skip") &&
          reviewed[2].contains("last") && reviewed[3].contains("mixed-size") && failures==1,
@@ -897,13 +915,26 @@ struct WorkspaceProbe {
    if(qEnvironmentVariableIsSet("SPARAMVIEW_MAPPING_TRACE"))
      check(mapping03217a::lastDropped==0 &&
            mapping03217a::lastCount("revision_registration_inclusive")==0 &&
-           mapping03217a::lastCount("revision_refresh")==0,
+           mapping03217a::lastCount("revision_refresh")==0 &&
+           mapping03217a::lastCount("mapping_page_transition")==2 &&
+           mapping03217a::lastCount("dialog_exec_inclusive")==2,
            "032_17A cancelled mapping unexpectedly registered/refreshed a revision");
+   check(sameNativeDialog && transitions==6,"032_17A cancel path recreated its native dialog");
    check(importGeometryOk,"Repeated import dialog escaped screen work area");
    check(reviewed.size()==2 && w.revisions.size()==beforeCancelledBatch &&
          sparamview::preferences::workingDirectory()==beforeDirectory,
          "All-cancelled batch registered a revision or changed preferences");
    cancelEveryMapping=false;
+   // Reject the first page itself; no mapping page or workspace mutation
+   // may occur, including when the deferred Continue machinery is present.
+   cancelSignalReview=true;reviewed.clear();
+   mapping.start();w.openPaths({a,c});settle(w);mapping.stop();
+   cancelSignalReview=false;
+   check(signalRejects==2 && reviewed.isEmpty() && transitions==6 &&
+         w.revisions.size()==beforeCancelledBatch &&
+         sparamview::preferences::workingDirectory()==beforeDirectory &&
+         w.revisionBox->currentIndex()==2 && w.analysisWindows->context().activeSource==2,
+         "032_17A signal-page rejection changed the workspace or entered mapping");
    // Real import task, not mapping-dialog rejection. Use a unique synthetic
    // multiport source and verify cancellation cannot register either batch item.
    {

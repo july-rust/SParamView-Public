@@ -218,7 +218,8 @@ private:
   void editMapping();
   bool confirmMapping(Revision &);
   void openNextPath(QStringList, bool);
-  bool reviewSignalType(Revision &);
+  void configureSignalTypeReview(Revision &, QDialog &, QWidget *, std::function<void(QString)>);
+  void configureMappingDialog(Revision &, QDialog &, QWidget *);
   void chooseTerminations();
   void importMapping();
   void exportMapping();
