@@ -628,6 +628,11 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+      - name: Qualify Eye CSV and PNG responsiveness on exact x64 QA binaries
+        if: matrix.arch == 'x64' && needs.prepare.outputs.version == '1.4.8'
+        run: |
+          ./tests/qualify_eye_export_03216a.ps1 -Bundle 'dist/SParamView-Windows-x64' -Evidence 'validation-windows-x64/03216a-export' -Platforms @('offscreen','windows')
+
       - name: Compare official and candidate QA navigation on native Windows x64
         if: matrix.arch == 'x64' && (github.head_ref == 'fix/022-audit-remediation' || needs.prepare.outputs.version == '1.4.5')
         env:
@@ -788,6 +793,11 @@ jobs:
         run: |
           python tests/audit022/benchmark_native_navigation.py windows candidate '${{ needs.prepare.outputs.version }}' ARM64 "$env:RUNNER_TEMP/native-arm64-v${{ needs.prepare.outputs.version }}/navigation-paired"
           if ($LASTEXITCODE -ne 0) { throw 'Native paired ARM64 benchmark failed' }
+
+      - name: Qualify Eye CSV and PNG responsiveness on exact native ARM64 QA binaries
+        if: always() && needs.prepare.outputs.version == '1.4.8'
+        run: |
+          ./tests/qualify_eye_export_03216a.ps1 -Bundle 'bundle' -Evidence "$env:RUNNER_TEMP/native-arm64-v${{ needs.prepare.outputs.version }}/03216a-export" -Platforms @('offscreen')
 
       - name: Upload native ARM64 validation evidence
         if: always()

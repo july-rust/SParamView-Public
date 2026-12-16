@@ -1248,9 +1248,11 @@ struct WorkspaceProbe {
    check(savedUi["group"].toString()=="All groups" && savedUi["aggressor"].toString()=="AUTO (same group)",
          "Localized project persisted translated sentinel");
    w.findChild<QAction *>("uiLanguage_en")->trigger();
-   // Hold an actual PNG save immediately before authorization. Both the
-   // existing held numerical snapshot and this independent job must survive
-   // safe retirement without overwriting the old destination.
+   // The default remains the original PNG qualification. The same real
+   // File New/Exit paths are also exercised by the CSV-specific QA invocation.
+   const bool csvLifecycle=qEnvironmentVariableIsSet("SPARAMVIEW_EYE_EXPORT_LIFECYCLE_CSV");
+   // Hold an export immediately before authorization while the independent
+   // verified numerical snapshot is retired safely.
    struct ExportGate {
      std::atomic_bool arrived{false},release{false},callback{false};
    };
@@ -1259,16 +1261,18 @@ struct WorkspaceProbe {
      ~ReleaseExport(){gate->release.store(true);}
    };
    auto holdExport=[&](const QString &path,const std::shared_ptr<ExportGate> &gate) {
-     check(eye->startEyePngExport(path,[gate](const si::gui::ExportOutcome &){gate->callback.store(true);},
-       [gate](si::gui::ExportStage stage) {
+     const auto callback=[gate](const si::gui::ExportOutcome &){gate->callback.store(true);};
+     const auto probe=[gate](si::gui::ExportStage stage) {
          if(stage!=si::gui::ExportStage::BeforeCommit)return;
          gate->arrived.store(true);
          QElapsedTimer deadline;deadline.start();
          while(!gate->release.load() && deadline.elapsed()<12000)QThread::msleep(2);
-       }),"032_15 integrated held PNG request failed");
+       };
+     check(csvLifecycle?eye->startEyeCsvExport(path,callback,probe):
+                        eye->startEyePngExport(path,callback,probe),"Integrated held Eye export request failed");
      waitForExport([&]{return gate->arrived.load();});
    };
-   const auto newPng=write("03215-new-existing.png","ORIGINAL NEW TARGET");
+   const auto newPng=write(csvLifecycle?"03216a-new-existing.csv":"03215-new-existing.png","ORIGINAL NEW TARGET");
    const auto newBytes=read(newPng);
    auto newGate=std::make_shared<ExportGate>();
    ReleaseExport releaseNew{newGate};
@@ -1315,7 +1319,7 @@ struct WorkspaceProbe {
          !manager.existingWindow(Feature::Eye),
          "New removed cache before held source worker released");
    newGate->release.store(true);
-   gui03213::measure("integrated_eye_png_new_drain",[&]{
+   gui03213::measure(csvLifecycle?"integrated_eye_csv_new_drain":"integrated_eye_png_new_drain",[&]{
      waitForExport([&]{return !manager.scheduler().exportRunning();});
    });
    check(!newGate->callback.load() && read(newPng)==newBytes,
@@ -1344,18 +1348,18 @@ struct WorkspaceProbe {
    exercise(1);
    check(unexpectedModal.isEmpty(),"Unexpected modal during integrated workflow");
    w.dirty=false;
-   const auto exitPng=write("03215-exit-existing.png","ORIGINAL EXIT TARGET");
+   const auto exitPng=write(csvLifecycle?"03216a-exit-existing.csv":"03215-exit-existing.png","ORIGINAL EXIT TARGET");
    const auto exitBytes=read(exitPng);
    auto exitGate=std::make_shared<ExportGate>();
    ReleaseExport releaseExit{exitGate};
    holdExport(exitPng,exitGate);
    auto *exitAction=w.findChild<QAction *>("exitApplicationAction");
    check(exitAction,"032_15 actual File Exit action missing");
-   gui03213::measure("integrated_eye_png_exit",[&]{exitAction->trigger();});
+   gui03213::measure(csvLifecycle?"integrated_eye_csv_exit":"integrated_eye_png_exit",[&]{exitAction->trigger();});
    check(!w.isVisible() && !manager.existingWindow(Feature::Eye) && unexpectedModal.isEmpty(),
          "032_15 actual File Exit did not retire Eye");
    exitGate->release.store(true);
-   gui03213::measure("integrated_eye_png_exit_drain",[&]{
+   gui03213::measure(csvLifecycle?"integrated_eye_csv_exit_drain":"integrated_eye_png_exit_drain",[&]{
      waitForExport([&]{return !manager.scheduler().exportRunning();});
    });
    check(!exitGate->callback.load() && read(exitPng)==exitBytes,
@@ -1363,6 +1367,7 @@ struct WorkspaceProbe {
    modalGuard.stop();
    check(QFileInfo(saved).isFile(),"Workspace lifecycle removed saved project");
    {auto p=sparamview::preferences::store();p.remove("workspace/v1/lastDirectory");p.sync();}
+   if(csvLifecycle)std::cout<<"032_16A_CSV_FILE_NEW_EXIT_PASS"<<std::endl;
    stage("012_49 integrated application workflow passed");
  }
  static void languageMenuQualification() {

@@ -1438,6 +1438,25 @@ int main(int argc, char **argv) {
       originalFile.close();
       manager.setProtectedPaths(originalPaths);
       done->reset();arrived->store(false);release->store(false);
+      const auto latePath=ildDir.filePath("eye-csv-authorized.csv");
+      const auto authorized=[arrived,release](ExportStage stage) {
+        if(stage!=ExportStage::CommitAuthorized)return;
+        arrived->store(true);
+        QElapsedTimer deadline;deadline.start();
+        while(!release->load() && deadline.elapsed()<3000)QThread::msleep(2);
+      };
+      gui03213::Sample lateSample("eye_csv_commit_authorized_cancel");
+      check(eyeAnalysisWindow->startEyeCsvExport(latePath,callback,authorized),"032_16A late cancellation request");
+      check(pumpUntil([&]{return arrived->load();},15000),"032_16A commit authorization gate");
+      eyeAnalysisWindow->cancelEyeExport();
+      release->store(true);
+      check(pumpUntil([&]{return done->has_value();},15000) &&
+            (*done)->status==ExportStatus::Saved,"032_16A authorized commit reported cancellation");
+      lateSample.finish();
+      QFile lateFile(latePath);
+      check(lateFile.open(QIODevice::ReadOnly) && lateFile.readAll()==original,"032_16A authorized CSV output changed");
+      lateFile.close();
+      done->reset();arrived->store(false);release->store(false);
       check(eyeAnalysisWindow->startEyePngExport(pngPath,callback,gate),"032_16A PNG cross-format request");
       check(pumpUntil([&]{return arrived->load();},15000),"032_16A PNG before commit");
       check(!eyeAnalysisWindow->startEyeCsvExport(csvPath,callback),"032_16A CSV accepted during PNG");
@@ -2262,7 +2281,37 @@ int main(int argc, char **argv) {
                 multiGrid.text("SourceSHA256")==QString::fromStdString(originalSha),"032_15 multi-grid identity");
           eyeView->setCurrentIndex(0);
         }
-        baud->setValue(c.rateGbps+0.1);
+        // Hold a CSV across a same-input recalculation: the immutable
+        // accepted result must remain the file's sole source of provenance.
+        if(c.fft==65536 && c.samples==128 && !c.automatic) {
+          const auto heldPath=ildDir.filePath("03216a-recalculated.csv");
+          auto arrived=std::make_shared<std::atomic_bool>(false);
+          auto release=std::make_shared<std::atomic_bool>(false);
+          auto done=std::make_shared<std::optional<ExportOutcome>>();
+          const auto gate=[arrived,release](ExportStage stage) {
+            if(stage!=ExportStage::BeforeCommit)return;
+            arrived->store(true);
+            QElapsedTimer deadline;deadline.start();
+            while(!release->load() && deadline.elapsed()<5000)QThread::msleep(2);
+          };
+          const auto callback=[done](const ExportOutcome &o){*done=o;};
+          check(eyeAnalysisWindow->startEyeCsvExport(heldPath,callback,gate),"032_16A held CSV request");
+          check(pumpUntil([&]{return arrived->load();},15000),"032_16A held CSV gate");
+          eyeAnalysisWindow->runButton()->click();
+          release->store(true);
+          check(pumpUntil([&]{return done->has_value() && manager.scheduler().inFlight()==0;},20000) &&
+                (*done)->status==ExportStatus::Saved && readBytes(heldPath)==bytes,
+                "032_16A recalculation changed accepted CSV snapshot");
+          check(eyeAnalysisWindow->status()==S::Warning,"032_16A recalculation recovery");
+          done->reset();arrived->store(false);release->store(false);
+          check(eyeAnalysisWindow->startEyeCsvExport(heldPath,callback,gate),"032_16A settings invalidation request");
+          check(pumpUntil([&]{return arrived->load();},15000),"032_16A settings invalidation gate");
+          baud->setValue(c.rateGbps+0.1);
+          release->store(true);
+          check(pumpUntil([&]{return done->has_value();},15000) &&
+                (*done)->status==ExportStatus::Cancelled && readBytes(heldPath)==bytes,
+                "032_16A settings invalidation changed original CSV");
+        } else baud->setValue(c.rateGbps+0.1);
         check(eyeAnalysisWindow->status()==S::Stale &&
               !saveEyeCsv(eyeAnalysisWindow,csv) && !saveEyePng(eyeAnalysisWindow,png) &&
               readBytes(csv)==bytes && readBytes(png)==pngBytes,
