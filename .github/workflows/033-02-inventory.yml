@@ -12,4 +12,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/code-scanning/alerts?ref=refs/heads/main&state=open&tool_name=CodeQL&per_page=100" --jq '.[]|select(.rule.id=="cpp/path-injection")|[.number,.most_recent_instance.commit_sha,.most_recent_instance.location.path,.most_recent_instance.location.start_line]|@tsv'
+          gh api --paginate "repos/$GITHUB_REPOSITORY/code-scanning/alerts?ref=refs/heads/main&tool_name=CodeQL&per_page=100" --jq '.[]|select(.number as $n | [1060,1061,1071,1076,1080,1081,1082,1083,1084,1085] | index($n))|[.number,.state,.fixed_at,.most_recent_instance.commit_sha,.most_recent_instance.location.path,.most_recent_instance.location.start_line]|@tsv'
