@@ -1,7 +1,6 @@
-# Independent CodeQL analysis for integration and reusable release gate.
-# main already has a separate CodeQL Advanced workflow for C/C++, Python, Actions.
-# No product source or existing three-platform build/test CI is modified.
-name: CodeQL integration security and quality
+# The release caller owns main, pull requests and the weekly scan.
+# Keep its workflow path, this job ID and language categories stable.
+name: CodeQL security and quality
 
 on:
   workflow_call:
@@ -76,6 +75,7 @@ jobs:
         id: analyze
         uses: github/codeql-action/analyze@v4
         with:
+          wait-for-processing: true
           category: /language:${{ matrix.language }}
 
       # The GitHub connector cannot enumerate Code Scanning alerts.
@@ -189,4 +189,52 @@ jobs:
           if failures:
               raise SystemExit(f"CodeQL C++ extractor reported failed compiler invocations: {failures}")
           print(f"C++ extraction diagnostics PASS: all {len(tracked)} tracked C/C++ translation units extracted; no failed invocations.")
+          PY
+
+  verify-main:
+    name: Verify main CodeQL configuration
+    needs: codeql
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      security-events: read
+    steps:
+      - name: Check processed analyses and report open alerts separately
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/code-scanning"
+          gh api "$api/analyses?ref=refs/heads/main&tool_name=CodeQL&per_page=100" > scans.json
+          gh api --paginate --slurp "$api/alerts?ref=refs/heads/main&tool_name=CodeQL&state=open&per_page=100" > open.json
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, os
+          from collections import Counter
+          from pathlib import Path
+
+          sha = os.environ["GITHUB_SHA"]
+          key = ".github/workflows/release-3platform.yml:codeql"
+          expected = {"/language:" + lang for lang in ("actions", "python", "c-cpp")}
+          latest = {}
+          for scan in json.loads(Path("scans.json").read_text()):
+              if scan["commit_sha"] == sha:
+                  pair = (scan["analysis_key"], scan["category"])
+                  if pair not in latest or scan["id"] > latest[pair]["id"]:
+                      latest[pair] = scan
+          if set(latest) != {(key, category) for category in expected}:
+              raise SystemExit(f"Unexpected or missing CodeQL configuration for {sha}: {list(latest)}")
+          print(f"### CodeQL analyses for {sha}")
+          for (_, category), scan in sorted(latest.items()):
+              if scan["error"]:
+                  raise SystemExit(f"Processing error in analysis {scan['id']}")
+              print(f"- {category}: {scan['results_count']} results (analysis {scan['id']}, CodeQL {scan['tool']['version']})")
+          pages = json.loads(Path("open.json").read_text())
+          alerts = {a["number"]: a["most_recent_instance"] for page in pages for a in page}
+          print(f"### Open CodeQL alerts on main at query time: {len(alerts)}")
+          print("This is a live snapshot. Analysis success does not mean zero alerts.")
+          counts = Counter((a["commit_sha"], a["category"]) for a in alerts.values())
+          for (commit, category), count in sorted(counts.items()):
+              print(f"- {commit} {category}: {count}")
           PY
