@@ -1,0 +1,31 @@
+name: 033-01 read-only configuration comparison
+on:
+  push:
+    branches: [audit/033-01-config]
+permissions:
+  contents: read
+  security-events: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          api="repos/$GITHUB_REPOSITORY/code-scanning"
+          gh api "$api/analyses?ref=refs/heads/main&per_page=100" > analyses.json
+          gh api --paginate --slurp "$api/alerts?ref=refs/heads/main&per_page=100" > alerts.json
+          python3 - <<'PY'
+          import json, collections
+          for a in json.load(open("analyses.json")):
+              print("SCAN",a["commit_sha"][:9],a["created_at"],a["analysis_key"].split("/")[-1],a["category"],a["results_count"],a["tool"]["version"])
+          data=[a for page in json.load(open("alerts.json")) for a in page]
+          print("STATE",collections.Counter(a["state"] for a in data))
+          active=[a for a in data if a["state"]=="open"]
+          print("ACTIVE",collections.Counter((a["most_recent_instance"]["commit_sha"][:9],a["most_recent_instance"]["analysis_key"],a["most_recent_instance"]["category"]) for a in active))
+          print("RULES",collections.Counter(a["rule"]["id"] for a in active))
+          print("DATES",collections.Counter(a["created_at"][:10] for a in active))
+          print("REOPENED",collections.Counter(str(a.get("reopened_at"))[:10] for a in active))
+          print("FIELDS",list(active[0]) if active else [])
+          PY
