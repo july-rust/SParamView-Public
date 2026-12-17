@@ -23,6 +23,25 @@ int main() {
     std::ostringstream data; data<<"# Hz S RI R 50\n";
     for (int i=1;i<=50000;++i) data<<std::setw(6)<<std::setfill('0')<<i<<" .25 0\n";
     auto bytes=data.str(); put(src,bytes);
+    // 033_02: a cache name with a second directory entry is not private.
+    const auto separate = root / "cache with spaces";
+    const auto target = Cache::open(src, separate)->path();
+    const auto alias = root / "other-entry";
+    fs::create_hard_link(target, alias);
+    rejected([&]{ (void)Cache::open(src, separate); });
+    need(fs::equivalent(target, alias), "unsafe cache was replaced");
+    fs::remove(alias);
+    need(Cache::open(src, separate)->reused(), "cache reuse after unlink");
+    auto badPath = separate.native();
+    badPath.push_back(fs::path::value_type{});
+    badPath += fs::path("suffix").native();
+    rejected([&]{ (void)Cache::open(src, fs::path(badPath)); });
+#ifndef _WIN32
+    fs::remove(target);
+    fs::create_symlink(src, target);
+    rejected([&]{ (void)Cache::open(src, separate); });
+    need(fs::is_symlink(target), "cache symlink replaced");
+#endif
     const auto oldTime=fs::last_write_time(src);
     auto old=Cache::open(src,dir);
     need(old->trace({{0,1}},{{0,1}}).at(10000).real()==.25,"initial value");

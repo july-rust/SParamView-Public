@@ -48,7 +48,13 @@ def main():
         if (out / "metadata.txt").exists() or (out / "candidates.csv").exists():
             raise AssertionError("alias preflight allowed partial probe output")
         (out / "matrix.bin").unlink()
+        # Output replacement must not truncate an unrelated hard-link peer.
+        peer = root / "unrelated.bin"
+        peer.write_bytes(b"preserve me")
+        os.link(peer, out / "matrix.bin")
         run([real, source, root / "cache", out], True)
+        if peer.read_bytes() != b"preserve me" or (out / "matrix.bin").samefile(peer):
+            raise AssertionError("real probe truncated unrelated file")
         mapping = root / "mapping.csv"
         # Valid single-ended mapping: absent negative ports are empty cells.
         mapping.write_text("Channel,NearP,NearN,FarP,FarN\nCH,1,,2,\n", encoding="ascii")

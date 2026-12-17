@@ -1,3 +1,4 @@
+#include "probe_io.hpp"
 #include "si/core.hpp"
 #include <iostream>
 #include <iomanip>
@@ -10,7 +11,7 @@ int main(int argc,char**argv){
   for(size_t i=0;i<values.size();++i){Channel c;c.name=values[i]; c.group=c.alias=c.id=values[i];if(c.name.empty()){c.name="Empty metadata";c.id="empty:metadata";}c.nearP=4*i;c.nearN=4*i+1;c.farP=4*i+2;c.farN=4*i+3;original.push_back(c);}
   if(argc==3 && std::string(argv[1])=="generate"){writeMappingCsv(argv[2],original);std::cout<<"GENERATED "<<original.size()<<" rows with production v"<<version<<" writeMappingCsv\n";return 0;}
   if(argc!=2)return 2;
-  auto got=readMappingCsv(argv[1]);int failures=0;
+  auto got=readMappingCsv(probe::regularInput(argv[1]));int failures=0;
   if(got.size()!=original.size()){std::cout<<"ROW_COUNT expected="<<original.size()<<" actual="<<got.size()<<"\n";return 1;}
   for(size_t i=0;i<got.size();++i){auto&a=original[i];auto&b=got[i];
    for(auto [name,p]:std::vector<std::pair<const char*,std::string Channel::*>>{{"Channel",&Channel::name},{"Group",&Channel::group},{"Alias",&Channel::alias},{"ID",&Channel::id}})if(a.*p!=b.*p){++failures; std::cout<<"MISMATCH row="<<i+2<<" field="<<name<<" expected="<<std::quoted(a.*p)<<" actual="<<std::quoted(b.*p)<<"\n";}

@@ -1,3 +1,5 @@
+#include <chrono>
+#include "../probe_io.hpp"
 #include "si/core.hpp"
 #include <iostream>
 #include <fstream>
@@ -19,9 +21,21 @@ int main(int argc, char** argv){
             size_t index=argc>4?std::stoul(argv[4]):0;
             std::cout<<cache->reused()<<"\t"<<cache->meta().sha256<<"\t"<<std::setprecision(17)<<trace.at(index).real()<<"\t"<<x.at(index)<<"\t"<<cache->path().filename().string()<<"\n";
         }else if(mode=="pin"){
-            auto old=Cache::open(root/"network.s1p",root/"cache",nullptr,true);
-            std::ofstream(root/"network.s1p")<<"# Hz S RI R 50\n1 0.75 0\n2 0.75 0\n";
-            auto fresh=Cache::open(root/"network.s1p",root/"cache",nullptr,true);
+            // Exercise replacement on a private copy, never on the caller's fixture.
+            const auto input = probe::regularInput(root/"network.s1p");
+            const auto scratch = root/("pin-" + std::to_string(
+                std::chrono::steady_clock::now().time_since_epoch().count()));
+            if (!fs::create_directory(scratch)) throw Error("Cannot create pin workspace");
+            struct Cleanup {
+                fs::path dir;
+                ~Cleanup() { std::error_code ec; fs::remove_all(dir, ec); }
+            } cleanup{scratch};
+            const auto copy = scratch/"network.s1p";
+            if (!fs::copy_file(input, copy)) throw Error("Cannot copy pin fixture");
+            auto old=Cache::open(copy,scratch/"cache",nullptr,true);
+            si::detail::writeAtomicOutput(copy, {input, old->path()}, std::ios::out,
+                [](std::ostream &out) { out<<"# Hz S RI R 50\n1 0.75 0\n2 0.75 0\n"; });
+            auto fresh=Cache::open(copy,scratch/"cache",nullptr,true);
             std::cout<<old->trace({{0,1}},{{0,1}})[0].real()<<" "<<fresh->trace({{0,1}},{{0,1}})[0].real()<<"\n";
         }else if(mode=="raw"){
             Trace trace; trace.x={1,2}; trace.s={{0.25,-0.5},{0.125,0.125}};
