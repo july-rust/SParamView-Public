@@ -41,8 +41,8 @@ jobs:
                           found[(r["ruleId"],r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],f)]+=1
               print("TOTAL",prefix,sum(found.values()))
               return found
-          now=results("acf3caff3")
-          for old in ("e41924aea","ad56771e3","7c6c29a4e"):
+          now=results("ffeb48570")
+          for old in ("acf3caff3","e41924aea"):
               prev=results(old)
               print("MATCH",old,sum((prev & now).values()),"added",collections.Counter(x[0] for x in (now-prev).elements()),"removed",collections.Counter(x[0] for x in (prev-now).elements()))
           PY
