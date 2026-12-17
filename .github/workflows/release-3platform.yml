@@ -890,7 +890,9 @@ jobs:
           QT_QPA_PLATFORM=cocoa build-macos/si_header_ui_tests
           QT_QPA_PLATFORM=cocoa build-macos/si_navigation_tests build-macos/navigation-test-macos
           QT_QPA_PLATFORM=cocoa build-macos/si_open_tests build-macos/open-test-macos fallback
-          QT_QPA_PLATFORM=cocoa build-macos/si_workspace_tests examples/demo.siproject build-macos/workspace-test-macos 1440 900
+          # Capture first-run modal spans as well as the three focused profiles.
+          # The five independent untraced trials below remain unchanged.
+          SPARAMVIEW_MAPPING_TRACE=1 QT_QPA_PLATFORM=cocoa build-macos/si_workspace_tests examples/demo.siproject build-macos/workspace-test-macos 1440 900
           QT_QPA_PLATFORM=cocoa build-macos/si_open_tests build-macos/signal-type-test-macos signaltype
 
 

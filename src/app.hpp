@@ -209,8 +209,9 @@ private:
   void resetWorkspaceLayout();
   void toggleFullscreen();
   si::Metric displayed = si::Metric::RL;
+  enum class TaskUi { Normal, BatchImport };
   void task(std::function<void(si::Control *)> work,
-            std::function<void()> done = {});
+            std::function<void()> done = {}, TaskUi ui = TaskUi::Normal);
   void error(const QString &);
   void rebuildChannels();
   void syncSettings();

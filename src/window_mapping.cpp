@@ -272,7 +272,7 @@ void MainWindow::openNextPath(QStringList paths, bool batch) {
           }
         }
         openNextPath(paths, batch);
-      });
+      }, batch ? TaskUi::BatchImport : TaskUi::Normal);
 }
 void MainWindow::rebuildChannels() {
   mapping03217a::Scope timing03217a("rebuildChannels");

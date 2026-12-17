@@ -807,6 +807,22 @@ struct WorkspaceProbe {
            "Exit retained main or analysis windows");
    }
 
+   // Each batch should disable the workspace once and restore it once.
+   // The native review dialogs and the progress Cancel button stay interactive.
+   struct BodyChanges final : QObject {
+     int changes=0;
+     bool eventFilter(QObject *,QEvent *event) override {
+       if(event->type()==QEvent::EnabledChange) ++changes;
+       return false;
+     }
+   } bodyChanges;
+   w.body->installEventFilter(&bodyChanges);
+   const auto checkBatchUi=[&] {
+     check(w.body->isEnabled() && !w.busy && bodyChanges.changes==2,
+           "032_17A batch did not restore the workspace exactly once");
+     bodyChanges.changes=0;
+   };
+   bool modalStateOk=true;
    QStringList reviewed;
    int failures=0;
    bool cancelEveryMapping=false;
@@ -822,6 +838,7 @@ struct WorkspaceProbe {
      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
      if(!d)return;
      mapping03217a::Scope scripted("test_scripted_modal_callback");
+     modalStateOk &= !w.body->isEnabled() && d->isEnabled();
      if(auto *box=qobject_cast<QMessageBox*>(d)){
        if(auto *ok=box->button(QMessageBox::Ok)){++failures;ok->click();}
        return;
@@ -875,6 +892,7 @@ struct WorkspaceProbe {
    const auto revisionSignal=QObject::connect(w.revisionBox,&QComboBox::currentIndexChanged,&w,[&]{++revisionSelectionSignals;});
    mapping.start();gui03213::measure("batch_open_scripted_mapping",[&]{w.openPaths({a,b,invalid,c,se});settle(w);},true);mapping.stop();
    QObject::disconnect(revisionSignal);
+   checkBatchUi();
    check(revisionSelectionSignals==0,"032_17A registration emitted intermediate revision selection signals");
    check(w.revisionBox->count()==3 && w.revisionBox->currentIndex()==2 &&
          w.revisionBox->toolTip()==se && w.windowTitle().contains(QFileInfo(se).fileName()) &&
@@ -912,6 +930,7 @@ struct WorkspaceProbe {
    const auto beforeDirectory=sparamview::preferences::workingDirectory();
    cancelEveryMapping=true;reviewed.clear();
    mapping.start();gui03213::measure("batch_mapping_cancel",[&]{w.openPaths({a,c});settle(w);},true);mapping.stop();
+   checkBatchUi();
    if(qEnvironmentVariableIsSet("SPARAMVIEW_MAPPING_TRACE"))
      check(mapping03217a::lastDropped==0 &&
            mapping03217a::lastCount("revision_registration_inclusive")==0 &&
@@ -930,6 +949,8 @@ struct WorkspaceProbe {
    cancelSignalReview=true;reviewed.clear();
    mapping.start();w.openPaths({a,c});settle(w);mapping.stop();
    cancelSignalReview=false;
+   checkBatchUi();
+   check(modalStateOk,"032_17A modal disabled or workspace enabled during batch review");
    check(signalRejects==2 && reviewed.isEmpty() && transitions==6 &&
          w.revisions.size()==beforeCancelledBatch &&
          sparamview::preferences::workingDirectory()==beforeDirectory &&
@@ -970,6 +991,8 @@ struct WorkspaceProbe {
        }
      });
      import.finish();
+     checkBatchUi();
+     w.body->removeEventFilter(&bodyChanges);
      check(w.revisions.size()==prior && sparamview::preferences::workingDirectory()==priorDirectory &&
            si::sha256File(fp(large))==sha,"032_13 cancelled import registered a file or changed source/preferences");
    }
