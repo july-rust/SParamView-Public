@@ -47,3 +47,15 @@ void writeTraceCsv(const fs::path &p, const std::vector<double> &f,
   if (!out) throw Error("CSV write failed");
   transaction.commit();
 }
+
+void detail::writeAtomicOutput(const fs::path &destination, const ProtectedPaths &sources,
+                               std::ios::openmode mode,
+                               const std::function<void(std::ostream &)> &write) {
+  ExportTransaction transaction(destination, sources);
+  std::ofstream stream;
+  stream.exceptions(std::ios::failbit | std::ios::badbit);
+  stream.open(transaction.path(), mode | std::ios::out);
+  write(stream);
+  stream.close();
+  transaction.commit();
+}

@@ -10,11 +10,24 @@ public:
   explicit CacheFile(const fs::path &path) {
 #ifdef _WIN32
     file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
-                       nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+                       nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (file == INVALID_HANDLE_VALUE) throw Error("Cannot open cache");
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (GetFileType(file) != FILE_TYPE_DISK || !GetFileInformationByHandle(file, &info) ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) ||
+        info.nNumberOfLinks != 1) {
+      CloseHandle(file);
+      throw Error("Cache must be a single regular file");
+    }
 #else
-    file = ::open(path.c_str(), O_RDONLY);
+    // Check the actual opened object even if the leaf changed after preflight.
+    file = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC | O_NOCTTY);
     if (file < 0) throw Error("Cannot open cache");
+    struct stat info{};
+    if (fstat(file, &info) || !S_ISREG(info.st_mode) || info.st_nlink != 1) {
+      ::close(file);
+      throw Error("Cache must be a single regular file");
+    }
 #endif
   }
   CacheFile(const CacheFile &) = delete;
@@ -121,6 +134,9 @@ std::shared_ptr<Cache> Cache::open(const fs::path &src, const fs::path &dir,
   check(c);
   if constexpr (std::endian::native != std::endian::little)
     throw Error("Only little-endian cache format is supported");
+  if (dir.empty() || dir.native().find(fs::path::value_type{}) != fs::path::string_type::npos ||
+      src.native().find(fs::path::value_type{}) != fs::path::string_type::npos)
+    throw Error("Invalid cache or source path");
   auto source = fs::absolute(src);
   if (!fs::is_regular_file(source))
     throw Error("Touchstone not found: " + utf8(source));
@@ -128,7 +144,12 @@ std::shared_ptr<Cache> Cache::open(const fs::path &src, const fs::path &dir,
   auto key = utf8(source.lexically_normal());
   std::ostringstream keyout;
   keyout << std::hex << hashBytes(key.data(), key.size());
-  auto target = dir / (keyout.str() + ".sicache");
+  // Resolve the caller-selected directory once. Only the generated leaf belongs below it.
+  const auto root = fs::canonical(dir);
+  const auto leaf = keyout.str() + ".sicache";
+  if (fs::path(leaf).filename() != fs::path(leaf))
+    throw Error("Invalid cache filename");
+  const auto target = root / leaf;
   auto targetMutex = cacheOpenMutex(target);
   std::unique_lock<std::timed_mutex> targetLock(*targetMutex, std::defer_lock);
   while (!targetLock.try_lock_for(std::chrono::milliseconds(50)))
@@ -153,8 +174,9 @@ std::shared_ptr<Cache> Cache::open(const fs::path &src, const fs::path &dir,
   // A cache path must not be a special file, a link, or an alias of the source.
   requireSafeOutput(target, {source});
   if (fs::exists(target)) {
+    // Unsafe opens must propagate, not be treated as stale content to rebuild.
+    auto candidate = std::make_shared<CacheFile>(target);
     try {
-      auto candidate = std::make_shared<CacheFile>(target);
       h = candidate->header();
       auto size = candidate->size();
       if (std::memcmp(h.magic, "SICACH8", 7) || h.version != 8 ||

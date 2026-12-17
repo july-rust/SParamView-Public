@@ -49,7 +49,10 @@ with tempfile.TemporaryDirectory() as tmp:
         f.seek(512+tile*8);f.write(struct.pack('<d',0.125))
     stamp('APP-F06','File / Cache','Full source verification returns correct cached sample despite silent finite cache corruption',0.25,status(True,0)[2])
     fresh(True)
+    before_pin = source.read_bytes()
     stamp('APP-F07','File / Cache','Old and new snapshots retain original data after same source path replaced','0.25 0.75',run('pin'))
+    if source.read_bytes() != before_pin:
+        raise AssertionError('pin probe modified caller input')
     src=source.read_bytes();tmpfile=d/'trace.csv.tmp';sentinel=b'preexisting user work\n';tmpfile.write_bytes(sentinel)
     run('raw')
     stamp('APP-X01','Export','Export preserves unrelated preexisting sibling trace.csv.tmp',True,tmpfile.exists() and tmpfile.read_bytes()==sentinel)

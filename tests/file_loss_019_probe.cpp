@@ -1,3 +1,4 @@
+#include "probe_io.hpp"
 #include "si/core.hpp"
 #include <iostream>
 #include <string>
@@ -22,7 +23,7 @@ int main(int argc, char **argv) {
       c.id = "id"; c.group = "Default"; c.alias = "Alias";
       c.nearP = 0; c.nearN = 1; c.farP = 2; c.farN = 3;
       writeMappingCsv(path, {c});
-      if (readMappingCsv(path).at(0).name != c.name) return 3;
+      if (readMappingCsv(probe::regularInput(path)).at(0).name != c.name) return 3;
     } else return 2;
     return 0;
   } catch (const std::exception &e) {

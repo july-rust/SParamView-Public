@@ -1,4 +1,5 @@
 #include "si/core.hpp"
+#include "atomic_output.hpp"
 #include <array>
 #include <bit>
 #include <charconv>
