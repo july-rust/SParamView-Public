@@ -1,4 +1,4 @@
-#include "../../probe_io.hpp"
+#include "../../../src/atomic_output.hpp"
 #include "si/channel_analysis/eye.hpp"
 #include <fstream>
 #include <iomanip>

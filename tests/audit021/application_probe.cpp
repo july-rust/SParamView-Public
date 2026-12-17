@@ -1,3 +1,4 @@
+#include "../../src/atomic_output.hpp"
 #include <chrono>
 #include "../probe_io.hpp"
 #include "si/core.hpp"

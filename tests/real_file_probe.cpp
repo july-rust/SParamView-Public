@@ -1,4 +1,4 @@
-#include "probe_io.hpp"
+#include "../src/atomic_output.hpp"
 #include "si/core.hpp"
 #include <fstream>
 #include <iomanip>

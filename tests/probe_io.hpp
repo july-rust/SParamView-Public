@@ -1,5 +1,5 @@
 #pragma once
-#include "../src/atomic_output.hpp"
+#include "si/core.hpp"
 
 namespace probe {
 inline si::fs::path regularInput(const si::fs::path &path) {
