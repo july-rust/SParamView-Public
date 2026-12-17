@@ -89,11 +89,13 @@ class FakeProcess:
 
 
 class StressTestRssTests(unittest.TestCase):
-    def run_fake(self, proc, ps_process=None, process_side_effect=None, system="Darwin"):
+    def run_fake(self, proc, ps_process=None, process_side_effect=None, system="Darwin",
+                 witness=None):
         process_factory = mock.Mock(return_value=ps_process)
         if process_side_effect is not None:
             process_factory.side_effect = process_side_effect
         with (
+            mock.patch.object(stress_test, "_kernel_exit_witness", return_value=witness),
             mock.patch.object(stress_test.platform, "system", return_value=system),
             mock.patch.object(stress_test.subprocess, "Popen", return_value=proc),
             mock.patch.object(stress_test.psutil, "Process", process_factory),
@@ -360,6 +362,120 @@ class StressTestRssTests(unittest.TestCase):
         self.assertEqual(result["rss_failed_sample_count"], 1)
         self.assertEqual(result["rss_exit_race_count"], 0)
         self.assertFalse(result["overall_success"])
+
+    def test_linux_exit_evidence_requires_single_exiting_direct_child(self):
+        pid = 12345
+        def snapshot(pid_field=pid, parent=os.getpid(), flags=0x400004, threads=1):
+            return (f"{pid_field} (a ) b) R {parent} 0 0 0 0 {flags} " +
+                    "0 " * 10 + str(threads)).encode()
+        with mock.patch.object(sys, "platform", "linux"), \
+             mock.patch.object(pathlib.Path, "read_bytes") as read:
+            read.return_value = snapshot()
+            self.assertEqual(stress_test._kernel_exit_witness(pid), "linux_pf_exiting")
+            for invalid in (snapshot(pid_field=pid+1), snapshot(parent=0), snapshot(flags=0),
+                            snapshot(threads=2), snapshot(flags=-1), b"", b"12345 (a) R 1"):
+                read.return_value = invalid
+                self.assertIsNone(stress_test._kernel_exit_witness(pid))
+            read.side_effect = PermissionError()
+            self.assertIsNone(stress_test._kernel_exit_witness(pid))
+
+    def test_darwin_disappearance_requires_independent_esrch(self):
+        with mock.patch.object(sys, "platform", "darwin"), \
+             mock.patch.object(os, "getpgid", create=True, return_value=42) as lookup:
+            self.assertIsNone(stress_test._kernel_exit_witness(12345))
+            lookup.side_effect = PermissionError()
+            self.assertIsNone(stress_test._kernel_exit_witness(12345))
+            lookup.side_effect = ProcessLookupError()
+            self.assertEqual(stress_test._kernel_exit_witness(12345), "darwin_esrch")
+            lookup.assert_called_with(12345)
+
+    def test_running_zero_needs_kernel_exit_and_reap(self):
+        zero = SimpleNamespace(rss=0, vms=0)
+        for witness in ("linux_pf_exiting", None):
+            with self.subTest(witness=witness):
+                proc = FakePopen([None, None, None, 0])
+                samples = [250, zero] if witness else [250, zero, 400]
+                result, _ = self.run_fake(proc, FakeProcess(samples), witness=witness)
+                self.assertEqual(result["overall_success"], bool(witness))
+                self.assertEqual(result["rss_failed_sample_count"], int(not witness))
+                self.assertEqual(result["peak_rss_bytes"], 250 if witness else 400)
+                self.assertEqual(result["rss_exit_race_reasons"],
+                                 {"terminal_zero_linux_pf_exiting": 1} if witness else {})
+                self.assertEqual(proc.waited, bool(witness))
+
+    def test_missing_child_requires_matching_pid_witness_and_reap(self):
+        for pid, witness, expected in ((12345, "darwin_esrch", True),
+                                       (999, "darwin_esrch", False), (12345, None, False)):
+            with self.subTest(pid=pid, witness=witness):
+                proc = FakePopen([None, None, None, 0])
+                process = FakeProcess([250, psutil.NoSuchProcess(pid)])
+                result, _ = self.run_fake(proc, process, witness=witness)
+                self.assertEqual(result["overall_success"], expected)
+                self.assertEqual(proc.waited, expected)
+                self.assertEqual(result["peak_rss_bytes"], 250)
+                if expected:
+                    self.assertEqual(result["rss_exit_race_stage"], "memory_info")
+                    self.assertEqual(result["rss_exit_race_reasons"],
+                                     {"no_such_process_darwin_esrch": 1})
+                else:
+                    self.assertEqual(result["rss_failure_reasons"]["NoSuchProcess"]["stage"],
+                                     "memory_info")
+                    self.assertEqual(result["rss_measurement_status"], "partial")
+
+    def test_witness_does_not_erase_failure_or_supply_missing_peak(self):
+        for prior, code, status in (([], 0, "unavailable"), ([250], 7, "success"),
+                                    ([250, psutil.AccessDenied(12345)], 0, "partial"),
+                                    ([250, -1], 0, "partial"), ([250, 0], 0, "partial")):
+            with self.subTest(prior=prior, code=code):
+                proc = FakePopen([None] * (len(prior) + 2), returncode=code)
+                process = FakeProcess(prior + [psutil.NoSuchProcess(proc.pid)])
+                result, _ = self.run_fake(proc, process, witness="darwin_esrch")
+                self.assertEqual(result["rss_exit_race_count"], 1)
+                self.assertEqual(result["rss_measurement_status"], status)
+                self.assertEqual(result["peak_rss_bytes"], 250 if prior else None)
+                self.assertFalse(result["overall_success"])
+                with self.assertRaises(RuntimeError):
+                    stress_test._ensure_success(result)
+
+    def test_witness_without_timely_reap_is_not_enough(self):
+        proc = FakePopen([None, None, None, None, 0])
+        with mock.patch.object(proc, "wait", side_effect=subprocess.TimeoutExpired("child", 0.25)):
+            result, _ = self.run_fake(proc, FakeProcess([250, psutil.NoSuchProcess(proc.pid)]),
+                                      witness="darwin_esrch")
+        self.assertEqual(result["rss_measurement_status"], "partial")
+        self.assertFalse(result["overall_success"])
+        with mock.patch.object(stress_test.time, "monotonic", return_value=10), \
+             mock.patch.object(proc, "wait") as wait:
+            self.assertFalse(stress_test._reap_witnessed_child(proc, 10))
+            wait.assert_not_called()
+            stress_test._reap_witnessed_child(proc, 10.125)
+            wait.assert_called_once_with(timeout=0.125)
+
+    def test_repeated_real_exit_boundary(self):
+        # Increase sampling density around exit on every runner. No retry on
+        # failure, and no requirement that the scheduler produce a race.
+        races = {}
+        stages = {}
+        valid = 0
+        for trial in range(24):
+            with self.subTest(trial=trial):
+                result = stress_test._measure_with_psutil(
+                    [sys.executable, "-S", "-c",
+                     "import time; a=bytearray(4*1024**2); time.sleep(0.03); print('done')"],
+                    0, timeout=5)
+                self.assertTrue(result["overall_success"], _rss_diagnostic(result))
+                self.assertEqual(result["stdout"], "done\n")
+                self.assertEqual(result["stderr"], "")
+                self.assertEqual(result["rss_failed_sample_count"], 0)
+                self.assertGreater(result["peak_rss_bytes"], 0)
+                valid += result["rss_valid_sample_count"]
+                stage = result["rss_exit_race_stage"]
+                if stage:
+                    stages[stage] = stages.get(stage, 0) + 1
+                for key, count in result["rss_exit_race_reasons"].items():
+                    races[key] = races.get(key, 0) + count
+        print("RSS_EXIT_BOUNDARY " + json.dumps({"trials": 24, "valid": valid,
+                                                "exit_races": races, "stages": stages}), flush=True)
 
     @unittest.skipUnless(sys.platform.startswith("linux") and hasattr(os, "WNOWAIT"),
                          "Linux waitid WNOWAIT is required")
