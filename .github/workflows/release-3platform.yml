@@ -1,6 +1,8 @@
 name: SParamView three-platform CI and release
 
 on:
+  schedule:
+    - cron: '26 8 * * 2'
   workflow_dispatch:
   push:
     branches: [main, integration/v1.4.0]
@@ -11,17 +13,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: three-platform-${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.event_name == 'schedule' && 'weekly-codeql' || 'three-platform' }}-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   prepare:
+    if: github.event_name != 'schedule'
     name: Version and release consistency
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
       full_ci: ${{ steps.scope.outputs.full_ci }}
       rss_ci: ${{ steps.scope.outputs.rss_ci }}
+      candidate: ${{ steps.scope.outputs.candidate }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -88,28 +92,6 @@ jobs:
                       or (path.startswith('docs/images/') and p.suffix in
                           {'.png', '.jpg', '.jpeg', '.webp', '.svg'}))
 
-          def product_jobs(text):
-              text = text[text.index('\n  quality:'):]
-              text = text.replace("    if: needs.prepare.outputs.full_ci == 'true'\n", "")
-              text = text.replace("    needs: prepare\n    if: needs.prepare.outputs.full_ci == 'true' && (github.ref == 'refs/heads/main' || github.base_ref == 'main')",
-                                  "    if: github.ref == 'refs/heads/main' || github.base_ref == 'main'")
-              return text.replace("    if: needs.prepare.outputs.full_ci == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'",
-                                  "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'")
-
-          def is_routing_migration(base, changed):
-              # Only the one-time v1.4.5 migration; later CI edits require full CI.
-              rel = '.github/workflows/release-3platform.yml'
-              cql = '.github/workflows/codeql.yml'
-              if base != '50d21443f5c4b52b04e3662f5761fd7eec6f9afc' or changed != {rel, cql}:
-                  return False
-              prior = git('show', base + ':' + rel).decode()
-              current = pathlib.Path(rel).read_text()
-              before = git('show', base + ':' + cql).decode()
-              after = pathlib.Path(cql).read_text()
-              ignored = "    paths-ignore:\n" + "\n".join(
-                  "      - '" + x + "'" for x in ["README.md","README_EN.md","README_KO.md","README_FIRST.txt","docs/**/*.md","docs/images/**/*.png","docs/images/**/*.jpg","docs/images/**/*.jpeg","docs/images/**/*.webp","docs/images/**/*.svg"]) + "\n"
-              return product_jobs(prior) == product_jobs(current) and after.replace(ignored, '') == before
-
           assert all(is_doc(p) for p in ['docs/Release_1.4.5.md', 'docs/images/01_Main_Window.png', 'README_FIRST.txt'])
           assert not any(is_doc(p) for p in ['src/core.cpp', 'CMakeLists.txt', 'assets/SParamView.rc',
                                             'tests/publish_release_tests.py', 'docs/qualification/022_Final_Release_Receipt.json',
@@ -136,19 +118,27 @@ jobs:
                       full = False
                       reason = 'RSS stress-test and targeted CodeQL diagnostics only; focused RSS matrix and CodeQL analysis cover all changed files'
                   non_docs = {p for p in changed if not is_doc(p)}
-                  if changed and (not non_docs or is_routing_migration(base, non_docs)):
+                  if changed and not non_docs:
                       if not publication_needed(os.environ['GITHUB_REPOSITORY'], os.environ['SPARAMVIEW_VERSION']):
                           full = False
-                          reason = 'published-version documentation only' if not non_docs else 'verified routing-only migration plus documentation'
+                          rss_ci = False
+                          reason = 'published-version documentation only'
                       else:
                           reason = 'version not officially published: full release validation'
                   print('Changed files:', sorted(changed))
           except Exception as exc:
               print('Scope detection failed; full CI retained:', repr(exc))
               rss_ci = True
+          # A published version is not a candidate. Verify its tag and release
+          # identity before skipping candidate-only checks. API errors must fail.
+          candidate = (full and event_name == 'pull_request'
+                       and os.environ['SPARAMVIEW_VERSION'] == '1.4.8'
+                       and publication_needed(os.environ['GITHUB_REPOSITORY'], os.environ['SPARAMVIEW_VERSION']))
+          print('Candidate verification required:', candidate)
           print('Full CI:', full, '-', reason)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write('full_ci=' + str(full).lower() + '\n')
+              out.write('candidate=' + str(candidate).lower() + '\n')
               out.write('rss_ci=' + str(rss_ci).lower() + '\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
               out.write('Validation scope: ' + reason + '\n')
@@ -1311,7 +1301,12 @@ jobs:
   release-codeql:
     name: Release CodeQL
     needs: prepare
-    if: (needs.prepare.outputs.full_ci == 'true' || needs.prepare.outputs.rss_ci == 'true') && (github.ref == 'refs/heads/main' || github.base_ref == 'main')
+    # A weekly scan uses the same caller, job and categories without packaging.
+    if: >-
+      !cancelled() && (github.ref == 'refs/heads/main' || github.base_ref == 'main') &&
+      (github.event_name == 'schedule' ||
+       (needs.prepare.result == 'success' &&
+        (needs.prepare.outputs.full_ci == 'true' || needs.prepare.outputs.rss_ci == 'true')))
     permissions:
       contents: read
       actions: read
@@ -1320,7 +1315,7 @@ jobs:
 
   candidate-qualification:
     name: v1.4.8 read-only candidate package qualification
-    if: needs.prepare.outputs.full_ci == 'true' && needs.prepare.outputs.version == '1.4.8' && github.event_name == 'pull_request' && github.base_ref == 'main'
+    if: needs.prepare.outputs.candidate == 'true' && needs.prepare.outputs.full_ci == 'true' && needs.prepare.outputs.version == '1.4.8' && github.event_name == 'pull_request' && github.base_ref == 'main'
     needs: [prepare, quality, windows, windows-arm64-native, macos-arm64, release-codeql, audit022-linux-gui, rss-measurement]
     runs-on: ubuntu-latest
     permissions:
