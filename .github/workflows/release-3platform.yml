@@ -25,6 +25,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       full_ci: ${{ steps.scope.outputs.full_ci }}
       rss_ci: ${{ steps.scope.outputs.rss_ci }}
+      candidate: ${{ steps.scope.outputs.candidate }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -128,9 +129,16 @@ jobs:
           except Exception as exc:
               print('Scope detection failed; full CI retained:', repr(exc))
               rss_ci = True
+          # A published version is not a candidate. Verify its tag and release
+          # identity before skipping candidate-only checks. API errors must fail.
+          candidate = (full and event_name == 'pull_request'
+                       and os.environ['SPARAMVIEW_VERSION'] == '1.4.8'
+                       and publication_needed(os.environ['GITHUB_REPOSITORY'], os.environ['SPARAMVIEW_VERSION']))
+          print('Candidate verification required:', candidate)
           print('Full CI:', full, '-', reason)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write('full_ci=' + str(full).lower() + '\n')
+              out.write('candidate=' + str(candidate).lower() + '\n')
               out.write('rss_ci=' + str(rss_ci).lower() + '\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
               out.write('Validation scope: ' + reason + '\n')
@@ -1307,7 +1315,7 @@ jobs:
 
   candidate-qualification:
     name: v1.4.8 read-only candidate package qualification
-    if: needs.prepare.outputs.full_ci == 'true' && needs.prepare.outputs.version == '1.4.8' && github.event_name == 'pull_request' && github.base_ref == 'main'
+    if: needs.prepare.outputs.candidate == 'true' && needs.prepare.outputs.full_ci == 'true' && needs.prepare.outputs.version == '1.4.8' && github.event_name == 'pull_request' && github.base_ref == 'main'
     needs: [prepare, quality, windows, windows-arm64-native, macos-arm64, release-codeql, audit022-linux-gui, rss-measurement]
     runs-on: ubuntu-latest
     permissions:
