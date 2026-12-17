@@ -14,6 +14,11 @@ def main():
     v146 = root/'docs/qualification/031_05_v146_predecessor.json'
     if v146.is_file():
         expected['releases'].append(json.loads(v146.read_text(encoding='utf-8')))
+    v147 = root/'docs/qualification/032_14_v147_predecessor.json'
+    if v147.is_file():
+        expected['releases'].append(json.loads(v147.read_text(encoding='utf-8')))
+    elif os.environ.get('SPARAMVIEW_VERSION') == '1.4.8':
+        raise RuntimeError('Missing mandatory v1.4.7 predecessor snapshot')
     seen = set()
     total = 0
     for entry in expected['releases']:
@@ -36,7 +41,8 @@ def main():
     # not a mock. The older 695 failure must now take the CI-only branch.
     for version in (('1.4.3', '1.4.4')
                     + (('1.4.5',) if hotfix.is_file() else ())
-                    + (('1.4.6',) if v146.is_file() else ())):
+                    + (('1.4.6',) if v146.is_file() else ())
+                    + (('1.4.7',) if v147.is_file() else ())):
         if publication_needed(repo, version):
             raise RuntimeError('Existing official release must not be republished: '+version)
         print('PASS: existing v'+version+' publication_needed=False (read-only)')

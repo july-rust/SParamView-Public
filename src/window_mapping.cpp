@@ -1,11 +1,14 @@
 #include "gui/window_geometry.hpp"
+#include <exception>
 
 class ImportMappingDialog final : public QDialog {
 public:
   ImportMappingDialog(QWidget *owner, QSize preferred)
       : QDialog(owner), preferred_(preferred) {}
   int execBounded() {
-    sparamview::geometry::prepareDialog(*this,preferred_);
+    { mapping03217a::Scope timing("dialog_geometry");
+      sparamview::geometry::prepareDialog(*this,preferred_); }
+    mapping03217a::Scope modal("dialog_exec_inclusive");
     return exec();
   }
 private:
@@ -196,7 +199,13 @@ void MainWindow::openPaths(QStringList paths) {
 // Parse one file, then finish its mapping on the GUI thread before starting
 // the next. An explicit progress cancellation stops the remaining batch.
 void MainWindow::openNextPath(QStringList paths, bool batch) {
+  mapping03217a::Scope timing03217a("openNextPath");
   if (paths.isEmpty() || busy) return;
+  if (analysisWindows && analysisWindows->scheduler().exportRunning()) {
+    analysisWindows->scheduler().cancelExport();
+    error(QStringLiteral("Eye export is in progress. Retry after it finishes."));
+    return;
+  }
   const auto path = paths.takeFirst();
   auto loaded = std::make_shared<Revision>();
   auto failure = std::make_shared<QString>();
@@ -212,7 +221,9 @@ void MainWindow::openNextPath(QStringList paths, bool batch) {
         catch (const std::exception &e) { *failure = qs(e.what()); }
       },
       [this, loaded, failure, path, paths, batch] {
+        mapping03217a::Scope callback("import_gui_callback_inclusive");
         if (!failure->isEmpty()) {
+          mapping03217a::Scope warning("invalid_file_warning_inclusive");
           QMessageBox::warning(this, "SParamView", QFileInfo(path).fileName() + ": " +
               sparamview::ui_language::diagnosticText(*failure,sparamview::ui_language::current(this)));
         } else {
@@ -237,15 +248,21 @@ void MainWindow::openNextPath(QStringList paths, bool batch) {
           // Preserve the legacy single-file review-later option. A cancelled
           // individual review in a multi-file selection never registers it.
           if (mappingAccepted || !batch) {
+            mapping03217a::Scope registration("revision_registration_inclusive");
             revisions.push_back(std::move(r));
             auto &current = revisions.back();
             if (projectName == "Untitled") projectName = revisions.front().name;
-            revisionBox->addItem(current.name);
-            revisionBox->setItemData(revisionBox->count() - 1, current.source, Qt::ToolTipRole);
-            revisionBox->setCurrentIndex(int(revisions.size()) - 1);
-            updateActiveTouchstoneTitle();
-            rebuildChannels();
-            refreshAnalysisContext();
+            // Qt may auto-select the first item during addItem(). Register the
+            // complete combo state before doing exactly one coherent refresh.
+            {
+              const QSignalBlocker blockRevision(revisionBox);
+              { mapping03217a::Scope combo("revision_addItem_inclusive");
+                revisionBox->addItem(current.name); }
+              revisionBox->setItemData(revisionBox->count() - 1, current.source, Qt::ToolTipRole);
+              { mapping03217a::Scope combo("revision_setCurrentIndex_inclusive");
+                revisionBox->setCurrentIndex(int(revisions.size()) - 1); }
+            }
+            refreshActiveRevisionSelection();
             dirty = true;
             sparamview::preferences::rememberFile(current.source);
             if(mappingAccepted) sparamview::ui_language::message(notice,"Touchstone data loaded. Mapping validated from %1. Select channels and run analysis.",{current.mappingSource},{0});
@@ -255,9 +272,10 @@ void MainWindow::openNextPath(QStringList paths, bool batch) {
           }
         }
         openNextPath(paths, batch);
-      });
+      }, batch ? TaskUi::BatchImport : TaskUi::Normal);
 }
 void MainWindow::rebuildChannels() {
+  mapping03217a::Scope timing03217a("rebuildChannels");
   QScopedValueRollback<bool> restoring(restoringProject,true);
   QSignalBlocker block(groupBox);
   channels->clear();
@@ -457,13 +475,12 @@ void MainWindow::chooseTerminations() {
   dirty=true;applySettings();sparamview::ui_language::message(notice,"TDR options changed. Run TDR or Quick Analysis to update results.");
 }
 
-bool MainWindow::reviewSignalType(Revision &rev) {
-  if (rev.signalTypeReviewed || rev.confirmed)
-    return true;
-  ImportMappingDialog dialog(this, QSize(680, 360));
+void MainWindow::configureSignalTypeReview(Revision &rev, QDialog &dialog,
+                                           QWidget *page, std::function<void(QString)> proceed) {
+  mapping03217a::Scope construct("signal_dialog_construction");
   dialog.setWindowTitle(sparamview::ui_language::textFor(this, "Signal Type Detection") + " — " + rev.name);
   dialog.setObjectName("signalTypeDetectionDialog");
-  auto *outer = new QVBoxLayout(&dialog);
+  auto *outer = new QVBoxLayout(page);
   auto *layout = importDialogBody(outer);
   auto *signalSummary = new QLabel(
       sparamview::ui_language::textFor(this,"<b>Detected:</b> %1 &nbsp;&nbsp; <b>Confidence:</b> %2")
@@ -499,14 +516,26 @@ bool MainWindow::reviewSignalType(Revision &rev) {
         ->setEnabled(!selector->currentData().toString().isEmpty());
   });
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  // Continue within the same native modal window. Queue the page change
+  // so the current button callback returns before its page is destroyed.
+  connect(buttons, &QDialogButtonBox::accepted, &dialog,
+          [selector, buttons, &dialog, proceed=std::move(proceed)] {
+    mapping03217a::Scope timing("signal_continue_dispatch");
+    const auto selected=selector->currentData().toString();
+    if(selected.isEmpty() || !buttons->isEnabled()) return;
+    buttons->setEnabled(false);
+    selector->setEnabled(false);
+    QTimer::singleShot(0,&dialog,[&dialog,proceed,selected] {
+      if(dialog.isVisible()) proceed(selected);
+    });
+  });
   outer->addWidget(buttons);
   sparamview::ui_language::localizeButtons(buttons,this);
   buttons->button(QDialogButtonBox::Ok)->setText(sparamview::ui_language::textFor(this, "Continue to Channel Mapping"));
-  if (dialog.execBounded() != QDialog::Accepted)
-    return false;
+}
 
-  const QString selected = selector->currentData().toString();
+static void applyReviewedSignalType(Revision &rev, const QString &selected) {
+  mapping03217a::Scope apply("signal_type_apply");
   rev.inferNamedDifferential = selected != "Single-ended";
   if (selected == "Single-ended") {
     std::string diagnostic;
@@ -530,7 +559,6 @@ bool MainWindow::reviewSignalType(Revision &rev) {
   rev.signalConfidence = "User Confirmed";
   rev.signalEvidence += " User confirmed the signal type before Channel Mapping.";
   rev.signalTypeReviewed = true;
-  return true;
 }
 
 void MainWindow::editMapping() {
@@ -549,13 +577,53 @@ void MainWindow::editMapping() {
 }
 
 bool MainWindow::confirmMapping(Revision &mappingRevision) {
-  if (!reviewSignalType(mappingRevision)) return false;
-  // The caller owns the staged revision; no workspace mutation occurs here.
-  // Signal review and channel confirmation use the same file-local metadata.
-  ImportMappingDialog dialog(this, QSize(980, 620));
+  // Preserve the two explicit approval steps, but avoid consecutive native
+  // modal teardown/recreation on Cocoa. The caller still owns a staged copy.
+  const bool needsReview=!mappingRevision.signalTypeReviewed && !mappingRevision.confirmed;
+  ImportMappingDialog dialog(this,needsReview?QSize(680,360):QSize(980,620));
+  auto *stack=new QVBoxLayout(&dialog);
+  stack->setContentsMargins(0,0,0,0);
+  auto *page=new QWidget(&dialog);
+  stack->addWidget(page);
+  std::exception_ptr transitionError;
+  bool mappingPageReady=!needsReview;
+  if(needsReview) {
+    configureSignalTypeReview(mappingRevision,dialog,page,[&](const QString &selected) {
+      if(mappingPageReady || transitionError) return;
+      mapping03217a::Scope transition("mapping_page_transition");
+      try {
+        applyReviewedSignalType(mappingRevision,selected);
+        // The signal page's callback has returned. Its widgets and connections
+        // can now be safely destroyed before creating the mapping page.
+        stack->removeWidget(page);
+        delete page;
+        page=new QWidget(&dialog);
+        stack->addWidget(page);
+        configureMappingDialog(mappingRevision,dialog,page);
+        page->show();
+        stack->activate();
+        { mapping03217a::Scope geometry("dialog_geometry");
+          sparamview::geometry::prepareDialog(dialog,QSize(980,620)); }
+        mappingPageReady=true;
+      } catch(...) {
+        transitionError=std::current_exception();
+        dialog.reject();
+      }
+    });
+  } else {
+    configureMappingDialog(mappingRevision,dialog,page);
+  }
+  mapping03217a::Scope modal("mapping_flow_modal_inclusive");
+  const int result=dialog.execBounded();
+  if(transitionError) std::rethrow_exception(transitionError);
+  return mappingPageReady && result==QDialog::Accepted && mappingRevision.confirmed;
+}
+
+void MainWindow::configureMappingDialog(Revision &mappingRevision, QDialog &dialog, QWidget *page) {
+  mapping03217a::Scope construct("mapping_dialog_construction");
   dialog.setWindowTitle(sparamview::ui_language::textFor(this, "Channel Mapping") + " — " + mappingRevision.name);
   dialog.setObjectName("channelMappingDialog");
-  auto *outer = new QVBoxLayout(&dialog);
+  auto *outer = new QVBoxLayout(page);
   auto *layout = importDialogBody(outer);
   auto info = new QLabel(
       sparamview::ui_language::textFor(this,"Signal Type: %1 (%2)\nEvidence: %3\nSource: %4\nPort numbering starts at 1. Leave Near−/Far− blank for single-ended channels.\nVerify Near/Far and P/N against the physical connections. A blank Far end supports reflection/TDR only.")
@@ -582,7 +650,8 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
   grid->setSelectionBehavior(QAbstractItemView::SelectRows);
   layout->addWidget(grid, 1);
   // Rebuild the editable rows without changing the underlying staged mapping.
-  auto fill = [&](const std::vector<si::Channel> &channels) {
+  auto fill = [grid](const std::vector<si::Channel> &channels) {
+    mapping03217a::Scope timing("mapping_table_fill");
     grid->setRowCount(int(channels.size()));
     for (size_t i = 0; i < channels.size(); ++i) {
       auto &c = channels[i];
@@ -603,7 +672,7 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
   else
     fill(mappingRevision.candidates);
   auto actions = new QHBoxLayout;
-  button(sparamview::ui_language::textFor(this, "Add Row"), actions, [&] {
+  button(sparamview::ui_language::textFor(this, "Add Row"), actions, [grid] {
     int i = grid->rowCount();
     grid->insertRow(i);
     grid->setItem(i, 0, new QTableWidgetItem("CH" + QString::number(i + 1)));
@@ -612,14 +681,14 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
                   new QTableWidgetItem(
                       QUuid::createUuid().toString(QUuid::WithoutBraces)));
   });
-  button(sparamview::ui_language::textFor(this, "Delete Selected Rows"), actions, [&] {
+  button(sparamview::ui_language::textFor(this, "Delete Selected Rows"), actions, [grid] {
     auto rows = grid->selectionModel()->selectedRows();
     std::sort(rows.begin(), rows.end(),
               [](auto a, auto b) { return a.row() > b.row(); });
     for (auto r : rows)
       grid->removeRow(r.row());
   });
-  button(sparamview::ui_language::textFor(this, "Suggest from Labels"), actions, [&] {
+  button(sparamview::ui_language::textFor(this, "Suggest from Labels"), actions, [this, &mappingRevision, fill] {
     try {
       std::string diagnostic;
       auto proposed = si::suggestMapping(mappingRevision.cache->meta(), &diagnostic, mappingRevision.inferNamedDifferential);
@@ -632,7 +701,7 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
       error(qs(e.what())); // Preserve manually entered rows on failure.
     }
   });
-  button(sparamview::ui_language::textFor(this, "Suggest SE Half-Split"), actions, [&] {
+  button(sparamview::ui_language::textFor(this, "Suggest SE Half-Split"), actions, [this, &mappingRevision, fill] {
     std::vector<si::Channel> cs;
     auto n = mappingRevision.cache->meta().ports;
     if (n % 2) {
@@ -676,7 +745,7 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
     manual->addWidget(manualPorts[k], 2, k);
   }
   auto manualActions = new QHBoxLayout;
-  button(sparamview::ui_language::textFor(this, "Create Differential Channel"), manualActions, [&] {
+  button(sparamview::ui_language::textFor(this, "Create Differential Channel"), manualActions, [this, grid, channelName, manualPorts] {
     int ports[4];
     for (int k = 0; k < 4; ++k) ports[k] = manualPorts[k]->currentData().toInt();
     if (ports[0] < 0 || ports[1] < 0) {
@@ -708,14 +777,14 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
       grid->setItem(row, col, new QTableWidgetItem(values[col]));
     grid->selectRow(row);
   });
-  auto selectedRows = [&] {
+  auto selectedRows = [grid] {
     std::vector<int> rows;
     for (const auto &index : grid->selectionModel()->selectedRows())
       rows.push_back(index.row());
     if (rows.empty() && grid->currentRow() >= 0) rows.push_back(grid->currentRow());
     return rows;
   };
-  auto swapCells = [&](int row, int a, int b) {
+  auto swapCells = [grid](int row, int a, int b) {
     QString left = grid->item(row, a) ? grid->item(row, a)->text() : QString{};
     QString right = grid->item(row, b) ? grid->item(row, b)->text() : QString{};
     if (!grid->item(row, a)) grid->setItem(row, a, new QTableWidgetItem);
@@ -723,12 +792,12 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
     grid->item(row, a)->setText(right);
     grid->item(row, b)->setText(left);
   };
-  button(sparamview::ui_language::textFor(this, "Swap P/N"), manualActions, [&] {
+  button(sparamview::ui_language::textFor(this, "Swap P/N"), manualActions, [this, selectedRows, swapCells] {
     auto rows = selectedRows();
     if (rows.empty()) { error(sparamview::ui_language::textFor(this, "Select a mapping row first.")); return; }
     for (int row : rows) { swapCells(row, 1, 2); swapCells(row, 3, 4); }
   });
-  button(sparamview::ui_language::textFor(this, "Swap Near/Far"), manualActions, [&] {
+  button(sparamview::ui_language::textFor(this, "Swap Near/Far"), manualActions, [this, selectedRows, swapCells] {
     auto rows = selectedRows();
     if (rows.empty()) { error(sparamview::ui_language::textFor(this, "Select a mapping row first.")); return; }
     for (int row : rows) { swapCells(row, 1, 3); swapCells(row, 2, 4); }
@@ -749,7 +818,8 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
   outer->addWidget(bottom);
   sparamview::ui_language::localizeButtons(bottom,this);
   connect(bottom, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  connect(bottom, &QDialogButtonBox::accepted, &dialog, [&] {
+  connect(bottom, &QDialogButtonBox::accepted, &dialog, [this, grid, &dialog, &mappingRevision] {
+    mapping03217a::Scope approval("mapping_approval");
     try {
       std::vector<si::Channel> cs;
       for (int i = 0; i < grid->rowCount(); ++i) {
@@ -805,7 +875,6 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
       error(qs(e.what()));
     }
   });
-  return dialog.execBounded() == QDialog::Accepted;
 }
 void MainWindow::importMapping() {
   int i = revisionBox->currentIndex();

@@ -1,13 +1,13 @@
 # SParamView User Guide
 
-**Applies to:** SParamView **v1.4.7**
-**Release notes:** [v1.4.7 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.7) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) · [Release notes](Release_1.4.7.md). Improves simulated NRZ Eye Width accuracy, clarifies Eye diagnostics and fixes hidden TDR widget ownership. Historical screenshots retain their actual capture identities.
+**Applies to:** SParamView **v1.4.8**
+**Release notes:** [v1.4.8 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.8) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) · [Release notes](Release_1.4.8.md). Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves Eye CSV and PNG export responsiveness through background serialization/rendering and protected saving without changing the Width/Height formulas. Historical screenshots retain their actual capture identities.
 **Supported platforms:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
-For v1.4.7, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.6 and earlier binaries are unchanged.
-**Documentation updated:** 2026-12-12 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
+For v1.4.8, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
+**Documentation updated:** 2026-12-15 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
 
-[한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.4.7 Release Notes](Release_1.4.7.md) | [Documentation index](README.md)
+[한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.4.8 Release Notes](Release_1.4.8.md) | [Documentation index](README.md)
 
 ---
 
@@ -43,15 +43,15 @@ Download the package that matches your system from GitHub Releases.
 
 | System | Recommended package |
 |---|---|
-| Windows x64 | `SParamView_Windows_x64_v1.4.7.zip` |
-| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.7.zip` |
-| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.7.dmg` or `.zip` |
+| Windows x64 | `SParamView_Windows_x64_v1.4.8.zip` |
+| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.8.zip` |
+| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.8.dmg` or `.zip` |
 
 SHA-256 files are also provided with the release. To verify download integrity, run `Get-FileHash <filename> -Algorithm SHA256` in Windows PowerShell or `shasum -a 256 <filename>` in macOS Terminal, then compare the result with the corresponding `.sha256` file.
 
 ### 2.2 Windows
 
-Extract the ZIP package and run the root-level `SParamView.exe`; the command-line tool is in `tools/`. Test executables and the verification command are in the separate full QA ZIP for the v1.4.7 release. Windows reputation or security warnings may appear. Confirm that the file came from the official GitHub release, verify the SHA-256 value, and follow your organization’s security policy before running it.
+Extract the ZIP package and run the root-level `SParamView.exe`; the command-line tool is in `tools/`. Test executables and the verification command are in the separate full QA ZIP for the v1.4.8 release. Windows reputation or security warnings may appear. Confirm that the file came from the official GitHub release, verify the SHA-256 value, and follow your organization’s security policy before running it.
 
 ### 2.3 macOS Apple Silicon
 
@@ -85,7 +85,7 @@ The status guidance at the bottom of the main window follows the same basic sequ
 
 ### 4.1 Header shortcuts
 
-The v1.4.7 release retains the following header shortcuts; the image above is a candidate QA capture, and placement can vary with OS, DPI and window size:
+The v1.4.8 release retains the following header shortcuts; the image above is a candidate QA capture, and placement can vary with OS, DPI and window size:
 
 - **+ Open Touchstone**: open one or more Touchstone files
 - **Open Project**: open an SParamView `.siproject`
@@ -565,7 +565,7 @@ Contact: **sparamview@gmail.com**
 
 ## 22. Documentation verification sources
 
-Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Release_1.2.1.md) and the source links below. For this version, see the [v1.4.7 release notes](Release_1.4.7.md), [temporary-cache policy](Temporary_Cache_Cleanup.md), [revision history](Revision_History.md), and [tagged source](https://github.com/july-rust/SParamView-Public/tree/v1.4.7). Previous v1.2.4a validation is retained in the [historical release notes](Release_1.2.4a.md).
+Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Release_1.2.1.md) and the source links below. For this version, see the [v1.4.8 release notes](Release_1.4.8.md), [temporary-cache policy](Temporary_Cache_Cleanup.md), [revision history](Revision_History.md), and [tagged source](https://github.com/july-rust/SParamView-Public/tree/v1.4.8). Previous v1.2.4a validation is retained in the [historical release notes](Release_1.2.4a.md).
 
 - [Initial TDR axes and automatic scaling](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/plot.cpp)
 - [Plot interaction and viewport restoration](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/navigation.cpp)
@@ -888,7 +888,7 @@ See [Temporary Cache Cleanup](Temporary_Cache_Cleanup.md) and [v1.2.5 Release No
 - **Standard representations:** Hz/kHz/MHz/GHz, RI/MA/DB, supported Full/Lower/Upper matrices, physical-port references, two-port ordering, and declared mixed-mode data. Correct P/N and Near/Far mapping still require verified physical evidence.
 - **Port-name comments:** `! Port 1 = J1-A1 NET_P` and vendor `! Port1_J1_A1::NET_P` are both recognized. A `!.DiffChannels` comment block is a vendor extension, **not** the standardized Touchstone `[Mixed-Mode Order]` keyword. Invalid, incomplete or conflicting endpoint/NET/polarity evidence is not silently trusted; confirm mapping manually.
 - **Cache lifecycle:** binary cache metadata schema changed in v1.3.0 to avoid reusing older missing port labels. The v1.2.5 owned-session temporary-file cleanup policy continues unchanged.
-- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. As described for the v1.4.7 release in section 2, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
+- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. As described for the v1.4.8 release in section 2, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
 
 Official specification: [IBIS Touchstone v2.1](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). Release verification: [GitHub Actions v1.3.0](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
 
@@ -918,9 +918,15 @@ When measured phase passes the strict linear-phase qualification, the engine may
 The diagnostics identify the sub-sample Width method, state whether phase-aware interpolation was actually used, and explain FFT/UI, the Brick-wall analysis cap and the band-limited simulation assumption. These results are simulated NRZ engineering references, not measured BER or PHY compliance. See the [v1.4.7 release notes](Release_1.4.7.md) and [independent numerical qualification](qualification/031_02_Eye_Accuracy_Qualification.md).
 
 
+## 28. v1.4.8 — RX range validation and export integrity
+
+Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves Eye CSV and PNG export responsiveness through background serialization/rendering and protected saving without changing the Width/Height formulas. An out-of-range Fourier-interpolated RX waveform invalidates the result even if the original samples passed. The existing simulated NRZ calculation assumptions and resource limits are unchanged.
+
+Eye CSV serialization and PNG rendering/encoding run in a background export job after capturing the eligible result. Export controls prevent duplicate requests while saving; Cancel requests cancellation. Workspace/context changes or closing the Eye window cancel pending exports. Protected source paths cannot be overwritten; atomic save prevents incomplete output from replacing an existing destination. Actual completion time depends on the data, rendering and storage.
+
 Eye CSV and PNG exports use the Core `EyeData` result as the source of calculation metadata. Both formats carry the same canonical metadata keys for application version, algorithm name/version, FFT length, original samples/UI and sample interval, the actual Fourier interpolation factor, interpolated samples/UI, grid intervals, width/crossing methods, phase-aware status and delays, complex-linear fallback, analysis cap, original/interpolated RX extrema, RX range validation, and the existing source/mapping/revision/settings identities. The legacy CSV `width_resolution_ui` key now correctly represents the **Fourier interpolation grid interval**; `original_grid_interval_ui` records the original \(1/M\) sample grid separately. The original `samples_per_ui` field remains available.
 
-For v1.4.7, the Application Version is `1.4.7`, the Algorithm Name is `Phase-preserving deterministic NRZ Eye`, and the Algorithm Version is `031_02-sub-sample-phase-aware-v1`. The algorithm version identifies the numerical Eye calculation path and is independent of the application version.
+For v1.4.8, the Application Version is `1.4.8`, the Algorithm Name is `Phase-preserving deterministic NRZ Eye`, and the Algorithm Version is `031_02-sub-sample-phase-aware-v1`. The algorithm version identifies the numerical Eye calculation path and is independent of the application version.
 
 For \(M\) original samples/UI and the actual Core interpolation factor \(K\):
 

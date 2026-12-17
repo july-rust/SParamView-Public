@@ -281,8 +281,10 @@ struct WorkspaceProbe {
    check(located==6,"Expected all six compact workspace toolbar actions");
  }
  static void settle(MainWindow &w) {
+  mapping03217a::Scope timing03217a("test_settle_inclusive");
   QElapsedTimer t; t.start();
-  do { QApplication::processEvents(QEventLoop::AllEvents, 10); QThread::msleep(1);
+  do { { mapping03217a::Scope pump("test_processEvents_inclusive");
+          QApplication::processEvents(QEventLoop::AllEvents, 10); } QThread::msleep(1);
    check(t.elapsed() < 120000, "Workspace operation timed out");
   } while (w.busy || w.viewRunning || t.elapsed() < 200);
  }
@@ -805,15 +807,38 @@ struct WorkspaceProbe {
            "Exit retained main or analysis windows");
    }
 
+   // Each batch should disable the workspace once and restore it once.
+   // The native review dialogs and the progress Cancel button stay interactive.
+   struct BodyChanges final : QObject {
+     int changes=0;
+     bool eventFilter(QObject *,QEvent *event) override {
+       if(event->type()==QEvent::EnabledChange) ++changes;
+       return false;
+     }
+   } bodyChanges;
+   w.body->installEventFilter(&bodyChanges);
+   const auto checkBatchUi=[&] {
+     check(w.body->isEnabled() && !w.busy && bodyChanges.changes==2,
+           "032_17A batch did not restore the workspace exactly once");
+     bodyChanges.changes=0;
+   };
+   bool modalStateOk=true;
    QStringList reviewed;
    int failures=0;
    bool cancelEveryMapping=false;
    bool importGeometryOk=true;
+   bool sameNativeDialog=true;
+   bool cancelSignalReview=false;
+   QPointer<QDialog> signalPageDialog;
+   WId signalNativeId=0;
+   int transitions=0, signalRejects=0;
    int boundedDialogs=0;
    QTimer mapping; mapping.setInterval(10);
    QObject::connect(&mapping,&QTimer::timeout,&w,[&]{
      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
      if(!d)return;
+     mapping03217a::Scope scripted("test_scripted_modal_callback");
+     modalStateOk &= !w.body->isEnabled() && d->isEnabled();
      if(auto *box=qobject_cast<QMessageBox*>(d)){
        if(auto *ok=box->button(QMessageBox::Ok)){++failures;ok->click();}
        return;
@@ -828,14 +853,26 @@ struct WorkspaceProbe {
        ++boundedDialogs;
      }
      if(d->objectName()=="signalTypeDetectionDialog"){
+       mapping03217a::Scope timing("test_signal_dialog_response");
+       if(cancelSignalReview) {
+         ++signalRejects;
+         d->reject();
+         return;
+       }
+       signalPageDialog=d;
+       signalNativeId=d->winId();
        auto *selector=d->findChild<QComboBox*>("signalTypeSelector");
        if(selector)selector->setCurrentIndex(selector->findData(d->windowTitle().contains("mixed-size")?"Single-ended":"Differential"));
        auto *buttons=d->findChild<QDialogButtonBox*>();
        if(buttons && buttons->button(QDialogButtonBox::Ok))buttons->button(QDialogButtonBox::Ok)->click();
      }else if(d->objectName()=="channelMappingDialog"){
        const auto title=d->windowTitle();
+       sameNativeDialog &= signalPageDialog && signalPageDialog.data()==d && signalNativeId==d->winId();
+       signalPageDialog.clear();
+       ++transitions;
        reviewed<<title;
-       if(cancelEveryMapping || title.contains("skip")){d->reject();return;}
+       if(cancelEveryMapping || title.contains("skip")){mapping03217a::Scope timing("test_mapping_reject");d->reject();return;}
+       mapping03217a::Scope timing("test_mapping_edit_and_accept");
        auto *grid=d->findChild<QTableWidget*>();
        if(!grid||grid->rowCount()!=1){d->reject();return;}
        grid->item(0,0)->setText(title.contains("mixed-size")?"MAP_SE":title.contains("first")?"MAP_A":"MAP_C");
@@ -851,7 +888,31 @@ struct WorkspaceProbe {
        if(buttons && buttons->button(QDialogButtonBox::Save))buttons->button(QDialogButtonBox::Save)->click();
      }
    });
+   int revisionSelectionSignals=0;
+   const auto revisionSignal=QObject::connect(w.revisionBox,&QComboBox::currentIndexChanged,&w,[&]{++revisionSelectionSignals;});
    mapping.start();gui03213::measure("batch_open_scripted_mapping",[&]{w.openPaths({a,b,invalid,c,se});settle(w);},true);mapping.stop();
+   QObject::disconnect(revisionSignal);
+   checkBatchUi();
+   check(revisionSelectionSignals==0,"032_17A registration emitted intermediate revision selection signals");
+   check(w.revisionBox->count()==3 && w.revisionBox->currentIndex()==2 &&
+         w.revisionBox->toolTip()==se && w.windowTitle().contains(QFileInfo(se).fileName()) &&
+         w.channels->count()==1 && w.channels->item(0)->text()=="MAP_SE" &&
+         w.analysisWindows->context().sources.size()==3 &&
+         w.analysisWindows->context().activeSource==2,
+         "032_17A atomic revision registration left inconsistent GUI context");
+   if(qEnvironmentVariableIsSet("SPARAMVIEW_MAPPING_TRACE")) {
+     check(mapping03217a::lastDropped==0 &&
+           mapping03217a::lastCount("revision_registration_inclusive")==3 &&
+           mapping03217a::lastCount("revision_refresh")==3 &&
+           mapping03217a::lastCount("updateActiveTouchstoneTitle")==3 &&
+           mapping03217a::lastCount("rebuildChannels")==3 &&
+           mapping03217a::lastCount("refreshAnalysisContext")==3 &&
+           mapping03217a::lastCount("revision_currentIndexChanged_inclusive")==0 &&
+           mapping03217a::lastCount("mapping_page_transition")==4 &&
+           mapping03217a::lastCount("dialog_exec_inclusive")==4,
+           "032_17A revision refresh count or trace integrity failed");
+   }
+   check(sameNativeDialog && transitions==4,"032_17A two-step import recreated its native dialog");
    check(importGeometryOk && boundedDialogs>=4,"Import dialog frame or footer escaped screen work area");
    check(reviewed.size()==4 && reviewed[0].contains("first") && reviewed[1].contains("skip") &&
          reviewed[2].contains("last") && reviewed[3].contains("mixed-size") && failures==1,
@@ -869,11 +930,32 @@ struct WorkspaceProbe {
    const auto beforeDirectory=sparamview::preferences::workingDirectory();
    cancelEveryMapping=true;reviewed.clear();
    mapping.start();gui03213::measure("batch_mapping_cancel",[&]{w.openPaths({a,c});settle(w);},true);mapping.stop();
+   checkBatchUi();
+   if(qEnvironmentVariableIsSet("SPARAMVIEW_MAPPING_TRACE"))
+     check(mapping03217a::lastDropped==0 &&
+           mapping03217a::lastCount("revision_registration_inclusive")==0 &&
+           mapping03217a::lastCount("revision_refresh")==0 &&
+           mapping03217a::lastCount("mapping_page_transition")==2 &&
+           mapping03217a::lastCount("dialog_exec_inclusive")==2,
+           "032_17A cancelled mapping unexpectedly registered/refreshed a revision");
+   check(sameNativeDialog && transitions==6,"032_17A cancel path recreated its native dialog");
    check(importGeometryOk,"Repeated import dialog escaped screen work area");
    check(reviewed.size()==2 && w.revisions.size()==beforeCancelledBatch &&
          sparamview::preferences::workingDirectory()==beforeDirectory,
          "All-cancelled batch registered a revision or changed preferences");
    cancelEveryMapping=false;
+   // Reject the first page itself; no mapping page or workspace mutation
+   // may occur, including when the deferred Continue machinery is present.
+   cancelSignalReview=true;reviewed.clear();
+   mapping.start();w.openPaths({a,c});settle(w);mapping.stop();
+   cancelSignalReview=false;
+   checkBatchUi();
+   check(modalStateOk,"032_17A modal disabled or workspace enabled during batch review");
+   check(signalRejects==2 && reviewed.isEmpty() && transitions==6 &&
+         w.revisions.size()==beforeCancelledBatch &&
+         sparamview::preferences::workingDirectory()==beforeDirectory &&
+         w.revisionBox->currentIndex()==2 && w.analysisWindows->context().activeSource==2,
+         "032_17A signal-page rejection changed the workspace or entered mapping");
    // Real import task, not mapping-dialog rejection. Use a unique synthetic
    // multiport source and verify cancellation cannot register either batch item.
    {
@@ -909,6 +991,8 @@ struct WorkspaceProbe {
        }
      });
      import.finish();
+     checkBatchUi();
+     w.body->removeEventFilter(&bodyChanges);
      check(w.revisions.size()==prior && sparamview::preferences::workingDirectory()==priorDirectory &&
            si::sha256File(fp(large))==sha,"032_13 cancelled import registered a file or changed source/preferences");
    }
@@ -1051,6 +1135,32 @@ struct WorkspaceProbe {
      QFile file(path);check(file.open(QIODevice::ReadOnly),"Integrated export missing");
      return file.readAll();
    };
+   // Exercise the production asynchronous API. No nested wait in the product.
+   auto waitForExport=[&](const std::function<bool()> &predicate) {
+     QElapsedTimer clock;clock.start();
+     while(!predicate() && clock.elapsed()<15000) {
+       QApplication::processEvents(QEventLoop::AllEvents,10);
+       QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+       QThread::msleep(1);
+     }
+     check(predicate(),"032_15 integrated export wait timed out");
+   };
+   auto saveEyePng=[&](si::gui::AnalysisWindow *window,const QString &path) {
+     auto result=std::make_shared<std::optional<si::gui::ExportOutcome>>();
+     if(!window->startEyePngExport(path,[result](const si::gui::ExportOutcome &outcome){*result=outcome;}))
+       return false;
+     waitForExport([&]{return result->has_value();});
+     check(!window->eyeExportRunning(),"032_15 integrated terminal state");
+     return (*result)->status==si::gui::ExportStatus::Saved;
+   };
+   auto saveEyeCsv=[&](si::gui::AnalysisWindow *window,const QString &path) {
+     auto result=std::make_shared<std::optional<si::gui::ExportOutcome>>();
+     if(!window->startEyeCsvExport(path,[result](const si::gui::ExportOutcome &outcome){*result=outcome;}))
+       return false;
+     waitForExport([&]{return result->has_value();});
+     check(!window->eyeExportRunning(),"032_16A integrated CSV terminal state");
+     return (*result)->status==si::gui::ExportStatus::Saved;
+   };
    auto *ild=open(Feature::Ild);
    auto *icn=open(Feature::Icn);
    auto *eye=open(Feature::Eye);
@@ -1104,12 +1214,17 @@ struct WorkspaceProbe {
        const auto before=si::sha256File(fp(source));
        check(!ild->saveIldCsv(source) && !ild->saveIldPng(source) &&
              !icn->saveIcnCsv(source) && !icn->saveIcnPng(source) &&
-             !eye->saveEyeCsv(source) && !eye->saveEyePng(source),
+             !saveEyeCsv(eye,source) && !saveEyePng(eye,source),
              "020 extended export overwrote protected revision");
        check(si::sha256File(fp(source))==before,"020 source bytes changed");
      }
      check(ild->saveIldCsv(prefix+"ild.csv") && icn->saveIcnCsv(prefix+"icn.csv") &&
-           eye->saveEyeCsv(prefix+"eye.csv"),"Integrated CSV export failed");
+           saveEyeCsv(eye,prefix+"eye.csv"),"Integrated CSV export failed");
+     check(gui03213::measure("integrated_eye_png",[&]{return saveEyePng(eye,prefix+"eye.png");}),
+           "032_15 integrated PNG export failed");
+     const QImage exported(prefix+"eye.png");
+     check(!exported.isNull() && exported.text("SourceSHA256")==qs(w.revisions[size_t(rev)].cache->meta().sha256),
+           "032_15 integrated PNG source identity");
      const auto expectedSha=qs(w.revisions[size_t(rev)].cache->meta().sha256).toUtf8();
      for(const auto &suffix:{"ild.csv","icn.csv","eye.csv"}) {
        const auto csv=read(prefix+QString::fromLatin1(suffix));
@@ -1137,7 +1252,7 @@ struct WorkspaceProbe {
    w.revisionBox->setCurrentIndex(1);settle(w);
    const auto forbidden=QDir(fixture.path()).filePath("stale.csv");
    check(!ild->saveIldCsv(forbidden) && !icn->saveIcnCsv(forbidden) &&
-         !eye->saveEyeCsv(forbidden) && !QFileInfo::exists(forbidden),
+         !saveEyeCsv(eye,forbidden) && !QFileInfo::exists(forbidden),
          "Revision change left stale feature export enabled");
    stage("012_49 second revision analysis");
    exercise(1);
@@ -1181,7 +1296,7 @@ struct WorkspaceProbe {
      check(values(w)==legacy && eye->status()==statusBefore && manager.context().generation==contextBefore &&
            manager.scheduler().inFlight()==0,"Language switch changed computed result/context");
      check(ild->saveIldCsv(parityPrefix+"ild.csv") && icn->saveIcnCsv(parityPrefix+"icn.csv") &&
-           eye->saveEyeCsv(parityPrefix+"eye.csv"),"Localized CSV export failed");
+           saveEyeCsv(eye,parityPrefix+"eye.csv"),"Localized CSV export failed");
      check(read(parityPrefix+"ild.csv")==ildBefore && read(parityPrefix+"icn.csv")==icnBefore &&
            read(parityPrefix+"eye.csv")==eyeBefore,"Language switch changed canonical CSV bytes");
      int featureIndex=0;
@@ -1217,6 +1332,35 @@ struct WorkspaceProbe {
    check(savedUi["group"].toString()=="All groups" && savedUi["aggressor"].toString()=="AUTO (same group)",
          "Localized project persisted translated sentinel");
    w.findChild<QAction *>("uiLanguage_en")->trigger();
+   // The default remains the original PNG qualification. The same real
+   // File New/Exit paths are also exercised by the CSV-specific QA invocation.
+   const bool csvLifecycle=qEnvironmentVariableIsSet("SPARAMVIEW_EYE_EXPORT_LIFECYCLE_CSV");
+   // Hold an export immediately before authorization while the independent
+   // verified numerical snapshot is retired safely.
+   struct ExportGate {
+     std::atomic_bool arrived{false},release{false},callback{false};
+   };
+   struct ReleaseExport {
+     std::shared_ptr<ExportGate> gate;
+     ~ReleaseExport(){gate->release.store(true);}
+   };
+   auto holdExport=[&](const QString &path,const std::shared_ptr<ExportGate> &gate) {
+     const auto callback=[gate](const si::gui::ExportOutcome &){gate->callback.store(true);};
+     const auto probe=[gate](si::gui::ExportStage stage) {
+         if(stage!=si::gui::ExportStage::BeforeCommit)return;
+         gate->arrived.store(true);
+         QElapsedTimer deadline;deadline.start();
+         while(!gate->release.load() && deadline.elapsed()<12000)QThread::msleep(2);
+       };
+     check(csvLifecycle?eye->startEyeCsvExport(path,callback,probe):
+                        eye->startEyePngExport(path,callback,probe),"Integrated held Eye export request failed");
+     waitForExport([&]{return gate->arrived.load();});
+   };
+   const auto newPng=write(csvLifecycle?"03216a-new-existing.csv":"03215-new-existing.png","ORIGINAL NEW TARGET");
+   const auto newBytes=read(newPng);
+   auto newGate=std::make_shared<ExportGate>();
+   ReleaseExport releaseNew{newGate};
+   holdExport(newPng,newGate);
    // Hold a real verified source snapshot inside the same scheduler used by
    // Eye. This lifetime probe is separate from the actual Eye runs above.
    // A bounded release guard prevents hangs even if an assertion throws.
@@ -1250,12 +1394,20 @@ struct WorkspaceProbe {
    }
    check(gate->acquired.load(),"Worker did not acquire source snapshot");
    const auto retired=w.workspaceCache->path();
-   gui03213::measure("integrated_new_workspace",[&]{w.newWorkspace();settle(w);});
+   auto *newAction=w.findChild<QAction *>("newWorkspaceAction");
+   check(newAction,"032_15 actual File New action missing");
+   gui03213::measure("integrated_new_workspace",[&]{newAction->trigger();settle(w);});
    check(unexpectedModal.isEmpty() && w.revisions.empty() &&
          manager.scheduler().inFlight()>0 && QDir(retired).exists() &&
          !manager.existingWindow(Feature::Ild) && !manager.existingWindow(Feature::Icn) &&
          !manager.existingWindow(Feature::Eye),
          "New removed cache before held source worker released");
+   newGate->release.store(true);
+   gui03213::measure(csvLifecycle?"integrated_eye_csv_new_drain":"integrated_eye_png_new_drain",[&]{
+     waitForExport([&]{return !manager.scheduler().exportRunning();});
+   });
+   check(!newGate->callback.load() && read(newPng)==newBytes,
+         "032_15 actual File New changed pending PNG destination or published obsolete callback");
    gate->release.store(true);drain();
    check(gate->readOk.load(),"Held worker could not read retired source");
    QElapsedTimer cleanup;cleanup.start();
@@ -1274,16 +1426,32 @@ struct WorkspaceProbe {
    check(values(w)==legacy,"Legacy results changed after project roundtrip");
    ild=open(Feature::Ild);icn=open(Feature::Icn);eye=open(Feature::Eye);
    check(!ild->saveIldCsv(forbidden) && !icn->saveIcnCsv(forbidden) &&
-         !eye->saveEyeCsv(forbidden) && !QFileInfo::exists(forbidden),
+         !saveEyeCsv(eye,forbidden) && !QFileInfo::exists(forbidden),
          "Reopened analysis window published stale results");
    configure();
    exercise(1);
    check(unexpectedModal.isEmpty(),"Unexpected modal during integrated workflow");
-   modalGuard.stop();
    w.dirty=false;
-   ild->close();icn->close();eye->close();QApplication::processEvents();
+   const auto exitPng=write(csvLifecycle?"03216a-exit-existing.csv":"03215-exit-existing.png","ORIGINAL EXIT TARGET");
+   const auto exitBytes=read(exitPng);
+   auto exitGate=std::make_shared<ExportGate>();
+   ReleaseExport releaseExit{exitGate};
+   holdExport(exitPng,exitGate);
+   auto *exitAction=w.findChild<QAction *>("exitApplicationAction");
+   check(exitAction,"032_15 actual File Exit action missing");
+   gui03213::measure(csvLifecycle?"integrated_eye_csv_exit":"integrated_eye_png_exit",[&]{exitAction->trigger();});
+   check(!w.isVisible() && !manager.existingWindow(Feature::Eye) && unexpectedModal.isEmpty(),
+         "032_15 actual File Exit did not retire Eye");
+   exitGate->release.store(true);
+   gui03213::measure(csvLifecycle?"integrated_eye_csv_exit_drain":"integrated_eye_png_exit_drain",[&]{
+     waitForExport([&]{return !manager.scheduler().exportRunning();});
+   });
+   check(!exitGate->callback.load() && read(exitPng)==exitBytes,
+         "032_15 actual File Exit changed pending PNG or published obsolete callback");
+   modalGuard.stop();
    check(QFileInfo(saved).isFile(),"Workspace lifecycle removed saved project");
    {auto p=sparamview::preferences::store();p.remove("workspace/v1/lastDirectory");p.sync();}
+   if(csvLifecycle)std::cout<<"032_16A_CSV_FILE_NEW_EXIT_PASS"<<std::endl;
    stage("012_49 integrated application workflow passed");
  }
  static void languageMenuQualification() {
@@ -1620,6 +1788,10 @@ int main(int argc,char**argv){
   WorkspaceProbe::languageMenuQualification();
   WorkspaceProbe::preferencesQualification(out);
   WorkspaceProbe::fileWorkflowQualification(QString::fromLocal8Bit(argv[1]),out);
+  if(argc>5 && QString::fromLocal8Bit(argv[5])=="--mapping-focus") {
+    check(gui03213::withinBudget,"032_13 focused GUI measurement missing or exceeds 200 ms");
+    return 0;
+  }
   WorkspaceProbe::integratedAnalysisQualification(out);
   WorkspaceProbe::tdrCompareQualification(out);
   QJsonObject result;

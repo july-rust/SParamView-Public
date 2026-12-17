@@ -7,10 +7,10 @@ import subprocess
 import tempfile
 import zipfile
 
-# Exact release gates inherited by v1.4.7 package publication.
-ORIGINAL_019_REPLAY_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7'})
-QT_SOURCE_VERIFIED_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7'})
-NATIVE_STARTUP_VERIFIED_RELEASES = frozenset({'1.4.6', '1.4.7'})
+# Exact release gates retained for v1.4.8 package publication.
+ORIGINAL_019_REPLAY_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7', '1.4.8'})
+QT_SOURCE_VERIFIED_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7', '1.4.8'})
+NATIVE_STARTUP_VERIFIED_RELEASES = frozenset({'1.4.6', '1.4.7', '1.4.8'})
 
 
 def sha(path):
@@ -379,10 +379,51 @@ def require_022_release_qualification(version, receipt_path=None):
     except (KeyError,TypeError,ValueError,OSError) as error:
         raise RuntimeError('022 final qualification incomplete; v1.4.5 publication blocked: '+str(error)) from error
 
-def main():
+RSS_REQUIRED_RELEASES = frozenset(("1.4.8",))
+RSS_REQUIRED_JOBS = tuple("Stress-test RSS regression (" + runner + ")" for runner in
+                          ("ubuntu-latest", "windows-latest", "macos-latest"))
+
+
+def require_rss_gates(jobs, run_id, head_sha, run_attempt):
+    """Require each exact RSS matrix job from the current run, attempt and head."""
+    gates = {}
+    for name in RSS_REQUIRED_JOBS:
+        matching = [job for job in jobs if job.get("name") == name]
+        if len(matching) != 1:
+            raise RuntimeError("Required RSS gate missing or duplicated: " + name)
+        job = matching[0]
+        if (job.get("status") != "completed" or job.get("conclusion") != "success"
+                or job.get("run_id") != run_id or job.get("head_sha") != head_sha
+                or job.get("run_attempt") != run_attempt):
+            raise RuntimeError("Required RSS gate did not succeed for exact run/commit/attempt: " + name)
+        gates[name] = dict(conclusion="success", url=job["html_url"])
+    return gates
+
+
+def rss_workflow_head(commit, verify_candidate):
+    # GitHub's PR job head_sha is the source branch SHA, not the synthetic
+    # merge checkout GITHUB_SHA (already checked independently in main).
+    if not verify_candidate:
+        return commit
+    try:
+        payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+        head = payload["pull_request"]["head"]["sha"]
+        if not isinstance(head, str) or len(head) != 40 or any(c not in "0123456789abcdef" for c in head):
+            raise ValueError("invalid PR head SHA")
+        return head
+    except (KeyError, TypeError, ValueError, OSError) as error:
+        raise RuntimeError("Cannot establish RSS candidate head identity") from error
+
+
+def main(*, verify_candidate=False):
     version, commit, repo = (os.environ[k] for k in
                              ('SPARAMVIEW_VERSION', 'GITHUB_SHA', 'GITHUB_REPOSITORY'))
-    if os.environ.get('GITHUB_REF') != 'refs/heads/main' or os.environ.get('GITHUB_EVENT_NAME') != 'push':
+    if verify_candidate:
+        if (os.environ.get('GITHUB_EVENT_NAME') != 'pull_request'
+                or os.environ.get('GITHUB_BASE_REF') != 'main'
+                or not os.environ.get('GITHUB_REF', '').startswith('refs/pull/')):
+            raise RuntimeError('Candidate verification requires a pull request to main')
+    elif os.environ.get('GITHUB_REF') != 'refs/heads/main' or os.environ.get('GITHUB_EVENT_NAME') != 'push':
         raise RuntimeError('Official publication requires a validated main push')
     actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     if actual != commit:
@@ -392,6 +433,8 @@ def main():
     endpoint = f'repos/{repo}'
     existing = api(f'{endpoint}/releases/tags/{tag}', missing=True)
     ref = api(f'{endpoint}/git/ref/tags/{tag}', missing=True)
+    if verify_candidate and (existing is not None or ref is not None):
+        raise RuntimeError('Candidate version already has a release or tag')
     if ref and (ref['object']['type'] != 'commit' or ref['object']['sha'] != commit) and (not existing or existing['draft']):
         raise RuntimeError('Existing release tag points to another object; refusing replacement')
     ci_only_maintenance = False
@@ -419,6 +462,17 @@ def main():
         if len(matching) != 1 or matching[0]['conclusion'] != 'success':
             raise RuntimeError('Required gate did not succeed: ' + name)
         gates[name] = dict(conclusion='success', url=matching[0]['html_url'])
+
+    if version in RSS_REQUIRED_RELEASES and not ci_only_maintenance:
+        try:
+            run_id = int(os.environ["GITHUB_RUN_ID"])
+            run_attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+            if run_id <= 0 or run_attempt <= 0:
+                raise ValueError("invalid run identity")
+        except (KeyError, ValueError) as error:
+            raise RuntimeError("Cannot establish RSS workflow run identity") from error
+        gates.update(require_rss_gates(jobs, run_id, rss_workflow_head(commit, verify_candidate),
+                                      run_attempt))
 
     if ci_only_maintenance:
         print('Validated repository-only maintenance of a published SParamView release. '
@@ -500,6 +554,9 @@ def main():
     status_path.write_text(json.dumps(status, indent=2)+'\n', encoding='utf-8')
     for path in list(output.iterdir()):
         path.with_name(path.name+'.sha256').write_text(f'{sha(path)}  {path.name}\n')
+    if verify_candidate:
+        print('PASS: exact candidate packages, provenance, required gates and SHA-256; no remote publication')
+        return
     if not ref:
         api(f'{endpoint}/git/refs', dict(ref='refs/tags/'+tag,sha=commit))
     if not existing:
@@ -536,5 +593,7 @@ if __name__ == '__main__':
         stage_windows_packages(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], sys.argv[5])
     elif len(sys.argv) > 1 and sys.argv[1] == '--smoke-windows':
         smoke_windows_candidate(Path(sys.argv[2]), sys.argv[3], sys.argv[4], Path(sys.argv[5]))
+    elif len(sys.argv) == 2 and sys.argv[1] == '--verify-candidate':
+        main(verify_candidate=True)
     else:
         main()

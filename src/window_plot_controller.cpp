@@ -1,4 +1,5 @@
 void MainWindow::refreshPlot(bool selectedOnly) {
+  mapping03217a::Scope timing03217a("refreshPlot");
   ++viewGeneration; pendingView.reset();
   if (viewControl) viewControl->cancelled = true;
 

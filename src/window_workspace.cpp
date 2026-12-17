@@ -47,6 +47,7 @@ void MainWindow::saveStartupWindowState() {
     sparamview::preferences::writeWindowState({normal.size(), maximized});
 }
 void MainWindow::updateActiveTouchstoneTitle() {
+  mapping03217a::Scope timing03217a("updateActiveTouchstoneTitle");
   QString title = "SParamView · " + qs(si::version);
   if (QString::fromLatin1(architectureName()) == "ARM64")
     title += " · ARM64";
@@ -221,13 +222,14 @@ void MainWindow::error(const QString &text) {
   QMessageBox::warning(this, "SParamView", sparamview::ui_language::diagnosticText(text,sparamview::ui_language::current(this)));
 }
 void MainWindow::task(std::function<void(si::Control *)> work,
-                      std::function<void()> done) {
+                      std::function<void()> done, TaskUi ui) {
   if (busy)
     return;
   ++viewGeneration;
   pendingView.reset();
   if (viewControl) viewControl->cancelled = true;
   busy = true;
+  if(analysisWindows)analysisWindows->scheduler().setExportSuspended(true);
   body->setEnabled(false);
   menuBar()->setEnabled(false);
   progress->setValue(0);
@@ -248,19 +250,29 @@ void MainWindow::task(std::function<void(si::Control *)> work,
   auto failure = std::make_shared<QString>();
   auto watcher = new QFutureWatcher<void>(this);
   connect(watcher, &QFutureWatcher<void>::finished, this,
-          [this, watcher, failure, done, state] {
+          [this, watcher, failure, done, state, ui] {
+            mapping03217a::Scope callback("worker_finished_callback_inclusive");
+            mapping03217a::Scope restore("worker_gui_restore");
             busy = false;
-            body->setEnabled(true);
+            // Each review dialog is owned by the main window, outside body.
+            // Keep the workspace disabled across the entire batch instead of
+            // re-enabling and repainting all its controls behind each modal.
+            if (ui == TaskUi::Normal) body->setEnabled(true);
             menuBar()->setEnabled(true);
             progress->hide();
             cancelButton->hide();
             watcher->deleteLater();
             sparamview::ui_language::status(statusBar(),state->cancelled ? "Cancelled · Ready" : "Ready");
+            restore.finish();
             if (!failure->isEmpty())
               error(*failure);
             else if (!state->cancelled && done)
               done();
-          });
+            // A chained batch load keeps admission suspended until its final task.
+            // This also restores the workspace on failure or progress cancellation.
+            if (!busy && ui == TaskUi::BatchImport) body->setEnabled(true);
+            if(!busy && analysisWindows)analysisWindows->scheduler().setExportSuspended(false);
+          }, ui == TaskUi::BatchImport ? Qt::QueuedConnection : Qt::AutoConnection);
   taskPool.setMaxThreadCount(1);
   taskPool.setExpiryTimeout(-1);
   future = QtConcurrent::run(&taskPool, [work, state, failure] {

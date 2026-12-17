@@ -56,6 +56,30 @@ using AsyncWork = std::function<WorkOutcome(const std::atomic_bool &,
                                             std::atomic_int &)>;
 using WorkCompletion = std::function<void(const WorkOutcome &, bool stale)>;
 
+enum class ExportPhase { Preparing, Cancelled, Committing };
+struct ExportJob {
+  std::atomic<ExportPhase> phase{ExportPhase::Preparing};
+  void cancel() {
+    auto expected=ExportPhase::Preparing;
+    phase.compare_exchange_strong(expected,ExportPhase::Cancelled);
+  }
+  bool cancelled() const { return phase.load()==ExportPhase::Cancelled; }
+  // Once authorization wins, cancellation must not misreport a committed file.
+  bool beginCommit() {
+    auto expected=ExportPhase::Preparing;
+    return phase.compare_exchange_strong(expected,ExportPhase::Committing);
+  }
+};
+enum class ExportStatus { Saved, Cancelled, Failed };
+struct ExportOutcome {
+  ExportStatus status=ExportStatus::Failed;
+  QString error;
+};
+using ExportWork=std::function<ExportOutcome(ExportJob &)>;
+using ExportCompletion=std::function<void(const ExportOutcome &)>;
+// Optional worker-only probe for deterministic regression of I/O/commit races.
+enum class ExportStage { BeforeEncoding, BeforeCommit, CommitAuthorized };
+using ExportStageProbe=std::function<void(ExportStage)>;
 class AsyncScheduler final : public QObject {
 public:
   explicit AsyncScheduler(QObject *parent = nullptr);
@@ -67,11 +91,21 @@ public:
   bool running(Feature feature) const;
   int progress(Feature feature) const;
   int inFlight() const;
+  std::shared_ptr<ExportJob> submitExport(QObject *recipient, ExportWork work, ExportCompletion completion);
+  bool exportRunning() const { return bool(exportJob_); }
+  bool exportSuspended() const { return exportSuspended_; }
+  void setExportSuspended(bool suspended) { exportSuspended_=suspended; }
+  QThreadPool *eyePreviewPool() { return &eyePreviewPool_; }
+  void cancelExport() { if(exportJob_) exportJob_->cancel(); }
   quint64 generation() const { return generation_; }
 
 private:
   struct Ticket;
   QThreadPool pool_;
+  QThreadPool exportPool_;
+  QThreadPool eyePreviewPool_;
+  std::shared_ptr<ExportJob> exportJob_;
+  bool exportSuspended_=false;
   QHash<quint64, std::shared_ptr<Ticket>> tickets_;
   quint64 serial_ = 0;
   quint64 generation_ = 0;
@@ -81,17 +115,22 @@ class AnalysisWindow final : public QWidget {
 public:
   AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
                  QWidget *owner = nullptr);
+  ~AnalysisWindow() override;
   Feature feature() const { return feature_; }
   void setContext(const AnalysisContext &context);
-  void setProtectedPaths(const si::ProtectedPaths &paths) { context_.protectedPaths = paths; }
+  void setProtectedPaths(const si::ProtectedPaths &paths);
   // Engine adapters call this only after validated input snapshot creation.
   // This does not enable the public Run action without an installed engine.
   bool startWork(AsyncWork work, bool automaticBand = false);
   void setIldSourceProvider(IldSourceProvider provider);
   void setIcnSourceProvider(IcnSourceProvider provider);
   void setEyeSourceProvider(EyeSourceProvider provider);
-  bool saveEyeCsv(const QString &filename);
-  bool saveEyePng(const QString &filename);
+  bool startEyeCsvExport(const QString &filename, ExportCompletion completion,
+                         ExportStageProbe probe={});
+  bool startEyePngExport(const QString &filename, ExportCompletion completion,
+                         ExportStageProbe probe={});
+  void cancelEyeExport();
+  bool eyeExportRunning() const { return bool(eyeExportJob_); }
   bool saveIcnCsv(const QString &filename);
   bool saveIcnPng(const QString &filename);
   bool saveIldCsv(const QString &filename);
@@ -139,6 +178,11 @@ private:
   void clearEye();
   void exportEyeCsv();
   void exportEyePng();
+  void refreshEyeExportControls();
+  std::shared_ptr<ExportJob> eyeExportJob_;
+  bool closing_=false;
+  QPushButton *cancelExport_=nullptr;
+  QLabel *exportStatusLabel_=nullptr;
   Feature feature_;
   AsyncScheduler *scheduler_ = nullptr;
   AnalysisContext context_;

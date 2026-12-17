@@ -201,6 +201,7 @@ private:
   QByteArray normalSplitState, normalHorizontalState;
   void setWorkspaceMode(int);
   void updateActiveTouchstoneTitle();
+  void refreshActiveRevisionSelection();
   void setResultsTextSize(int);
   void setDirectionMode(int);
   void restoreWorkspaceLayout();
@@ -208,8 +209,9 @@ private:
   void resetWorkspaceLayout();
   void toggleFullscreen();
   si::Metric displayed = si::Metric::RL;
+  enum class TaskUi { Normal, BatchImport };
   void task(std::function<void(si::Control *)> work,
-            std::function<void()> done = {});
+            std::function<void()> done = {}, TaskUi ui = TaskUi::Normal);
   void error(const QString &);
   void rebuildChannels();
   void syncSettings();
@@ -217,7 +219,8 @@ private:
   void editMapping();
   bool confirmMapping(Revision &);
   void openNextPath(QStringList, bool);
-  bool reviewSignalType(Revision &);
+  void configureSignalTypeReview(Revision &, QDialog &, QWidget *, std::function<void(QString)>);
+  void configureMappingDialog(Revision &, QDialog &, QWidget *);
   void chooseTerminations();
   void importMapping();
   void exportMapping();

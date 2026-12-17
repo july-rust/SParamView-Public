@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import os
 import pathlib
 import platform
 import subprocess
@@ -13,11 +14,13 @@ import time
 import psutil
 
 
-def _record_rss_failure(failure_reasons, exc):
+def _record_rss_failure(failure_reasons, exc, stage=None):
     """Count a failed RSS sample and retain its exception type and example."""
     name = type(exc).__name__
     entry = failure_reasons.setdefault(name, {"count": 0, "example": str(exc)})
     entry["count"] += 1
+    if stage:
+        entry.setdefault("stage", stage)
 
 
 def _rss_sample_error(value):
@@ -29,16 +32,85 @@ def _rss_sample_error(value):
     return None
 
 
-def _confirm_process_exit(proc):
-    """Confirm a psutil NoSuchProcess race even if Popen.poll() lags behind."""
-    if proc.poll() is not None:
-        return True
+def _linux_exiting_child(stat, pid):
+    # /proc/PID/stat fields 1, 4, 9 and 20. comm may contain spaces and ')'.
+    # PF_EXITING is per task, so an exiting leader alone is insufficient.
+    prefix, sep, tail = stat.rpartition(b") ")
+    fields = tail.split()
+    if (not sep or not prefix.startswith(f"{pid} (".encode()) or len(fields) < 18
+            or not fields[6].isdigit()):
+        return False
+    return (fields[1] == str(os.getpid()).encode() and fields[17] == b"1"
+            and bool(int(fields[6]) & 0x00000004))  # linux/sched.h PF_EXITING
+
+
+def _kernel_exit_witness(pid):
+    """One immediate OS observation while the direct child is still unreaped."""
+    if sys.platform.startswith("linux"):
+        try:
+            stat = pathlib.Path(f"/proc/{pid}/stat").read_bytes()
+            if _linux_exiting_child(stat, pid):
+                return "linux_pf_exiting"
+        except (OSError, ValueError):
+            return None  # Missing or unreadable procfs cannot prove exit.
+    elif sys.platform == "darwin":
+        try:
+            os.getpgid(pid)
+        except ProcessLookupError:
+            # ESRCH is independent of psutil's task/memory lookup. The child
+            # PID is reserved until this sampler (the sole waiter) reaps it.
+            return "darwin_esrch"
+        except OSError:
+            return None  # Permission errors are not evidence of disappearance.
+    return None
+
+
+def _reap_witnessed_child(proc, deadline):
+    """Only after terminal evidence, allow waitability to catch up."""
+    limit = 0.25 if deadline is None else min(0.25, max(0, deadline - time.monotonic()))
+    if limit <= 0:
+        return False
     try:
-        proc.wait(timeout=0.25)
+        proc.wait(timeout=limit)
     except subprocess.TimeoutExpired:
-        # Catch an exit that happened just as the bounded wait expired.
         return proc.poll() is not None
     return proc.returncode is not None
+
+
+def _missing_child_exit(proc, exc, deadline):
+    if exc.pid != proc.pid:
+        return None
+    if proc.poll() is not None:
+        return "no_such_process"
+    witness = _kernel_exit_witness(proc.pid)
+    if witness and _reap_witnessed_child(proc, deadline):
+        return "no_such_process_" + witness
+    return None
+
+
+def _terminal_zero_sample(proc, process, memory, deadline):
+    """Never count zero bytes. Require both terminal evidence and child reap."""
+    vms = getattr(memory, "vms", None)
+    if type(memory.rss) is not int or memory.rss != 0:
+        return None, ""
+    if type(vms) is not int or vms != 0:
+        detail = str(vms) if type(vms) is int else type(vms).__name__
+        return None, "VMS=" + detail + "; empty address space not established"
+    try:
+        if process.pid != proc.pid or not process.is_running():
+            return None, "VMS=0; same process identity not established"
+        status = process.status()
+    except psutil.NoSuchProcess:
+        return None, "VMS=0; zombie identity not established"
+    reason = "terminal_zero"
+    if status != psutil.STATUS_ZOMBIE:
+        witness = _kernel_exit_witness(proc.pid)
+        if not witness:
+            return None, "VMS=0; nonterminal status=" + str(status)
+        reason += "_" + witness
+    if proc.poll() is not None or _reap_witnessed_child(proc, deadline):
+        return reason, ""
+    return None, "VMS=0; " + reason + "; child not reaped within limit"
 
 
 def _terminate_and_reap(proc):
@@ -91,6 +163,8 @@ def _measure_linux(cmd):
         rss_failed_sample_count=0 if valid else 1,
         rss_failure_reasons=failure_reasons,
         rss_exit_race_count=0,
+        rss_exit_race_reasons={},
+        rss_exit_race_stage=None,
         rss_measurement_status="success" if valid else "failed",
         rss_measurement_success=valid,
         rss_measurement_note="" if valid else "Linux getrusage returned an invalid RSS value",
@@ -126,17 +200,21 @@ def _sample_child(proc, cmd, sample_interval, deadline, timeout, stdout_file, st
     failed_sample_count = 0
     failure_reasons = {}
     exit_race_count = 0
+    exit_race_reasons = {}
+    exit_stage = None
     process = None
 
     try:
         try:
             process = psutil.Process(proc.pid)
         except psutil.NoSuchProcess as exc:
-            if _confirm_process_exit(proc):
-                # wait() also covers platforms where poll() briefly lags process exit.
+            reason = _missing_child_exit(proc, exc, deadline)
+            if reason:
                 exit_race_count += 1
+                exit_race_reasons[reason] = 1
+                exit_stage = "open"
             else:
-                _record_rss_failure(failure_reasons, exc)
+                _record_rss_failure(failure_reasons, exc, "open")
                 failed_sample_count += 1
         except psutil.AccessDenied as exc:
             _record_rss_failure(failure_reasons, exc)
@@ -150,27 +228,51 @@ def _sample_child(proc, cmd, sample_interval, deadline, timeout, stdout_file, st
                 raise subprocess.TimeoutExpired(cmd, timeout)
             if process is not None:
                 try:
-                    rss = process.memory_info().rss
+                    stage = "identity"
+                    if process.pid != proc.pid or not process.is_running():
+                        # Distinguish a vanished process from an observable
+                        # replacement; PID reuse must not become an exit race.
+                        if process.pid == proc.pid:
+                            stage = "identity recheck"
+                            psutil.Process(proc.pid)  # May raise NoSuchProcess.
+                        _record_rss_failure(failure_reasons, ValueError("RSS process identity changed"))
+                        failed_sample_count += 1
+                        process = None
+                        continue
+                    stage = "memory_info"
+                    memory = process.memory_info()
+                    rss = memory.rss
                     error = _rss_sample_error(rss)
                     if error is None:
                         peak = rss if peak is None else max(peak, rss)
                         valid_sample_count += 1
                     else:
+                        stage = "terminal zero"
+                        reason, detail = _terminal_zero_sample(proc, process, memory, deadline)
+                        if reason:
+                            exit_race_count += 1
+                            exit_race_reasons[reason] = 1
+                            exit_stage = stage
+                            break
+                        if detail:
+                            error = ValueError(f"{error}; {detail}")
                         _record_rss_failure(failure_reasons, error)
                         failed_sample_count += 1
                 except psutil.NoSuchProcess as exc:
-                    if _confirm_process_exit(proc):
-                        # Normal exit race: psutil saw exit before Popen.poll().
+                    reason = _missing_child_exit(proc, exc, deadline)
+                    if reason:
                         exit_race_count += 1
+                        exit_race_reasons[reason] = 1
+                        exit_stage = stage
                         break
-                    _record_rss_failure(failure_reasons, exc)
+                    _record_rss_failure(failure_reasons, exc, stage)
                     failed_sample_count += 1
                     process = None
                 except psutil.AccessDenied as exc:
-                    _record_rss_failure(failure_reasons, exc)
+                    _record_rss_failure(failure_reasons, exc, stage)
                     failed_sample_count += 1
                 except psutil.Error as exc:
-                    _record_rss_failure(failure_reasons, exc)
+                    _record_rss_failure(failure_reasons, exc, stage)
                     failed_sample_count += 1
             delay = sample_interval
             if deadline is not None:
@@ -207,6 +309,8 @@ def _sample_child(proc, cmd, sample_interval, deadline, timeout, stdout_file, st
         "rss_failed_sample_count": failed_sample_count,
         "rss_failure_reasons": failure_reasons,
         "rss_exit_race_count": exit_race_count,
+        "rss_exit_race_reasons": exit_race_reasons,
+        "rss_exit_race_stage": exit_stage,
         "rss_measurement_status": status,
         "rss_measurement_success": status == "success",
         "rss_measurement_note": note,

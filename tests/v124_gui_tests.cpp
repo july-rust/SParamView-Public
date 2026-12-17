@@ -177,18 +177,47 @@ struct WorkspaceProbe {
    require(!w.revisions[0].signalTypeReviewed,"Changed source retained signal review");
   } else if(test=="single_review") {
    auto &r=w.revisions[0];r.channels.clear();r.confirmed=false;r.signalTypeReviewed=false;r.signalType="Differential";r.candidates=si::suggestMapping(r.cache->meta());
-   bool saw=false,bad=false;QTimer timer;
-   QObject::connect(&timer,&QTimer::timeout,&w,[&]{for(auto *widget:QApplication::topLevelWidgets()){
-    auto *d=qobject_cast<QDialog*>(widget);if(!d||!d->isVisible())continue;
-    if(d->objectName()=="signalTypeDetectionDialog"){auto *s=d->findChild<QComboBox*>("signalTypeSelector");s->setCurrentIndex(s->findData("Single-ended"));d->accept();}
-    else if(d->objectName()=="channelMappingDialog"){
-     for(auto *b:d->findChildren<QPushButton*>())if(b->text()=="Suggest from Labels")b->click();
-     auto *grid=d->findChild<QTableWidget*>();saw=true;
-     for(int i=0;i<grid->rowCount();++i)if(grid->item(i,2)&&!grid->item(i,2)->text().isEmpty())bad=true;
+   int reviewCount=0,mappingCount=0,suggestionCount=0;
+   bool bad=false;QTimer timer;
+   QObject::connect(&timer,&QTimer::timeout,&w,[&]{
+    auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if(!d||!d->isVisible())return;
+    if(auto *message=qobject_cast<QMessageBox*>(d)){bad=true;message->reject();return;}
+    if(d->objectName()=="signalTypeDetectionDialog"){
+     auto *s=d->findChild<QComboBox*>("signalTypeSelector");
+     auto *buttons=d->findChild<QDialogButtonBox*>();
+     auto *next=buttons?buttons->button(QDialogButtonBox::Ok):nullptr;
+     if(!s||!next||s->findData("Single-ended")<0){bad=true;d->reject();return;}
+     if(!s->isEnabled())return; // The queued page transition is pending.
+     s->setCurrentIndex(s->findData("Single-ended"));
+     if(!next->isEnabled()){bad=true;d->reject();return;}
+     ++reviewCount;
+     // Continue through the same public button as an actual user. Calling
+     // QDialog::accept() directly now bypasses the two-page mapping flow.
+     next->click();
+    } else if(d->objectName()=="channelMappingDialog"){
+     ++mappingCount;
+     auto *grid=d->findChild<QTableWidget*>();
+     QPushButton *suggest=nullptr;
+     for(auto *b:d->findChildren<QPushButton*>())
+      if(b->text()=="Suggest from Labels"){suggest=b;break;}
+     if(!grid||!suggest||!suggest->isEnabled()){bad=true;d->reject();return;}
+     ++suggestionCount;
+     suggest->click();
+     if(grid->rowCount()==0)bad=true;
+     for(int i=0;i<grid->rowCount();++i)
+      for(int col:{2,4})
+       if(grid->item(i,col)&&!grid->item(i,col)->text().isEmpty())bad=true;
      d->reject();
     }
-   }});timer.start(20);w.editMapping();w.editMapping();timer.stop();
-   require(saw&&!bad,"Suggest from Labels reenabled differential inference");
+   });
+   timer.start(20);w.editMapping();w.editMapping();timer.stop();
+   require(reviewCount==2&&mappingCount==2&&suggestionCount==2,
+           "Both reviews must reach Channel Mapping and invoke Suggest from Labels");
+   require(!bad,"Suggest from Labels reenabled differential inference or failed to produce single-ended rows");
+   require(!w.revisions[0].confirmed&&!w.revisions[0].signalTypeReviewed&&
+           w.revisions[0].signalType=="Differential"&&w.revisions[0].channels.empty()&&!w.dirty,
+           "Cancelled mapping changed the original revision");
   } else if(test=="mixed") {
    for(const QString kind:{"single","diff","mixed"}) {
     MainWindow next;
