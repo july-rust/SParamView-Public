@@ -26,6 +26,12 @@ jobs:
           print("ACTIVE",collections.Counter((a["most_recent_instance"]["commit_sha"][:9],a["most_recent_instance"]["analysis_key"],a["most_recent_instance"]["category"]) for a in active))
           print("RULES",collections.Counter(a["rule"]["id"] for a in active))
           print("DATES",collections.Counter(a["created_at"][:10] for a in active))
-          print("REOPENED",collections.Counter(str(a.get("reopened_at"))[:10] for a in active))
-          print("FIELDS",list(active[0]) if active else [])
+          import subprocess,os
+          stats=collections.Counter()
+          for a in active:
+              url="repos/"+os.environ["GITHUB_REPOSITORY"]+"/code-scanning/alerts/"+str(a["number"])+"/instances?ref=refs/heads/main&per_page=100"
+              rows=json.loads(subprocess.check_output(["gh","api",url]))
+              matches=[r for r in rows if r["analysis_key"].endswith("release-3platform.yml:codeql")]
+              stats[tuple((s,tuple(sorted(set(r["state"] for r in matches if r["commit_sha"].startswith(s))))) for s in ("acf3caff3","e41924aea","ad56771e3"))]+=1
+          print("CONTINUITY",stats)
           PY
