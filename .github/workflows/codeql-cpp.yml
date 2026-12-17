@@ -21,6 +21,10 @@ jobs:
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # Compare full SARIF with main even on PRs. Diff-informed queries otherwise
+    # omit unchanged data-flow results despite complete C++ extraction.
+    env:
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
     strategy:
       fail-fast: false
       matrix:
