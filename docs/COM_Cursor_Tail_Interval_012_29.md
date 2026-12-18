@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_29 — Exploratory Cursor/Tail Voltage-Ratio dB Interval (NOT IEEE COM)
 
 **KST:** 2026-11-23. **Base:** `integration/v1.4.0`. **Predecessor:** [012_28](COM_Cursor_Tail_Ratio_012_28.md), PR #92.

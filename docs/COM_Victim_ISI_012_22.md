@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_22 — Receiver-equivalent victim SELF-ISI voltage statistics
 
 ## Scope and provenance

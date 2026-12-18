@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_09 — Physical 4-port and balanced package numerical core
 
 **State:** IMPLEMENTED PHYSICAL SUBSYSTEM, not qualified IEEE 802.3ck COM, not 012_09 COMPLETE.

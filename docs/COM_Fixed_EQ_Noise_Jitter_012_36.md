@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_36 — bounded fixed-EQ RX noise/jitter candidate (2026-11-24 KST)
 
 Baseline: 796f41c0a543c9e38cfa90aef07161d5c8408a0a (PR #99). **PARTIAL / NOT_IEEE_COM / FINAL PHY REFERENCE BLOCKED** until exact final-head CI, review, merge and push CI are observed.

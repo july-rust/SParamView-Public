@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_30 — Exploratory Cursor/Tail dB Interval Uncertainty Budget (NOT IEEE COM)
 
 **KST:** 2026-11-23. **Branch:** `integration/v1.4.0`. **Predecessor:** [012_29](COM_Cursor_Tail_Interval_012_29.md), PR #93.

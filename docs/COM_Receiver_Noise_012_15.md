@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_15 — Gaussian receiver noise: bounded mathematical qualification
 
 **Scope:** finite-band, one-sided Gaussian receiver-noise variance/RMS,
@@ -65,7 +67,7 @@ GUI, jitter, NEXT/FEXT PDF, optimizer, main merge, tag or v1.4.0 release.
 
 ## Source references
 
-- [Final IEEE 802.3ck profile implementation](../include/si/channel_analysis/com_120f8.hpp)
-- [Existing pure-Gaussian and discrete/PAM4 statistical kernel](../src/channel_analysis/com_statistics.cpp)
-- [Independent mathematical tests](../tests/channel_analysis/com_receiver_noise_tests.cpp)
+- [Final IEEE 802.3ck profile implementation](../archive/com/include/si/channel_analysis/com_120f8.hpp.txt)
+- [Existing pure-Gaussian and discrete/PAM4 statistical kernel](../archive/com/src/channel_analysis/com_statistics.cpp.txt)
+- [Independent mathematical tests](../archive/com/tests/channel_analysis/com_receiver_noise_tests.cpp.txt)
 - [Published IEEE 802.3ck standard landing page](https://standards.ieee.org/ieee/802.3ck/7322/)

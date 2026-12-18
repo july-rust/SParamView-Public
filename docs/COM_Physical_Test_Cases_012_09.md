@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_09 Physical S4P → TX/PCB/RX Complete Two-Case Circuit Pipeline
 
 **Status: analytic, electrically valid circuit-model implementation, not 802.3ck-2022 COM compliance.**

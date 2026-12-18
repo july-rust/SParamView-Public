@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_26 — Joint-Tail Finite-Precision Probability Bracketing (NOT IEEE COM)
 
 **Target:** `integration/v1.4.0`. **Contract:** one bounded C++20 numerical improvement. Does not enable normative COM(dB), DER/FOM, BER, PHY PASS/FAIL, or edit `main`/release tags.

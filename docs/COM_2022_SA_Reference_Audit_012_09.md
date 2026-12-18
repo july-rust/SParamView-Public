@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_09 — Read-only audit of official IEEE 2022 sponsor-ballot COM C2C settings
 
 **State: Historical source evidence only — not an approved-final IEEE 802.3ck numerical qualification.**

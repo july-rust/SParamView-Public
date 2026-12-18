@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_18 — Bounded COM FFE/CTLE one-step local search with ideal DFE
 
 **Status:** Initial 012_18 implementation merged in [PR #77](https://github.com/july-rust/SParamView-Public/pull/77), exact-HEAD required CI [#44204941042](https://github.com/july-rust/SParamView-Public/actions/runs/44204941042) **SUCCESS** and post-merge push CI [#44207280011](https://github.com/july-rust/SParamView-Public/actions/runs/44207280011) **SUCCESS**. Follow-up input-provenance qualification is subject to its own exact-HEAD CI and review evidence.
@@ -104,7 +106,7 @@ No new COM GUI, external optimizer, main/tag/release update or change to
 `integration/v1.4.0` receives the protected PR.
 
 - [IEEE Std 802.3ck-2022](https://ieeexplore.ieee.org/document/9999414)
-- [120F-8 parameter declaration](../include/si/channel_analysis/com_120f8.hpp)
+- [120F-8 parameter declaration](../archive/com/include/si/channel_analysis/com_120f8.hpp.txt)
 - [Prior 012_17 DFE contract](COM_DFE_012_17.md)
-- [This component](../include/si/channel_analysis/com_equalizer_search.hpp)
-- [Standalone regression](../tests/channel_analysis/com_equalizer_search_tests.cpp)
+- [This component](../archive/com/include/si/channel_analysis/com_equalizer_search.hpp.txt)
+- [Standalone regression](../archive/com/tests/channel_analysis/com_equalizer_search_tests.cpp.txt)

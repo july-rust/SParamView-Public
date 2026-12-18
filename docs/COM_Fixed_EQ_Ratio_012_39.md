@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_39 — Fixed-EQ ratio numerical alignment (2026-11-24 KST)
 
 PARTIAL pending exact HEAD CI, independent review, protected merge and push CI. NOT_IEEE_COM / FINAL PHY REFERENCE BLOCKED. Baseline PR #102 a599e61ae58ac7a5f8cbb455b68628946be44526; [completion receipt](https://github.com/july-rust/SParamView-Public/pull/102#issuecomment-7125210100).

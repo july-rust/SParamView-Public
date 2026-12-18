@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_02 — COM profile identity and reference readiness
 
 > **2026-11-17 012_11 최종 갱신:** 최종 IEEE Std 802.3ck-2022 전체 승인 원문(PDF 316쪽, SHA-256은 [감사 기록](COM_8023ck_Normative_Audit_012_11.md) 참조)과 Table 120F-8의 구현 수치 68개를 직접 대조하여 **012_11 규격값 감사 COMPLETE (68/68)**. 아래 2026-11-15의 미래 일정 표현은 당시 계획 기록이다. 독립 Golden 및 C++ COM PASS/FAIL의 **NOT EVALUATED** 상태는 변경하지 않았다.
@@ -24,6 +26,6 @@
 
 **Important:** IEEE 802-COM tag v4.17.0 `config_templates/C2C/200G` examples explicitly reference `P802.3dj D2.x` *drafts*. Those spreadsheets are **never** treated as an approved 802.3ck profile. The 2022 COM 3.70 archive contains a legacy 120F C2C candidate but uses pre-ratification `3ck D3.1` settings and its Octave execution **failed at workbook parsing**; it must not certify the 2022 final specification.
 
-Machine contract: [COM manifest](../tests/fixtures/channel/com_reference/manifest.json). `status=REFERENCE_READY`, `cases=[]` (normative tests **still absent**). The strict `--mode qualify` must fail until actual 012_09/11 test evidence replaces this readiness gate.
+Machine contract: [COM manifest](../archive/com/tests/fixtures/channel/com_reference/manifest.json.txt). `status=REFERENCE_READY`, `cases=[]` (normative tests **still absent**). The strict `--mode qualify` must fail until actual 012_09/11 test evidence replaces this readiness gate.
 
 Sources: [IEEE 802.3ck-2022 official listing](https://standards.ieee.org/ieee/802.3ck/7322/), [IEEE 802.3ck working group](https://www.ieee802.org/3/ck/), [IEEE COM official source](https://opensource.ieee.org/802-com/com_code), [IEEE 802.3ck COM historical tools](https://www.ieee802.org/3/ck/public/tools/).

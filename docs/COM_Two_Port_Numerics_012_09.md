@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_09: 2-Port Network Physics — Analytically Checked, Not COM Qualified
 
 **Status: non-normative package physics implementation; 012_09 overall remains BLOCKED.**

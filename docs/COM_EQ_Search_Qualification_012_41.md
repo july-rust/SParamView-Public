@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_41 — bounded synthetic EQ search qualification
 Candidate PARTIAL pending independent oracle execution, actual exact-head CI and Codex review, protected squash and post-merge push CI. Baseline 797908553c09faa659bf3bfd7badd7891aa41e19; [012_40 completion](https://github.com/july-rust/SParamView-Public/pull/104#issuecomment-7130434689).
 

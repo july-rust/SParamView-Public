@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_19 — COM voltage-ratio diagnostic and independent mathematical verification
 
 **Implemented scope:** A Qt-free C++20 mathematical voltage ratio; **NOT** the IEEE 802.3ck-2022 Annex 93A COM engine, FOM optimizer, target-DER statistical solver, PHY PASS/FAIL or a COM(dB) value.

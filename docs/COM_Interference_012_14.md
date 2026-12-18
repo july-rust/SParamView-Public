@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_14 — COM NEXT/FEXT individual interference pulse diagnostics
 
 **Scope:** independently identified, already-conditioned complex NEXT/FEXT transfer functions to separate, finite-band, phase-preserving rectangular unit-symbol pulses. This is NOT IEEE 802.3ck COM/FOM, stochastic crosstalk or PHY PASS/FAIL.

@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_38 — fixed EQ DER/tail reference alignment (2026-11-24 KST)
 
 **PARTIAL until exact-head CI, independent review, protected merge and push CI. NOT_IEEE_COM / FINAL PHY REFERENCE BLOCKED.** Baseline PR #101 merge ad95a2a8be6e40a9aae0730ee6aabbd1a796ced0; 012_37 completion receipt and all three post-merge workflows verified.
