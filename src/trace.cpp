@@ -119,10 +119,25 @@ Complex interpolate(const std::vector<double> &f, const std::vector<Complex> &s,
     throw Error("Interpolation outside available frequency range");
   auto it = std::lower_bound(f.begin(), f.end(), x);
   size_t i = static_cast<size_t>(it - f.begin());
-  if (i == 0 || *it == x)
-    return s[i];
-  double t = (x - f[i - 1]) / (f[i] - f[i - 1]);
-  const auto z = s[i - 1] + t * (s[i] - s[i - 1]);
+  if (it == f.end())
+    throw Error("Interpolation outside available frequency range");
+  Complex z = s[i];
+  if (i != 0 && *it != x) {
+    const double t = (x - f[i - 1]) / (f[i] - f[i - 1]);
+    const auto &a = s[i - 1];
+    const auto &b = s[i];
+    // Preserve ordinary trace rounding. Extreme components can overflow
+    // hi - lo even when the interpolated value is representable.
+    const auto component = [t](double lo, double hi) {
+      constexpr double safe = std::numeric_limits<double>::max() / 2;
+      if (std::abs(lo) <= safe && std::abs(hi) <= safe)
+        return lo + t * (hi - lo);
+      if (!std::isfinite(lo) || !std::isfinite(hi))
+        throw Error("Non-finite interpolated trace sample");
+      return std::lerp(lo, hi, t);
+    };
+    z = {component(a.real(), b.real()), component(a.imag(), b.imag())};
+  }
   if (!std::isfinite(z.real()) || !std::isfinite(z.imag()))
     throw Error("Non-finite interpolated trace sample");
   return z;
