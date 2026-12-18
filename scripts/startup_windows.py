@@ -4,7 +4,7 @@ No test-only application flags, no SDK plugin paths, no user-data deletion.
 This checks native HWND visibility and responsiveness, not a physical display.
 """
 import ctypes
-from ctypes import wintypes
+import ctypes.wintypes as wintypes
 import json
 from pathlib import Path
 import subprocess

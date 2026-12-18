@@ -58,7 +58,6 @@ for path in sorted(out.glob('*.csv')):
     metric,dir=path.stem.split('_')
     metric={'Return Loss':'RL','Insertion Loss':'IL'}.get(metric,metric)
     reverse=dir=='reverse'
-    i=0
     near,far=(2,0) if reverse else (0,2)
     ag=1+(2 if reverse else 0)
     z={'IL':network[far][near],'RL':network[near][near],'NEXT':network[near][ag],'FEXT':network[far][ag]}[metric]

@@ -1,5 +1,5 @@
 from pathlib import Path
-import tempfile,hashlib,subprocess,sys,csv
+import tempfile,subprocess,sys,csv
 root=Path(__file__).resolve().parent
 content=(root/'gui/asymmetric.s4p').read_bytes()
 with tempfile.TemporaryDirectory() as d, (root/'cli-file-results.csv').open('w',newline='') as fp:

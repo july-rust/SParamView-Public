@@ -80,7 +80,7 @@ def run_windows_measured(command, work, env, log, timeout):
     A sampled high-water value may miss allocations after the last sample.
     """
     import ctypes
-    from ctypes import wintypes
+    import ctypes.wintypes as wintypes
 
     class Counters(ctypes.Structure):
         _fields_ = [('cb', wintypes.DWORD), ('PageFaultCount', wintypes.DWORD),

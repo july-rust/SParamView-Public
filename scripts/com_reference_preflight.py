@@ -246,7 +246,7 @@ def qualify_normative(manifest: dict, root: Path) -> dict:
                  "unverified/missing approved standard parameter source locator")
     _require(len(manifest["cases"]) >= 3,
              "at least three independent same-PHY golden channels required")
-    base = qualify(manifest, root)
+    qualify(manifest, root)
     seen_channels = set()
     for case in manifest["cases"]:
         case_id = case["id"]

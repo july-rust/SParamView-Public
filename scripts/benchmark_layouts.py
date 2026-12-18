@@ -15,5 +15,8 @@ for layout in ['frequency-major','trace-major','tiled']:
   picks=np.arange(count)*17;t=time.perf_counter()
   traces=mmap[:,picks].copy() if layout=='frequency-major' else mmap[picks,:].copy() if layout=='trace-major' else mmap[:,picks,:].copy()
   row[f'{count}_trace_seconds']=time.perf_counter()-t
+  actual = traces if layout=='frequency-major' else traces.T if layout=='trace-major' else traces.transpose(0,2,1).reshape(f,count)
+  if not np.array_equal(actual, source[:,picks]):
+   raise ValueError(f'Incorrect trace extraction: {layout}, {count}')
  results.append(row);del mmap;path.unlink()
 (p/'layout_benchmark.json').write_text(json.dumps(results,indent=2));print(json.dumps(results))

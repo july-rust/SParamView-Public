@@ -3,7 +3,6 @@ from pathlib import Path
 import sys, subprocess, tempfile, json
 import numpy as np
 import skrf as rf
-from scipy.integrate import cumulative_trapezoid
 from scipy.signal.windows import kaiser
 cli=str(Path(sys.argv[1]).resolve())
 root=Path(sys.argv[2] if len(sys.argv)>2 else tempfile.mkdtemp(prefix='si-validation-'))

@@ -1,5 +1,5 @@
 from pathlib import Path
-import json,shutil,hashlib,zipfile,subprocess,sys
+import json,shutil,hashlib,zipfile
 R=Path(__file__).resolve().parent;S=R/'SParamView';V=R/'validation';D=R/'dist/SParamView-Windows-x64';OUT=R/'deliverables';OUT.mkdir(exist_ok=True)
 suite=json.loads((V/'suite.json').read_text());assert len(suite)==31 and all(x['returncode']==0 for x in suite)
 audit=json.loads((V/'windows_audit.json').read_text());assert not audit['missing_bundled_symbols']

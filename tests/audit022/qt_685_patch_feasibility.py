@@ -8,12 +8,10 @@ a textual match. Retain all patch bytes and failed public source contexts.
 import argparse
 import contextlib
 import csv
-import hashlib
 import json
 import pathlib
 import re
 import subprocess
-import sys
 import tempfile
 
 from qt_security_patch_trial import BASE, PATCHES, digest

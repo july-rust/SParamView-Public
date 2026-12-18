@@ -4,7 +4,7 @@
 This is evidence inventory only. It does NOT claim numeric COM validation.
 """
 from __future__ import annotations
-import hashlib, io, json, re, sys, zipfile
+import hashlib, io, json, sys, zipfile
 from urllib.request import Request, urlopen
 
 URL = "https://www.ieee802.org/3/ck/public/tools/tools/mellitz_3ck_adhoc_01_032322_COM3p70.zip"

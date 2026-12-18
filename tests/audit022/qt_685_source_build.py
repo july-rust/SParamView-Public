@@ -5,7 +5,6 @@ accounted for. This is not an exhaustive CVE assessment, or a final SDK.
 """
 import argparse
 import csv
-import hashlib
 import json
 import os
 import pathlib

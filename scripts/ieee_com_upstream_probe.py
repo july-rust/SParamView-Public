@@ -5,7 +5,6 @@ No IEEE source is committed or redistributed. Access is evidence, not COM PASS.
 """
 import hashlib
 import json
-import re
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 

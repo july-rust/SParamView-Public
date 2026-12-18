@@ -18,7 +18,6 @@ import hashlib
 import json
 import math
 import os
-import shutil
 import struct
 import subprocess
 import sys
@@ -36,7 +35,7 @@ def native_windows_arm64():
     if sys.platform != 'win32':
         raise RuntimeError('Native validation requires Windows ARM64; this host is not Windows.')
     import ctypes
-    from ctypes import wintypes
+    import ctypes.wintypes as wintypes
     kernel = ctypes.WinDLL('kernel32', use_last_error=True)
     kernel.GetCurrentProcess.argtypes = []
     kernel.GetCurrentProcess.restype = wintypes.HANDLE

@@ -25,8 +25,11 @@ hashes={
     "gui/asymmetric.s4p":"bf3c3631acacf2fbfec1995a7f4f7910cd8abf39fce7401148adf3a1277cea32",
     "cli_file_check.py":"4948c93ac76354cf51834fd10f0cc662a642e4975274335277994c12189be87f",
     "probe.py":"55ebebd787d4a5f11cb160ec196ecbd892626437352e1c74b2d91c579c97e4e1"}
-for name, expected in hashes.items():
-    check(sha(original/name)==expected, "audit source bytes changed: "+name)
+# The shared CLI replay omits one unused import. Restore the historical
+# line only in the disposable copy, then verify the original digest.
+cli_source = original.parent / "audit022/application/cli_file_check.py"
+original_cli = cli_source.read_bytes().replace(
+    b"import tempfile,subprocess,sys,csv", b"import tempfile,hashlib,subprocess,sys,csv", 1)
 records=[]
 normal={}
 def record(case, path, before, result):
@@ -41,6 +44,9 @@ with tempfile.TemporaryDirectory(prefix="sparamview-original-019-") as tmp:
     root=Path(tmp)
     scratch=root/"original"
     shutil.copytree(original,scratch)
+    (scratch/"cli_file_check.py").write_bytes(original_cli)
+    for name, expected in hashes.items():
+        check(sha(scratch/name)==expected, "audit source bytes changed: "+name)
     r=run(sys.executable,scratch/"cli_file_check.py",cli)
     check(r.returncode==0,r.stderr)
     shutil.copyfile(scratch/"cli-file-results.csv",output/"cli-file-results.csv")

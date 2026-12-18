@@ -8,9 +8,6 @@ import sys
 import numpy as np
 from scipy import fft
 
-out = Path(sys.argv[2] if len(sys.argv) > 2 else Path(__file__).parent)
-out.mkdir(exist_ok=True,parents=True)
-probe = sys.argv[1]
 N, M, R = 2048, 8, 1e9
 FS = M*R
 F = np.arange(N//2+1)*(FS/N)
@@ -80,7 +77,8 @@ def cyc(x,h):
     return np.convolve(np.tile(x,2),h)[n:2*n]
 def verify(tag,fun,d,cap, *, taps=None,lo=-.2,hi=.2,th=0,nonuniform=False,pattern=bits):
     if 'reject' in d:
-        eqword(tag,'run','accepted',d['reject'],'valid synthetic input');return
+        eqword(tag,'run','accepted',d['reject'],'valid synthetic input')
+        return None
     x=np.repeat(np.where(pattern,hi,lo),M)
     hspec=np.array(fun(F),dtype=complex)+np.zeros(F.shape,complex)
     hspec[F>cap]=0
@@ -110,86 +108,99 @@ phase=lambda f,k: np.exp(-2j*np.pi*f*k/FS)
 tap=lambda coeff: (lambda f:sum(v*phase(f,k) for k,v in coeff))
 hp=lambda f: 1j*f/(40e3+1j*f)
 lp=lambda f: 1/(1+1j*f/400e6)
-specs=[('unity',[(0,1)]),('pure-delay',[(13,1)]),('half',[(0,.5)]),
-       ('severe',[(0,.001)]),('known-ISI',[(0,.65),(8,.22),(16,-.12)]),
-       ('closed-ISI',[(0,.45),(8,.39),(16,.12),(24,.04)])]
-data={}
-for name,taps in specs:
-    fn=tap(taps);d=run(name,fn,save=(name in ['known-ISI','closed-ISI']))
-    data[name]=d;verify(name,fn,d,FS/2,taps=taps)
-for name,fn,cap in [('limited',unit,800e6),('lowpass',lp,3e9),('AC-HP',hp,3e9)]:
-    d=run(name,fn,cap=cap,save=name=='AC-HP')
-    data[name]=d;verify(name,fn,d,cap)
-nonuniform=np.unique(np.r_[np.geomspace(1e3,4e6,80),np.linspace(0,1,7000)**1.3*4e9])
-d=run('nonuniform',lp,f=nonuniform,cap=3e9)
-verify('nonuniform',lp,d,3e9,nonuniform=True)
-check('AC-HP','knownPoleHz',40e3,data['AC-HP']['pole'],1e-7,'one-pole ground truth')
-longest=max(len(x) for x in ''.join(str(b) for b in np.tile(bits,2)).split('1'))
-check('AC-HP','zeroRun',longest,data['AC-HP']['run'],0,'longest circular run in synthetic input, 1-runs shorter')
-for name,d in [('closed-ISI',data['closed-ISI']),('closed-threshold',run('closed-threshold',unit,threshold=.3))]:
-    logical(name,'closedDiagnostic',d['width']==0 and 'CLOSED_EYE' in d['diag'],'zero threshold-open width must have CLOSED_EYE')
-check('netA-netB','maxRXdifference',.1,np.max(np.abs(data['half']['rx']-data['unity']['rx'])),3e-10,'core unity and half-gain independent transfers, same TX')
-for param,diff,z in [('S12',False,50),('Sdd21',True,100),('Sdd12',True,100)]:
-    d=run(param,unit,param=param,diff=diff,zin=z,zout=z)
-    logical(param,'direction',bool(d['reverse'])==param.endswith('12') and abs(d['height']-.4)<6e-10,'equal-Zref accepted signed direction/identity transfer')
-for tag,opts,reason in [
-    ('unequal-Z',{'zout':75},'equal real'),('wrong-mode',{'diff':True},'THRU'),
-    ('clipping',{'rmax':.15},'outside declared'),('cancel',{'cancel':True},'Cancelled'),
-    ('zero-transfer',{},'zero energy'),('invalid-M',{'m':7},'radix-2'),
-    ('invalid-pattern',{'pattern':'0000000000000001'},'8 high')]:
-    if tag=='invalid-pattern': opts['pattern']='0000000000000000'
-    d=run(tag,(lambda f:0*f) if tag=='zero-transfer' else unit,**opts)
-    logical(tag,'reject',reason in d.get('reject',''),'expected rejection contains '+reason)
-for start in [0,1e3,1e4,5e4,1e5,1e6,1e7]:
-    for cname,fn in [('flat',unit),('ac',hp)]:
-        # AC classification for 50 kHz start > corner/2 cannot satisfy observed one-pole predicate;
-        # without good low-frequency fit, rejection is expected. For 10 kHz first < fc/2 accepted.
-        label=f'{cname}-start-{int(start)}'
-        d=run(label,fn,first=start,cap=3e9,ack=start==5e4)
-        accept=(start<1e5 and (cname=='flat' or start<=1e4))
-        logical(label,'policy',(not ('reject' in d))==accept,'frequency + model-quality eligibility')
-        if accept and 'reject' not in d:
-            check(label,'DC',0 if cname=='ac' else 1,d['dc'],3e-10,'known analog DC value')
-            check(label,'rxDelta',0,np.max(np.abs(d['rx']-(data['AC-HP']['rx'] if cname=='ac' else run(label+'-control',unit,cap=3e9)['rx']))),3e-10,'identical known H on FFT bins')
-d=run('ack-required',unit,first=5e4)
-logical('ack-required','reject','acknowledgement' in d.get('reject',''),'missing DC >10 kHz and <100 kHz requires consent')
-d=run('nonreal-DC',unit,corrupt=.03j)
-eqword('nonreal-DC','status','CORRECTED DC',d.get('status','rejected'),'locally constant positive samples permit repair')
-d=run('conflict-real-DC',unit,corrupt=-.5)
-logical('conflict-real-DC','reject','conflicts' in d.get('reject',''),'real inconsistent DC is ambiguous')
-d=run('auto',unit,auto=True,save=True)
-manual=run('resolved-manual',unit,pattern='PRBS',n=8192,m=32,cap=4e9,rate=4e9/1.5)
-for field,val in [('rate',4e9/1.5),('cap',4e9),('ref',4e9/3)]:
-    check('auto',field,val,d[field],abs(val)*1e-12,'documented engineering cap, rate and reference')
-logical('auto','manual',d['raw']==manual['raw'],'exact same resolved settings and all outputs in engine; GUI input transport separately assessed')
-pr=(d['tx'][::32]>.0).astype(int)
-logical('PRBS7','period',np.array_equal(pr[:-127],pr[127:]),'127-bit sequence before finite-frame reset')
-logical('PRBS7','sequence',pr[:127].sum()==64 and len({tuple(np.roll(pr[:127],-i)[:7]) for i in range(127)})==127,'maximal seven-bit sequence cycle')
-logical('PRBS7','recurrence',np.all(pr[7:]==(pr[:-7]^pr[1:-6])),'recurrence u[n+7]=u[n] xor u[n+1] (shift register ordering)')
-d=data['AC-HP']
-segments=lambda a:np.array([np.take(a['rx'],np.arange(2*M)+i*M+int(round(a['delay']/a['dt'])),mode='wrap') for i in range(len(bits))])
-segs=segments(d); o=np.array(d['overlay'])
-matches=np.all(o[:,None,:]==segs[None,:,:],axis=2)
-ix=np.flatnonzero(matches.any(0));phase_index=int(round(d['phase']*M))
-hi=np.min(segs[bits==1,phase_index]);lo=np.max(segs[bits==0,phase_index])
-logical('overlay','raw',bool(np.all(matches.any(1)) and len(o)==64 and np.array_equal(d['phases'],np.arange(2*M)/M)),'every sample equal to a real two-UI RX window; modulo frame')
-logical('overlay','classes',len(set(zip(bits[ix],bits[(ix+1)%len(bits)])))==4,'present circular 00/01/10/11')
-logical('overlay','envelope',hi in o[:,phase_index] and lo in o[:,phase_index],'exact full-frame minimum high and maximum low at reported phase')
-logical('overlay','deterministic',run('AC-HP-repeat',hp,cap=3e9)['raw']==d['raw'],'two runs byte-identical')
-# Evaluate selection of longest-run terminal edge as requested; this is supplementary to marketed guarantees.
-end=118
-put('overlay','longestEdgePresent',True,bool(matches[:,end].any()),int(not matches[:,end].any()),'exact',bool(matches[:,end].any()),'specific 39 zero-run terminal 0→1 at symbol 118, as distinct from at least one 01')
-# Circular boundary with a unique 10 transition occurring only at frame end.
-boundary=np.r_[np.zeros(160,dtype=int),np.ones(96,dtype=int)]
-db=run('circular-boundary',hp,cap=3e9,pattern=boundary)
-last=segments(db)[-1]
-logical('overlay','circular',any(np.array_equal(row,last) for row in db['overlay']),'sole 10 transition straddles final symbol and frame start')
-check('circular-boundary','longrun',160,db['run'],0,'160 zeros and 96 ones')
-with (out/'results.csv').open('w',newline='') as g:
-    w=csv.writer(g);w.writerow('Test ID,Area,Input,Reference formula,Expected,Actual,Error,Criterion,Verdict,Reproduction'.split(','));w.writerows(rows)
-with (out/'fingerprints.csv').open('w',newline='') as g:
-    w=csv.writer(g);w.writerow(['case','stdin_sha256','stdout_sha256']);w.writerows(raw_hashes)
-(out/'runs.log').write_text('\n'.join(logs)+'\n')
-print('Test assertions',len(rows),'failures',sum(r[-2]=='FAIL' for r in rows))
-for r in rows:
-    if r[-2]=='FAIL':print(r)
+
+def main():
+    global out, probe
+    rows.clear()
+    logs.clear()
+    raw_hashes.clear()
+    out = Path(sys.argv[2] if len(sys.argv) > 2 else Path(__file__).parent)
+    out.mkdir(exist_ok=True,parents=True)
+    probe = sys.argv[1]
+    specs=[('unity',[(0,1)]),('pure-delay',[(13,1)]),('half',[(0,.5)]),
+           ('severe',[(0,.001)]),('known-ISI',[(0,.65),(8,.22),(16,-.12)]),
+           ('closed-ISI',[(0,.45),(8,.39),(16,.12),(24,.04)])]
+    data={}
+    for name,taps in specs:
+        fn=tap(taps);d=run(name,fn,save=(name in ['known-ISI','closed-ISI']))
+        data[name]=d;verify(name,fn,d,FS/2,taps=taps)
+    for name,fn,cap in [('limited',unit,800e6),('lowpass',lp,3e9),('AC-HP',hp,3e9)]:
+        d=run(name,fn,cap=cap,save=name=='AC-HP')
+        data[name]=d;verify(name,fn,d,cap)
+    nonuniform=np.unique(np.r_[np.geomspace(1e3,4e6,80),np.linspace(0,1,7000)**1.3*4e9])
+    d=run('nonuniform',lp,f=nonuniform,cap=3e9)
+    verify('nonuniform',lp,d,3e9,nonuniform=True)
+    check('AC-HP','knownPoleHz',40e3,data['AC-HP']['pole'],1e-7,'one-pole ground truth')
+    longest=max(len(x) for x in ''.join(str(b) for b in np.tile(bits,2)).split('1'))
+    check('AC-HP','zeroRun',longest,data['AC-HP']['run'],0,'longest circular run in synthetic input, 1-runs shorter')
+    for name,d in [('closed-ISI',data['closed-ISI']),('closed-threshold',run('closed-threshold',unit,threshold=.3))]:
+        logical(name,'closedDiagnostic',d['width']==0 and 'CLOSED_EYE' in d['diag'],'zero threshold-open width must have CLOSED_EYE')
+    check('netA-netB','maxRXdifference',.1,np.max(np.abs(data['half']['rx']-data['unity']['rx'])),3e-10,'core unity and half-gain independent transfers, same TX')
+    for param,diff,z in [('S12',False,50),('Sdd21',True,100),('Sdd12',True,100)]:
+        d=run(param,unit,param=param,diff=diff,zin=z,zout=z)
+        logical(param,'direction',bool(d['reverse'])==param.endswith('12') and abs(d['height']-.4)<6e-10,'equal-Zref accepted signed direction/identity transfer')
+    for tag,opts,reason in [
+        ('unequal-Z',{'zout':75},'equal real'),('wrong-mode',{'diff':True},'THRU'),
+        ('clipping',{'rmax':.15},'outside declared'),('cancel',{'cancel':True},'Cancelled'),
+        ('zero-transfer',{},'zero energy'),('invalid-M',{'m':7},'radix-2'),
+        ('invalid-pattern',{'pattern':'0000000000000001'},'8 high')]:
+        if tag=='invalid-pattern': opts['pattern']='0000000000000000'
+        d=run(tag,(lambda f:0*f) if tag=='zero-transfer' else unit,**opts)
+        logical(tag,'reject',reason in d.get('reject',''),'expected rejection contains '+reason)
+    for start in [0,1e3,1e4,5e4,1e5,1e6,1e7]:
+        for cname,fn in [('flat',unit),('ac',hp)]:
+            # AC classification for 50 kHz start > corner/2 cannot satisfy observed one-pole predicate;
+            # without good low-frequency fit, rejection is expected. For 10 kHz first < fc/2 accepted.
+            label=f'{cname}-start-{int(start)}'
+            d=run(label,fn,first=start,cap=3e9,ack=start==5e4)
+            accept=(start<1e5 and (cname=='flat' or start<=1e4))
+            logical(label,'policy',(not ('reject' in d))==accept,'frequency + model-quality eligibility')
+            if accept and 'reject' not in d:
+                check(label,'DC',0 if cname=='ac' else 1,d['dc'],3e-10,'known analog DC value')
+                check(label,'rxDelta',0,np.max(np.abs(d['rx']-(data['AC-HP']['rx'] if cname=='ac' else run(label+'-control',unit,cap=3e9)['rx']))),3e-10,'identical known H on FFT bins')
+    d=run('ack-required',unit,first=5e4)
+    logical('ack-required','reject','acknowledgement' in d.get('reject',''),'missing DC >10 kHz and <100 kHz requires consent')
+    d=run('nonreal-DC',unit,corrupt=.03j)
+    eqword('nonreal-DC','status','CORRECTED DC',d.get('status','rejected'),'locally constant positive samples permit repair')
+    d=run('conflict-real-DC',unit,corrupt=-.5)
+    logical('conflict-real-DC','reject','conflicts' in d.get('reject',''),'real inconsistent DC is ambiguous')
+    d=run('auto',unit,auto=True,save=True)
+    manual=run('resolved-manual',unit,pattern='PRBS',n=8192,m=32,cap=4e9,rate=4e9/1.5)
+    for field,val in [('rate',4e9/1.5),('cap',4e9),('ref',4e9/3)]:
+        check('auto',field,val,d[field],abs(val)*1e-12,'documented engineering cap, rate and reference')
+    logical('auto','manual',d['raw']==manual['raw'],'exact same resolved settings and all outputs in engine; GUI input transport separately assessed')
+    pr=(d['tx'][::32]>.0).astype(int)
+    logical('PRBS7','period',np.array_equal(pr[:-127],pr[127:]),'127-bit sequence before finite-frame reset')
+    logical('PRBS7','sequence',pr[:127].sum()==64 and len({tuple(np.roll(pr[:127],-i)[:7]) for i in range(127)})==127,'maximal seven-bit sequence cycle')
+    logical('PRBS7','recurrence',np.all(pr[7:]==(pr[:-7]^pr[1:-6])),'recurrence u[n+7]=u[n] xor u[n+1] (shift register ordering)')
+    d=data['AC-HP']
+    segments=lambda a:np.array([np.take(a['rx'],np.arange(2*M)+i*M+int(round(a['delay']/a['dt'])),mode='wrap') for i in range(len(bits))])
+    segs=segments(d); o=np.array(d['overlay'])
+    matches=np.all(o[:,None,:]==segs[None,:,:],axis=2)
+    ix=np.flatnonzero(matches.any(0));phase_index=int(round(d['phase']*M))
+    hi=np.min(segs[bits==1,phase_index]);lo=np.max(segs[bits==0,phase_index])
+    logical('overlay','raw',bool(np.all(matches.any(1)) and len(o)==64 and np.array_equal(d['phases'],np.arange(2*M)/M)),'every sample equal to a real two-UI RX window; modulo frame')
+    logical('overlay','classes',len(set(zip(bits[ix],bits[(ix+1)%len(bits)])))==4,'present circular 00/01/10/11')
+    logical('overlay','envelope',hi in o[:,phase_index] and lo in o[:,phase_index],'exact full-frame minimum high and maximum low at reported phase')
+    logical('overlay','deterministic',run('AC-HP-repeat',hp,cap=3e9)['raw']==d['raw'],'two runs byte-identical')
+    # Evaluate selection of longest-run terminal edge as requested; this is supplementary to marketed guarantees.
+    end=118
+    put('overlay','longestEdgePresent',True,bool(matches[:,end].any()),int(not matches[:,end].any()),'exact',bool(matches[:,end].any()),'specific 39 zero-run terminal 0→1 at symbol 118, as distinct from at least one 01')
+    # Circular boundary with a unique 10 transition occurring only at frame end.
+    boundary=np.r_[np.zeros(160,dtype=int),np.ones(96,dtype=int)]
+    db=run('circular-boundary',hp,cap=3e9,pattern=boundary)
+    last=segments(db)[-1]
+    logical('overlay','circular',any(np.array_equal(row,last) for row in db['overlay']),'sole 10 transition straddles final symbol and frame start')
+    check('circular-boundary','longrun',160,db['run'],0,'160 zeros and 96 ones')
+    with (out/'results.csv').open('w',newline='') as g:
+        w=csv.writer(g);w.writerow('Test ID,Area,Input,Reference formula,Expected,Actual,Error,Criterion,Verdict,Reproduction'.split(','));w.writerows(rows)
+    with (out/'fingerprints.csv').open('w',newline='') as g:
+        w=csv.writer(g);w.writerow(['case','stdin_sha256','stdout_sha256']);w.writerows(raw_hashes)
+    (out/'runs.log').write_text('\n'.join(logs)+'\n')
+    print('Test assertions',len(rows),'failures',sum(r[-2]=='FAIL' for r in rows))
+    for r in rows:
+        if r[-2]=='FAIL':print(r)
+
+
+if __name__ == '__main__':
+    main()
