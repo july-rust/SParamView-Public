@@ -211,6 +211,22 @@ def build(target, src, out, work, app, sdk_only=False):
         args = ["-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"]
         checked(["xcodebuild", "-version"], work, out, "xcode-version", env)
     checked(["cmake", "--version"], work, out, "cmake-version", env)
+    reuse = sdk_only and os.environ.get("QT_SDK_KEY")
+    if reuse:
+        import qt_sdk_reuse
+        compiler_id = qt_sdk_reuse.identity(out, windows)
+
+        def check_arch(root):
+            if windows:
+                for name in ("windeployqt.exe", "Qt6Core.dll", "Qt6Svg.dll"):
+                    pe(root / "bin" / name, target, app)
+            else:
+                macho(root / "bin/macdeployqt")
+                for name in ("QtCore", "QtSvg"):
+                    macho(root / "lib" / (name + ".framework") / name, (12, 0))
+
+        if qt_sdk_reuse.restore(sdk, out, target, compiler_id, check_arch):
+            return
     configure_qt_base(src, base, sdk, args, env, out, windows)
     checked(["cmake", "--build", base, "--parallel", "2"], work, out, "qtbase-build", env)
     checked(["cmake", "--install", base], work, out, "qtbase-install", env)
@@ -339,6 +355,8 @@ def build(target, src, out, work, app, sdk_only=False):
                  upstream_ctest_count=8, svg_deeply_nested_rows=8,
                  commit=os.environ["GITHUB_SHA"], run_id=os.environ["GITHUB_RUN_ID"]),
             indent=2) + "\n", encoding="utf-8")
+        if reuse:
+            qt_sdk_reuse.stage(sdk, out, target, compiler_id, check_arch)
         return
     checked(["cmake", "-S", app, "-B", product, "-G", "Ninja",
              "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=" + str(sdk),

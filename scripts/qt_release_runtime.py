@@ -46,6 +46,15 @@ def require_sdk(data, target, commit, run):
                 "windows-arm64": {"arm64", "aarch64"}, "macos-arm64": {"arm64"}}
     if any(data.get(k) != v for k, v in expected.items()) or data.get("machine") not in machines[target]:
         raise ValueError("Invalid pinned Qt SDK receipt")
+    if "sdk_origin" in data or "sdk_key" in data:
+        origin = data.get("sdk_origin")
+        if (not isinstance(origin, dict)
+                or not re.fullmatch(r"qt685-" + re.escape(target) + r"-[0-9a-f]{64}", data.get("sdk_key", ""))
+                or not re.fullmatch(r"[0-9a-f]{40}", origin.get("commit", ""))
+                or not re.fullmatch(r"[1-9][0-9]*", origin.get("run_id", ""))
+                or not re.fullmatch(r"sha256:[0-9a-f]{64}", origin.get("digest", ""))
+                or type(origin.get("artifact_id")) is not int or origin["artifact_id"] <= 0):
+            raise ValueError("Invalid SDK producer identity")
     return data
 
 
@@ -101,7 +110,7 @@ def record(sdk, evidence, root, target):
                                  sdk_sha256=sha(original), uuid=mac_uuid(file)))
         dest = contents / "Resources" / RECEIPT
     result = dict(sdk_receipt=data, source_asset=SOURCE_NAME, runtime=rows,
-                  mac_identity="Mach-O UUID plus same-run SDK/deployment route; signed bytes differ"
+                  mac_identity="Mach-O UUID plus verified SDK/deployment route; signed bytes differ"
                   if target == "macos-arm64" else None)
     validate_record(result, target, os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"])
     dest.parent.mkdir(parents=True, exist_ok=True)
