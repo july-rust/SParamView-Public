@@ -103,7 +103,7 @@ def verify(tag,fun,d,cap, *, taps=None,lo=-.2,hi=.2,th=0,nonuniform=False,patter
                        ('delaySamples',delay,d['delay']/d['dt'],1)]:
         check(tag,name,a,b,t,msg+'; conditional discrete envelope and longest circular open phase')
     return y
-unit=lambda f: np.ones_like(f)
+unit = np.ones_like
 phase=lambda f,k: np.exp(-2j*np.pi*f*k/FS)
 tap=lambda coeff: (lambda f:sum(v*phase(f,k) for k,v in coeff))
 hp=lambda f: 1j*f/(40e3+1j*f)
@@ -174,7 +174,10 @@ def main():
     logical('PRBS7','sequence',pr[:127].sum()==64 and len({tuple(np.roll(pr[:127],-i)[:7]) for i in range(127)})==127,'maximal seven-bit sequence cycle')
     logical('PRBS7','recurrence',np.all(pr[7:]==(pr[:-7]^pr[1:-6])),'recurrence u[n+7]=u[n] xor u[n+1] (shift register ordering)')
     d=data['AC-HP']
-    segments=lambda a:np.array([np.take(a['rx'],np.arange(2*M)+i*M+int(round(a['delay']/a['dt'])),mode='wrap') for i in range(len(bits))])
+    def segments(a):
+        shift = int(round(a['delay']/a['dt']))
+        return np.array([np.take(a['rx'], np.arange(2*M)+i*M+shift, mode='wrap')
+                         for i in range(len(bits))])
     segs=segments(d); o=np.array(d['overlay'])
     matches=np.all(o[:,None,:]==segs[None,:,:],axis=2)
     ix=np.flatnonzero(matches.any(0));phase_index=int(round(d['phase']*M))

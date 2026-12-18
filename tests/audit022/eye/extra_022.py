@@ -20,7 +20,8 @@ def main():
     logical('delay-alias','resolved','delay' in d.get('reject',''),'reject identifiable circularly aliased physical delay')
     logical('delay-alias','inputIdentifiable',np.max(2*np.pi*target*np.diff(dense_grid))<np.pi,'original 019 measured phase sampling condition')
     b=np.r_[np.zeros(64,int),np.ones(192,int)]
-    hidden=lambda f:1j*f/(.1+1j*f)
+    def hidden(f):
+        return 1j*f/(.1+1j*f)
     d=run('hidden-pole',hidden,pattern=b,first=1e3,cap=3e9)
     x=np.repeat(np.where(b,.2,-.2),M)
     truth=hidden(F); truth[F>3e9]=0
