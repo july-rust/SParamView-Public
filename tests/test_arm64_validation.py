@@ -4,7 +4,6 @@ import importlib.util
 import json
 import math
 import struct
-import sys
 import tempfile
 import unittest
 import zipfile
@@ -15,7 +14,16 @@ spec = importlib.util.spec_from_file_location('arm64_validation',
     Path(__file__).resolve().parents[1] / 'scripts/validate_arm64_native.py')
 v = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(v)
-TOL = json.loads(v.DEFAULT_BASELINE.read_text())['tolerances']
+# Synthetic unit fixtures use the v1.0.4 tolerances from generate_arm64_baseline.py.
+# Native release validation still requires its separate frozen baseline.
+TOL = {
+    'frequency_hz_abs': 1e-06,
+    'complex_abs': 1e-11,
+    'time_seconds_abs': 1e-18,
+    'reflection_abs': 1e-09,
+    'impedance_ohm_abs': 0.0001,
+    'reference_ohm_abs': 1e-12,
+}
 
 
 class NumericalTests(unittest.TestCase):

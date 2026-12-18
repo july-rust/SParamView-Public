@@ -3,7 +3,7 @@ Invalid mutations may remain valid: those cases only assert bounded safe exit.
 Run: python scripts/adversarial_inputs.py BUILD/si_cli OUTPUT
 """
 from pathlib import Path
-import hashlib, json, os, random, subprocess, sys, time
+import hashlib, json, random, subprocess, sys, time
 
 cli=Path(sys.argv[1]).resolve(); root=Path(sys.argv[2]).resolve();root.mkdir(parents=True,exist_ok=True)
 rng=random.Random(20260914)

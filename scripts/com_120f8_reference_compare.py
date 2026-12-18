@@ -14,9 +14,7 @@ import sys
 from com_120f8_reference_candidate import (
     FEXT_PACKAGE, NEXT_PACKAGE, ROLE_SOURCE, SICOPR_COMMIT, SOURCE_CHANNELS,
 )
-from com_120f8_config_contract import (
-    REFERENCE_COMMIT, REFERENCE_SHA
-)
+from com_120f8_config_contract import REFERENCE_COMMIT
 from com_3ck_c2c_real_reference import CHANNEL_ZIP_SHA, SOURCES
 
 COM_TOL_DB = 1e-4

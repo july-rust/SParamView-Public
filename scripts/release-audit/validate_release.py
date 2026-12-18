@@ -54,7 +54,10 @@ for source in paths:
  env['SI_VALIDATION_UI']='1';run('workflow_'+key,[B/'SParamView','--validate-project',path,folder]);env.pop('SI_VALIDATION_UI')
  results=json.loads((folder/'Validation.json').read_text())
  with (data/'matrix.bin').open('rb') as h:
-  n,k=map(int,np.fromfile(h,'<u8',2));f=np.fromfile(h,'<f8',k);matrix=np.fromfile(h,'<c16').reshape(n,n,k)
+  n,k=map(int,np.fromfile(h,'<u8',2))
+  if np.fromfile(h,'<f8',k).size != k:
+   raise ValueError('Truncated frequency vector')
+  matrix=np.fromfile(h,'<c16').reshape(n,n,k)
  lookup={c['name']:c for c in channels}
  def weights(c,far=False):
   a,b=(c['farP'],c['farN']) if far else (c['nearP'],c['nearN'])

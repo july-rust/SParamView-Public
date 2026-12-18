@@ -13,7 +13,7 @@ def dismiss_windows_platform_error(child, folder):
     # Qt may show a Win32 MessageBox before QApplication exists. Match only
     # this child's known platform-plugin error; never interact with other apps.
     import ctypes
-    from ctypes import wintypes
+    import ctypes.wintypes as wintypes
     user = ctypes.windll.user32
     user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     user.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]

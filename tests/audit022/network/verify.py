@@ -1,7 +1,7 @@
 """Executable oracle for v1.4.3: independent circuit, matrix and time models."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import csv, math, os, subprocess, sys, json, warnings
+import csv, math, os, subprocess, json, warnings
 import numpy as np
 from scipy.integrate import cumulative_trapezoid, quad
 from scipy.special import i0
