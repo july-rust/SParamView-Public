@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_33 — Test1/Test2 complex physical-input contract
 
 **Date:** 2026-11-24 KST  

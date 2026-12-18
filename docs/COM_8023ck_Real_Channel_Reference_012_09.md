@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_09 — Historical IEEE C2C real-channel numerical reference qualification
 
 **Current status (2026-11-17 KST): HISTORICAL NUMERICAL REFERENCE CANDIDATE — COMPLETE; normative IEEE and native SParamView C++ COM — NOT COMPLETE.**

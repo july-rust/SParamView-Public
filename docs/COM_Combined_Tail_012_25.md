@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_25 — Combined Victim Self-ISI + NEXT/FEXT Bounded Statistical Tail (NOT IEEE COM)
 
 **Status:** Implementation and independent CTest submitted; qualification is conditional on latest PR HEAD CI, substantive review, protected squash merge, and post-merge checks. No PHY COM(dB) or formal PASS/FAIL.

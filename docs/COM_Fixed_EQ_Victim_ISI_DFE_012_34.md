@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_34 — Fixed EQ victim cursor / observed ISI / ideal DFE
 
 2026-11-24 KST. Baseline: [012_33 merge](https://github.com/july-rust/SParamView-Public/commit/82ef459dc05987302abd555714f8579cc15e8a30).

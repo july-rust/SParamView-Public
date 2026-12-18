@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_02 — COM reference evidence and reproducible numeric oracle
 
 **Phase evidence: COMPLETE (REFERENCE_READY); official PHY conformance: NOT EVALUATED.**

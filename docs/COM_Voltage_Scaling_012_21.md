@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_21 — COM receiver-equivalent voltage scaling (NOT IEEE COM)
 
 ## Boundary and actual implementation
@@ -23,4 +25,4 @@ The test values are **synthetic mathematical cases**, not final IEEE 802.3ck cha
 - [IEEE Std 802.3ck-2022 approved publication](https://standards.ieee.org/ieee/802.3ck/7322/)
 - [012_20 bounded joint tail](COM_Joint_Tail_012_20.md)
 - [012_19 diagnostic voltage ratio](COM_Voltage_Ratio_012_19.md)
-- [012_09 symbol-pulse numerical primitive](../include/si/channel_analysis/com_120f8.hpp)
+- [012_09 symbol-pulse numerical primitive](../archive/com/include/si/channel_analysis/com_120f8.hpp.txt)

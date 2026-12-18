@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_20 — Bounded joint statistical tail (NOT IEEE COM)
 
 **Scope:** C++20 Qt-free, finite-state receiver-voltage mixture of independent PAM4 discrete interferers, receiver Gaussian noise, separately calibrated Gaussian random jitter, and symmetrical Dual-Dirac shift. This is **not** IEEE 802.3ck-2022 Annex 93A COM, FOM, DER-validated noise, PHY PASS/FAIL or compliance.

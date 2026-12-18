@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_27 — Full-Mixture 85-Digit Numerical Oracle (NOT IEEE COM)
 
 **Date:** 2026-11-23 KST. **Target:** `integration/v1.4.0`.

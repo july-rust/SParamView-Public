@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_40 — bounded EQ candidate contract (2026-11-24 KST)
 PARTIAL pending actual CI, review, protected integration merge and exact merge SHA push CI. NOT_IEEE_COM; formal G1 and final PHY reference remain BLOCKED. Baseline a4c06b363edbbd4973fa3c8899175465837c2fde; [012_39 completion](https://github.com/july-rust/SParamView-Public/pull/103#issuecomment-7126693852).
  

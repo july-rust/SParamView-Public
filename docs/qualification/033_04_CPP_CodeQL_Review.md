@@ -1,5 +1,7 @@
 # 033_04 | C++ CodeQL risk review
 
+> Historical snapshot. The [COM archive](../../archive/com/README.md) supersedes the COM follow-up recommendations. No COM calculations or remediation are scheduled.
+
 18 December 2026 KST · [main at aa83027ad3](https://github.com/july-rust/SParamView-Public/commit/aa83027ad33d22567472519d52842ef64870d1a3)
 
 [CodeQL 2.27.7, C/C++ analysis 2432039746](https://github.com/july-rust/SParamView-Public/actions/runs/50206123651/job/154846308561)

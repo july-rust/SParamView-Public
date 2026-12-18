@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_16 — bounded RJ / Dual-Dirac receiver-voltage diagnostic
 
 **Scope and status:** A self-contained, Qt-free, **NON-NORMATIVE** local-linear timing-to-voltage diagnostic using the existing 012_15 finite-band Gaussian receiver noise result. It is NOT IEEE 802.3ck Annex 93A jitter/ISI/crosstalk statistical COM, a PHY compliance result, BER, DER or a PASS/FAIL.
@@ -53,8 +55,8 @@ No full DFE compensation, equalizer search, NEXT/FEXT PDF, full IEEE Annex 93A 9
 ## Sources
 
 - [Published IEEE Std 802.3ck-2022](https://ieeexplore.ieee.org/document/9999414)
-- [Final C++ Table 120F-8 candidate and filter API](../include/si/channel_analysis/com_120f8.hpp)
+- [Final C++ Table 120F-8 candidate and filter API](../archive/com/include/si/channel_analysis/com_120f8.hpp.txt)
 - [012_11 published-source audit](COM_8023ck_Normative_Audit_012_11.md)
 - [012_15 receiver Gaussian mathematical qualification](COM_Receiver_Noise_012_15.md)
-- [Existing statistical Gaussian-only quantile](../src/channel_analysis/com_statistics.cpp)
-- [012_16 independent mathematical tests](../tests/channel_analysis/com_jitter_tests.cpp)
+- [Existing statistical Gaussian-only quantile](../archive/com/src/channel_analysis/com_statistics.cpp.txt)
+- [012_16 independent mathematical tests](../archive/com/tests/channel_analysis/com_jitter_tests.cpp.txt)

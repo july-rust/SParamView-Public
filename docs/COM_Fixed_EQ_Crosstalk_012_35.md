@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_35 — bounded matched-board crosstalk candidate (2026-11-24 KST)
 
 Status: **historical bounded candidate, CI/review/merge pending / NOT_IEEE_COM / FINAL PHY REFERENCE BLOCKED**. Baseline [012_34 merge](https://github.com/july-rust/SParamView-Public/commit/4515bb1d5d4b080fc43ec5b18950c3a831c92d12); all three predecessor push workflows succeeded. The initial matched-board diagnostic is retained separately from the new explicit historical die candidate.

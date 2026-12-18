@@ -126,10 +126,6 @@ icn("missing_dc",fn[31:],one);icn("mismatch",fu,one,mismatch=True,expect_err=Tru
 icn("duplicate",fu,one+one,expect_err=True);icn("outside",fu,one,(9e9,10e9,2e9,.8,0,5e9),expect_err=True)
 icn("coarse",np.array([0,8e9]),one)
 
-for name,known,expected in [("known",True,3),("unknown",False,4)]:
-    r=send(name,[f"COM {int(known)}"])
-    state("COM-"+name,name,(int(r[0]),int(r[1])),(expected,0))
-
 with (work/"results.csv").open("w",newline="") as fp:
     w=csv.writer(fp);w.writerow(["test_id","case","field","expected","actual","absolute_error","criterion","unit","verdict","reference","reproduction"]);w.writerows(rows)
 (work/"raw_outputs.json").write_text(json.dumps(observations,indent=2))

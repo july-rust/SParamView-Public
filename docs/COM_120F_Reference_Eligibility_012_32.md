@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_32 — IEEE 802.3ck-2022 COM final PHY reference-input eligibility audit
 
 **Audit date:** 2026-11-23 (KST)  
@@ -14,9 +16,9 @@ Evidence examined in the current integration branch:
 
 - [012_11 normative-source audit](COM_8023ck_Normative_Audit_012_11.md): independently checked **68/68 existing C++ numeric leaves** against the licensed complete IEEE Std 802.3ck-2022 original, but did not qualify the COM solver. Original licensed PDF SHA-256: `5f5db5a7e94e49cdc68a18db63b7ec01b349467f680251194fbc0a1295faa1e9`. **The licensed PDF was not opened or re-hashed in this audit**; this is a traced prior result.
 - [012_02 reference qualification](COM_Reference_Qualification_012_02.md): official 802-COM 4.17.0 source, revision and license evidence; its `REFERENCE_READY` flag is only **algorithm/reference readiness**, not final PHY qualification.
-- [012_13 numerical candidate report](COM_120F8_Reference_Numerical_012_13.md), [candidate fixture](../tests/fixtures/channel/com_reference/012_13_numerical_golden_candidate.json), [candidate runner](../scripts/com_120f8_reference_candidate.py) and [source extractor](../scripts/com_3ck_c2c_real_reference.py): historical source-locked six-case candidate, explicitly non-normative aggressor overlays.
-- [012_12 config contract](../scripts/com_120f8_config_contract.py): 68-value source lock; `NO_COM=1`, zero-package NEXT/FEXT sentinels and `aggressor_package_and_s4p_compliance=NOT_QUALIFIED` intentionally prevent silently qualifying a parser-test configuration.
-- [strict preflight](../scripts/com_reference_preflight.py): `reference-ready` checks a weaker, algorithm-only contract; `qualify` requires separate valid evidence and real C++ producer outputs, absent from the current candidate.
+- [012_13 numerical candidate report](COM_120F8_Reference_Numerical_012_13.md), [candidate fixture](../archive/com/tests/fixtures/channel/com_reference/012_13_numerical_golden_candidate.json.txt), [candidate runner](../archive/com/scripts/com_120f8_reference_candidate.py.txt) and [source extractor](../archive/com/scripts/com_3ck_c2c_real_reference.py.txt): historical source-locked six-case candidate, explicitly non-normative aggressor overlays.
+- [012_12 config contract](../archive/com/scripts/com_120f8_config_contract.py.txt): 68-value source lock; `NO_COM=1`, zero-package NEXT/FEXT sentinels and `aggressor_package_and_s4p_compliance=NOT_QUALIFIED` intentionally prevent silently qualifying a parser-test configuration.
+- [strict preflight](../archive/com/scripts/com_reference_preflight.py.txt): `reference-ready` checks a weaker, algorithm-only contract; `qualify` requires separate valid evidence and real C++ producer outputs, absent from the current candidate.
 
 **Evidence level:** repository source/fixture/previous pinned CI receipts were inspected; **no new execution of the licensed IEEE MATLAB program, source ZIP download/re-hash or six-case COM numerical computation is claimed here**. Live external licenses and final PHY approval for every source fixture are not inferred from public HTTP availability.
 
@@ -81,7 +83,7 @@ Prior numerical correlation was within `0.0001 dB` for each candidate COM and FO
 | Native SParamView C++ COM | Production `calculateCom()` remains `NotEvaluated`; no qualified final optimized C++ COM result | **BLOCKED**; 012_37–45 |
 | Official version choice | 4.17.0 retained unless an explicit 012_31 official-release/compatibility assessment changes the frozen commit | Newer official release and compatibility **UNVERIFIED here**, never automatically substitute |
 
-Reproduction paths: [candidate script](../scripts/com_120f8_reference_candidate.py) with `--channel 10|16|18`, `--mode python|octave`, pinned `--external`, and the [comparator](../scripts/com_120f8_reference_compare.py). These run in ephemeral CI only, with source hashes and effective CSV identity checked. The [workflow](../.github/workflows/com-120f8-real-numerical-reference.yml) is path-filtered and **does not automatically rerun its full six-case numerical qualification on this documentation-only PR**. Offline parser tests alone are not equivalent to those real reference runs.
+Reproduction paths: [candidate script](../archive/com/scripts/com_120f8_reference_candidate.py.txt) with `--channel 10|16|18`, `--mode python|octave`, pinned `--external`, and the [comparator](../archive/com/scripts/com_120f8_reference_compare.py.txt). These run in ephemeral CI only, with source hashes and effective CSV identity checked. The [workflow](../archive/com/.github/workflows/com-120f8-real-numerical-reference.yml.txt) is path-filtered and **does not automatically rerun its full six-case numerical qualification on this documentation-only PR**. Offline parser tests alone are not equivalent to those real reference runs.
 
 ## 6. License and distribution review
 

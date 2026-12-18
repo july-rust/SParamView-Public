@@ -25,7 +25,7 @@ Documentation:
 - [한국어 사용설명서](docs/USER_GUIDE_KO.md)
 - [v1.4.8 release notes](docs/Release_1.4.8.md) · [v1.4.7 release notes](docs/Release_1.4.7.md) · [v1.4.6 release notes](docs/Release_1.4.6.md) · [v1.4.5 release notes](docs/Release_1.4.5.md) · [v1.4.4 release notes](docs/Release_1.4.4.md) · [v1.4.3 final record](docs/Final_Release_1.4.3.md)
 - [Revision history](docs/Revision_History.md)
-- [Historical channel-analysis development plan (COM deferred)](docs/Channel_Analysis_Development_Plan.md)
+- [Historical channel-analysis development plan (COM archived)](docs/Channel_Analysis_Development_Plan.md)
 - [Development history and release closeout (012_62)](docs/Development_Plan_012_v1.4.0.md)
 
 ### What's new in v1.4.8
@@ -79,7 +79,7 @@ Documentation:
 - Default limits: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR ±10%; checks initially off. These are configurable examples, not standards.
 - Windows user ZIP excludes optional test executables and verification launcher; separate QA ZIP supports validation.
 
-**Scope:** engineering-reference calculations only. COM is deferred and has no production menu. No IEEE/SNIA/MIPI compliance, measured BER or exhaustive physical-platform/HiDPI certification is claimed.
+**Scope:** engineering-reference calculations only. [COM is archived](archive/com/README.md) and excluded from current builds, tests and analysis. No IEEE/SNIA/MIPI compliance, measured BER or exhaustive physical-platform/HiDPI certification is claimed.
 
 Core analysis includes RL/IL/NEXT/FEXT and Quick TDR workflows. Quick TDR is a band-limited estimate and should not be treated as an instrument-equivalent measurement.
 

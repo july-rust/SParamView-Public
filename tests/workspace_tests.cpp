@@ -1112,8 +1112,8 @@ struct WorkspaceProbe {
      check(si::sha256File(fp(dest))==before,"020 Qt cancellation changed old file");
      std::cout<<"020 Qt original and cancellation hashes "<<hash<<" "<<before<<std::endl;
    }
-   check(manager.context().sources.size()==2 && !manager.action(Feature::Com) &&
-         !manager.openWindow(Feature::Com),"MainWindow release menu/context contract");
+   check(manager.context().sources.size()==2 && !manager.action(static_cast<Feature>(3)) &&
+         !manager.openWindow(static_cast<Feature>(3)),"MainWindow release menu/context contract");
    auto open=[&](Feature feature) {
      auto *action=manager.action(feature);
      check(action && action->isEnabled(),"MainWindow analysis action unavailable");

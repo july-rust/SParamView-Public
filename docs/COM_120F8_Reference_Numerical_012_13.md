@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_13 — IEEE 802.3ck-2022 COM reference numerical qualification
 
 **Result: 012_13 REFERENCE NUMERICAL QUALIFICATION COMPLETE (2026-11-17 KST) — six source-locked, explicitly defined reference candidate cases.** This is **not** IEEE PHY certification or native SParamView C++ COM qualification. Do not promote the source-free numerical Golden to a production PASS/FAIL.
@@ -25,13 +27,13 @@ The following are real finite results from the NEW `012_13` source-verified nume
 
 **Independent tolerance = 0.0001 dB** each for COM and FOM; **measured maximum COM deviation 1.1723955140041653e-13 dB**, **measured maximum FOM deviation 3.304023721284466e-13 dB**. All six pass. Any missing, NaN, infinite, nonreal, phase-case-misaligned or numerically inconsistent output is rejected. **A COM value numerically above 3 dB here does NOT qualify the actual PHY under 802.3ck**, because the supplemental 2020 aggressor model and 2019 fixture are not final-certified PHY compliance channels.
 
-Durable source-free results: [012_13 Golden candidate JSON](../tests/fixtures/channel/com_reference/012_13_numerical_golden_candidate.json). This contains exactly 6 measured COM/FOM pairs, provenance, explicit non-normative flags, and maxima.
+Durable source-free results: [012_13 Golden candidate JSON](../archive/com/tests/fixtures/channel/com_reference/012_13_numerical_golden_candidate.json.txt). This contains exactly 6 measured COM/FOM pairs, provenance, explicit non-normative flags, and maxima.
 
 ## 3. Reproducible execution evidence
 
 - **[GitHub Actions numeric reference CI #44070019965](https://github.com/july-rust/SParamView-Public/actions/runs/44070019965)**: offline source+negative contract tests **PASS**, pinned real SiCoPR Python on 3 historical source groups **PASS**, separate Octave COM 4p17p0 3-group jobs **PASS**, and independent Python-versus-Octave COM/FOM correlation for **all 3 × 2 cases PASS**.
 - Executable sources: `scripts/com_120f8_reference_candidate.py` and `scripts/com_120f8_reference_compare.py`. Corresponding negative tests: `tests/channel_analysis/test_com_120f8_reference_candidate.py` and `tests/channel_analysis/test_com_120f8_reference_compare.py`.
-- CI entrypoint: [com-120f8-real-numerical-reference.yml](../.github/workflows/com-120f8-real-numerical-reference.yml). It pins the external checkout and source ZIP/member hashes, enforces per-run bounds, runs each 2-case computation, checks identical effective CSV fingerprints, and only uploads **source-free JSON receipts**. It never commits or uploads IEEE licensed PDF, raw IEEE ZIP/workbook/S4P or third-party implementation.
+- CI entrypoint: [com-120f8-real-numerical-reference.yml](../archive/com/.github/workflows/com-120f8-real-numerical-reference.yml.txt). It pins the external checkout and source ZIP/member hashes, enforces per-run bounds, runs each 2-case computation, checks identical effective CSV fingerprints, and only uploads **source-free JSON receipts**. It never commits or uploads IEEE licensed PDF, raw IEEE ZIP/workbook/S4P or third-party implementation.
 - Reproduction offline: `python -m unittest discover -s tests/channel_analysis -p 'test_com_120f8_reference_candidate.py' -v`, similarly `test_com_120f8_reference_compare.py`. Running only these local tests is NOT equivalent to having actually run the independent COM solvers.
 - Real computation in an ephemeral runner with pinned reference checkout: `python scripts/com_120f8_reference_candidate.py --channel 10 --mode python --external _external_qa_sicopr --output python.json`; repeat with `--mode octave` and compare with `python scripts/com_120f8_reference_compare.py --channel 10 --python-result python.json --octave-result octave.json --output correlated.json`. Repeat separately for 16 and 18.
 

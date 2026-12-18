@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_09 — IEEE 802.3ck public C2C source channel inventory (2019 contribution)
 
 **Scope:** safely identify real public C2C Touchstone candidate channels for future same-PHY COM golden qualification. It does NOT run COM or qualify any Test 1/Test 2 margin.

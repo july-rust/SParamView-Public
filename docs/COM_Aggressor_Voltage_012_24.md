@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_24 — NEXT/FEXT receiver-equivalent voltage bridge (NOT IEEE COM)
 
 **Scope:** a bounded Qt-free C++20 conversion of the existing 012_14 *already-conditioned* individual NEXT/FEXT unit-symbol pulses into exploratory, independently caller-scaled receiver voltage. This is **not** a physical calibration proof, PHY result, stochastic cross-talk model, or COM(dB) computation.

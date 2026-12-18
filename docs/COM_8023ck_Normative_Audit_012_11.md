@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_11 — IEEE 802.3ck Annex 120F normative-profile verification audit
 
 **Date:** 2026-11-17 (KST)  
@@ -102,7 +104,7 @@ The 68 count represents the **existing C++ scalar/array/range leaves**, not the 
 
 ### Published-edition value comparison: 68/68 code numeric leaves MATCH in both transcriptions
 
-The independently recorded expected **field values** are pinned by [\`test_com_120f8_published_profile.py\`](../tests/channel_analysis/test_com_120f8_published_profile.py) and are compared mechanically to the actual C++ header. Counts below refer to primitive numeric fields, not IEEE table *rows*; multiple values in a range/array are each counted once. The first 18 draft comparisons remain documented under section 2 for chronology.
+The independently recorded expected **field values** are pinned by [\`test_com_120f8_published_profile.py\`](../archive/com/tests/channel_analysis/test_com_120f8_published_profile.py.txt) and are compared mechanically to the actual C++ header. Counts below refer to primitive numeric fields, not IEEE table *rows*; multiple values in a range/array are each counted once. The first 18 draft comparisons remain documented under section 2 for chronology.
 
 | C++ contract part | Numeric leaves | Two published-edition transcriptions | C++ comparison | Published pages |
 | --- | ---: | --- | --- | --- |
@@ -148,7 +150,7 @@ This audit examines only the 100GAUI-1/200GAUI-2/400GAUI-4 C2C COM setting contr
 | Entire final-approved 120F.4.1 / Table 120F-8 and relevant 93A text | [IEEE GET program](https://ieeexplore.ieee.org/browse/standards/get-program/page/series?id=68) | **UNVERIFIED** | The complete licensed final text/PDF could not be accessed by the audit; **no page-by-page or value-by-value final normative verification is claimed** |
 | Historical 2020 Annex 120F parameter proposal, page/slide 17 | [IEEE 802.3ck ad-hoc 2020-09-23 presentation](https://www.ieee802.org/3/ck/public/adhoc/sept23_20/wu_3ck_adhoc_01a_092320.pdf) | **IEEE WORKING-GROUP DRAFT / NOT NORMATIVE** | May cross-check candidate values and SI units but **cannot confirm final Table 120F-8** (the presentation labels its table **120F-7**) |
 | Historical 2022 3ck sponsor-ballot COM workbook | [Existing source audit](COM_2022_SA_Reference_Audit_012_09.md) | **HISTORICAL / NOT NORMATIVE** | Workbook SHA/audit does not substitute for the released standard |
-| Existing source values | [COM C++ header](../include/si/channel_analysis/com_120f8.hpp) | **IMPLEMENTATION INVENTORY** | Describes what the code currently assumes, not external correctness |
+| Existing source values | [COM C++ header](../archive/com/include/si/channel_analysis/com_120f8.hpp.txt) | **IMPLEMENTATION INVENTORY** | Describes what the code currently assumes, not external correctness |
 | IEEE 802.3-2022 corrections | [802.3 family catalog](https://standards.ieee.org/ieee/802.3/10422/) | **METADATA ONLY** | Applicable individual errata/paragraph changes to 120F/93A not established by this audit |
 
 **Copyright/source handling:** No licensed IEEE standard text, draft PDF, workbook or third-party channel data is committed. The official IEEE catalog and public IEEE working-group presentation are linked, not copied into the repository.

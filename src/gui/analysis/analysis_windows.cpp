@@ -39,7 +39,6 @@
 
 namespace si::gui {
 namespace {
-// 012_43: COM remains a preserved research engine, not a production feature.
 constexpr bool isReleaseFeature(Feature feature) noexcept {
   return feature == Feature::Ild || feature == Feature::Icn || feature == Feature::Eye;
 }
@@ -141,7 +140,6 @@ QString labelFor(Feature feature) {
     case Feature::Ild: return QStringLiteral("ILD");
     case Feature::Icn: return QStringLiteral("ICN");
     case Feature::Eye: return QStringLiteral("Eye Diagram");
-    case Feature::Com: return QStringLiteral("COM");
   }
   return QStringLiteral("Unknown analysis");
 }
@@ -1200,7 +1198,7 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
       combo->setToolTip(text);
     });
   }
-  // Non-COM features retain this hidden control for shared logic; own it even without a layout row.
+  // The supported features retain this hidden control for shared logic; own it even without a layout row.
   aggressor_ = new QComboBox(panel);
   aggressor_->setObjectName(QStringLiteral("analysisAggressor"));
   direction_ = new QComboBox;
@@ -1253,9 +1251,7 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
   }
   form->addRow(QStringLiteral("Source / Revision"), source_);
   form->addRow(QStringLiteral("Victim Channel"), victim_);
-  if (feature_ == Feature::Com)
-    form->addRow(QStringLiteral("Aggressor"), aggressor_);
-  else aggressor_->hide();
+  aggressor_->hide();
   form->addRow(QStringLiteral("Direction"), direction_);
   if(feature_==Feature::Ild)
     form->addRow(QStringLiteral("Fit model"),fitModel_);
@@ -1638,7 +1634,7 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
   languageRefresh_=[this, translated=std::move(translated)](const QString &codeValue) {
     const auto value=fromCode(codeValue);
     for(const auto &refresh:translated) refresh(value);
-    run_->setText(menuText(feature_==Feature::Com?"Run":"Run Manual",value));
+    run_->setText(menuText("Run Manual",value));
     const QSignalBlocker block(direction_);
     direction_->setItemText(0,menuText("Forward",value));
     direction_->setItemText(1,menuText("Reverse",value));
@@ -3322,7 +3318,7 @@ void AnalysisWindowManager::installMenu() {
     if (!isReleaseFeature(feature)) continue;
     auto *action = menu->addAction(labelFor(feature));
     const QStringList names = {QStringLiteral("ILD"), QStringLiteral("ICN"),
-                               QStringLiteral("Eye"), QStringLiteral("COM")};
+                               QStringLiteral("Eye")};
     action->setObjectName(QStringLiteral("analysisAction") + names[i]);
     action->setEnabled(false);
     action->setToolTip(QStringLiteral("Available after the numerical engine is verified"));

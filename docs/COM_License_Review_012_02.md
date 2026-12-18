@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_02 — COM licensing and redistribution decision
 
 **REFERENCE_READY (QA-only external source strategy); release redistribution audit still required at 012_13.**

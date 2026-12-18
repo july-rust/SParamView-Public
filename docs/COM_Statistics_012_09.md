@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_09 — Deterministic finite-state PAM4/Gaussian statistical noise core
 
 **Status: mathematical component implemented; IEEE 802.3ck COM still NOT_EVALUATED.**

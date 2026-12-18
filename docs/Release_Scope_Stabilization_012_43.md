@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_43 — COM development freeze and release scope stabilization
 
 Date: 2026-11-25 KST. Baseline: `331c9e9ed7d3ee253aea0ac34cb991196e649849` (PR #106, integration/v1.4.0). Status: implementation proposed; qualification pending actual PR and post-merge CI. No claim of COMPLETE.

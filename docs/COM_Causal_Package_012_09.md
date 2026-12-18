@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_09 — Causal dispersive reference package model and physical impedance correction
 
 **Status: implemented and tested physical equation only; IEEE 802.3ck COM dB remains NOT_EVALUATED.**

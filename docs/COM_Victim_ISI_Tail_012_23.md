@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_23 — Victim Self-ISI bounded joint-tail bridge (NOT IEEE COM)
 
 **Scope:** Qt-free C++20 exploratory bridge from signed receiver-equivalent 012_21 pulses through 012_22 validation into 012_20's already-qualified finite-state statistical tail engine. No production COM dB, Annex 93A DER/FOM, PHY PASS/FAIL, GUI or release changes.

@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_28 — Receiver Cursor / Bounded Joint-Tail Exploratory Ratio (NOT IEEE COM)
 
 **KST:** 2026-11-23. **Target:** `integration/v1.4.0`.

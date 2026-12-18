@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_42 — Test1 end-to-end qualification: REFERENCE BLOCKED
 
 Date: 2026-11-25 KST. Baseline `67bd9c276484f30969e56d681999d1667de59e0d` (integration/v1.4.0, identical at preflight). **NOT_IEEE_COM; formal 012_42 not complete; production COM remains NotEvaluated.**

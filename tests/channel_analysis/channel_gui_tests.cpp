@@ -295,13 +295,14 @@ int main(int argc, char **argv) {
     auto *analysisMenu = main.menuBar()->findChild<QMenu *>(QStringLiteral("channelAnalysisMenu"));
     check(analysisMenu && analysisMenu->actions().size() == 3,
           "Analysis menu must expose exactly ILD, ICN and Eye");
-    check(!manager.action(Feature::Com) && !manager.existingWindow(Feature::Com),
-          "Deferred COM must not expose an action or window");
-    manager.setEngineAvailable(Feature::Com, true);
-    check(!manager.action(Feature::Com) && !manager.openWindow(Feature::Com) &&
-          !manager.existingWindow(Feature::Com),
-          "Deferred COM must remain inaccessible even after enable request");
-    const int releaseFeatureCount = int(Feature::Com);
+    check(!manager.action(static_cast<Feature>(3)) && !manager.existingWindow(static_cast<Feature>(3)),
+          "Archived feature ID 3 must not expose an action or window");
+    manager.setEngineAvailable(static_cast<Feature>(3), true);
+    check(!manager.action(static_cast<Feature>(3)) && !manager.openWindow(static_cast<Feature>(3)) &&
+          !manager.existingWindow(static_cast<Feature>(3)),
+          "Archived feature ID 3 must remain inaccessible even after enable request");
+    constexpr int releaseFeatureCount = featureCount;
+    static_assert(featureCount == 3);
     for (int i = 0; i < releaseFeatureCount; ++i) {
       auto *action = manager.action(static_cast<Feature>(i));
       check(action && !action->isEnabled(), "Unimplemented engine is exposed as ready");

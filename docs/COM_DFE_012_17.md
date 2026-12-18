@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_17 — Fixed six-tap DFE symbol-pulse compensation
 
 **Scope:** Qt-free bounded **NON-NORMATIVE** fixed-coefficient ideal-decision DFE diagnosis. This is not Annex 93A full COM, DFE optimization, BER/DER, receiver voltage or PHY PASS/FAIL.
@@ -36,5 +38,5 @@ Close this task only after evidence of exact PR HEAD required CI, review disposi
 
 - [Published IEEE Std 802.3ck-2022](https://ieeexplore.ieee.org/document/9999414)
 - [Audited Table 120F-8 numerical fields](COM_8023ck_Normative_Audit_012_11.md)
-- [Source DFE range and rectangular-symbol declarations](../include/si/channel_analysis/com_120f8.hpp)
-- [Standalone DFE regression](../tests/channel_analysis/com_dfe_tests.cpp)
+- [Source DFE range and rectangular-symbol declarations](../archive/com/include/si/channel_analysis/com_120f8.hpp.txt)
+- [Standalone DFE regression](../archive/com/tests/channel_analysis/com_dfe_tests.cpp.txt)

@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_37 — bounded fixed EQ FOM, 2026-11-24 KST
 
 **PARTIAL until final-head CI, independent review, protected merge and push CI. NOT_IEEE_COM / FINAL PHY REFERENCE BLOCKED.** Baseline aae222365ce300ddb4df8cc49ce873ae53c82cd0 (PR #100).

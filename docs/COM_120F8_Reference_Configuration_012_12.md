@@ -1,3 +1,5 @@
+> [Archived COM research](../archive/com/README.md). Development and computation have stopped. Commands and CI instructions below are historical.
+
 # 012_12 — IEEE 802.3ck-2022 Annex 120F COM 4.17 reference configuration and input qualification
 
 **Scope:** executable reference-configuration contract and SHA-pinned input preflight. **Not a native SParamView COM numerical implementation.** This is a *single bounded development task*, not v1.4.0 release clearance.
@@ -17,11 +19,11 @@
 - `python -m unittest discover -s tests/channel_analysis -p test_com_120f8_config_contract.py -v`
 - `python scripts/com_120f8_config_contract.py --channel 10 --output-csv <temporary-path>` — deterministic **offline** static check. No external runtime or channel is tested unless corresponding explicit arguments are supplied.
 - `--source-zip <independently downloaded SHA-matched 2019 IEEE archive>` verifies external data provenance; `--loader-checkout <exact pinned SiCoPR checkout>` executes the independent COM 4p17p0 CSV **reader**, not the COM optimizer.
-- [CI workflow](../.github/workflows/com-120f8-config-contract.yml): offline source/contract tests on every changed head; real pinned independent parser and three public historical IEEE input SHA cases in ephemeral runner; upload only JSON receipts, *never* external source, ZIP, S4P or licensed IEEE PDF.
+- [CI workflow](../archive/com/.github/workflows/com-120f8-config-contract.yml.txt): offline source/contract tests on every changed head; real pinned independent parser and three public historical IEEE input SHA cases in ephemeral runner; upload only JSON receipts, *never* external source, ZIP, S4P or licensed IEEE PDF.
 - The new unit contract is also attached to native `CTest`, alongside the established 012_11 source regression. CI results must be checked on the exact PR HEAD and after squash merge; this text does **not** represent a run receipt.
 
 ## Explicit non-qualification
 
 The `tests/fixtures/channel/com_reference/manifest.json` stays **`REFERENCE_READY`**, `standard.parameter_values_qualified=false`, `cases=[]`. The numerical method `calculateCom()` stays **NotEvaluated**, and IEEE 802.3ck COM 3 dB **PASS/FAIL is disabled**. No validated final-standard receiver/package/noise/CTLE/FFE/DFE/numerical-optimization engine, no native C++ vs independent golden, and no three qualified same-final-PHY real-channel COM cases are claimed. **No version tag, v1.3.5 asset or v1.4.0 release change.**
 
-Related source evidence: [IEEE published standard identity](https://standards.ieee.org/ieee/802.3ck/7322/), [official 802-COM 4.17 repository](https://opensource.ieee.org/802-com/com_code), [existing historical reference input audit](COM_8023ck_Real_Channel_Reference_012_09.md), [pinned reference manifest](../tests/fixtures/channel/com_reference/manifest.json).
+Related source evidence: [IEEE published standard identity](https://standards.ieee.org/ieee/802.3ck/7322/), [official 802-COM 4.17 repository](https://opensource.ieee.org/802-com/com_code), [existing historical reference input audit](COM_8023ck_Real_Channel_Reference_012_09.md), [pinned reference manifest](../archive/com/tests/fixtures/channel/com_reference/manifest.json.txt).
