@@ -1,6 +1,6 @@
 #include "si/channel_analysis/ild.hpp"
 #include "si/channel_analysis/icn.hpp"
-#include "si/channel_analysis/com.hpp"
+#include <stdexcept>
 #include <iomanip>
 #include <iostream>
 using namespace si::channel;
@@ -54,10 +54,7 @@ int main(){
                      <<s.txPeakToPeakV<<" "<<s.symbolRateHz<<" "<<s.riseTimeSeconds<<" "<<s.rxBandwidthHz;
             for(const auto &a:d.aggressors) std::cout<<" "<<a.powerPercent;
         } else {
-            ComSettings s;
-            if(!automatic) s.profileId="unrecognized";
-            auto d=calculateCom({},s);
-            std::cout<<"OK "<<int(d.status)<<" "<<d.value.has_value();
+            throw std::runtime_error("unsupported analysis");
         }
     } catch(const std::exception &e){std::cout<<"REJECT "<<e.what();}
     std::cout<<"\n";

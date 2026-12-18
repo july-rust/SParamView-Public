@@ -35,7 +35,7 @@ These records establish the scope and evidence of their stated development stage
 - [Frozen v1.4.3 candidate-era release text](Release_1.4.3.md) — historical snapshot used for publication; final status is recorded in [Final_Release_1.4.3.md](Final_Release_1.4.3.md).
 - [Prior release notes and development timeline](Revision_History.md)
 
-Numbered development plans, prior release notes, COM research, raw qualification logs and historical screenshots are preserved for reproducibility. They do not constitute active work orders, current validation evidence or new release claims. COM remains deferred and has no production menu. The program is an engineering-reference tool, not a standards compliance or measured BER instrument.
+Numbered development plans, prior release notes, COM research, raw qualification logs and historical screenshots are preserved for reproducibility. They do not constitute active work orders, current validation evidence or new release claims. [COM is archived](../archive/com/README.md) and excluded from builds and tests. The program is an engineering-reference tool, not a standards compliance or measured BER instrument.
 
 ## Repository maintenance / 저장소 관리
 

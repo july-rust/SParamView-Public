@@ -17,8 +17,8 @@
 #include <optional>
 
 namespace si::gui {
-enum class Feature : int { Ild = 0, Icn = 1, Eye = 2, Com = 3 };
-constexpr int featureCount = 4;
+enum class Feature : int { Ild = 0, Icn = 1, Eye = 2 };
+constexpr int featureCount = 3;
 
 struct SourceItem {
   QString revision, sha256, mappingDigest;
@@ -241,21 +241,24 @@ public:
   // Keep an old project cache directory alive while any cancelled worker
   // may still own a SourceSnapshot backed by its files.
   void retireWorkspace(std::shared_ptr<QTemporaryDir> workspace);
-  // Register only release-supported engines; COM is deferred in 012_43.
+  // Register only release-supported engines.
   void setEngineAvailable(Feature feature, bool available);
   void setIldSourceProvider(IldSourceProvider provider);
   void setIcnSourceProvider(IcnSourceProvider provider);
   void setEyeSourceProvider(EyeSourceProvider provider);
   // Returns nullptr for deferred or unsupported features.
   AnalysisWindow *openWindow(Feature feature);
-  QAction *action(Feature feature) const { return actions_.at(int(feature)); }
+  QAction *action(Feature feature) const { return valid(feature) ? actions_.at(int(feature)) : nullptr; }
   AnalysisWindow *existingWindow(Feature feature) const {
-    return windows_.at(int(feature));
+    return valid(feature) ? windows_.at(int(feature)).data() : nullptr;
   }
   AsyncScheduler &scheduler() { return scheduler_; }
   const AnalysisContext &context() const { return context_; }
 
 private:
+  static constexpr bool valid(Feature feature) noexcept {
+    return int(feature) >= 0 && int(feature) < featureCount;
+  }
   QMainWindow *owner_ = nullptr;
   // Destruction order: scheduler must drain BEFORE retired workspaces vanish.
   std::vector<std::shared_ptr<QTemporaryDir>> retiredWorkspaces_;

@@ -212,10 +212,21 @@ jobs:
       - name: Build common core
         run: cmake --build build-core --parallel 2
 
+      - name: Verify the active channel library and test scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          ar t build-core/libsi_channel_analysis.a | sort > "$RUNNER_TEMP/channel-members"
+          printf '%s\n' common.cpp.o eye.cpp.o icn.cpp.o ild.cpp.o | sort | diff -u - "$RUNNER_TEMP/channel-members"
+          ctest --test-dir build-core -N > "$RUNNER_TEMP/channel-tests"
+          if grep -Ei 'Test +#[0-9]+: (channel_)?com(_|$)' "$RUNNER_TEMP/channel-tests"; then
+            exit 1
+          fi
+
       - name: Run common regression tests
         run: ctest --test-dir build-core --output-on-failure
 
-      # Byte-identical, independent 019 advanced audit. The original harness
+      # Independent 019 audit of the 106 retained ILD/ICN cases. The original harness
       # writes a CSV but returns zero even for a failed verdict: assert every
       # row explicitly and retain both raw outputs and reference comparisons.
       - name: Set up independent audit Python
@@ -223,14 +234,14 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Replay original 019 ILD and ICN numerical audit
+      - name: Replay retained 019 ILD and ICN numerical audit
         shell: bash
         run: |
           set -euo pipefail
           src=tests/audit022/advanced
           out="$PWD/build-core/audit022/advanced"
           mkdir -p "$out"
-          printf '%s\n' '3304e7e8b4f3446dcf074b8c8f6e87de6a4b2479d204d301014d8e52ea8ae8e5  tests/audit022/advanced/driver.cpp' 'a2f805b587a6e9a6805bbf382a8f44f5af500e4ce927d43d8ceb66882c6202dc  tests/audit022/advanced/reference.py' | sha256sum -c -
+          printf '%s\n' '0420f2cdcc738fc1c61427353846307ee2bd139b6d241b473ca1d051ea78bd0b  tests/audit022/advanced/driver.cpp' '88817c392712646270dd51316a7219314b93bbc7d17d5f28d2578f3e3f31b075  tests/audit022/advanced/reference.py' | sha256sum -c -
           python -m pip install --disable-pip-version-check numpy==2.2.6 scipy==1.15.3 scikit-rf==2.2.0
           c++ -std=c++20 -O2 -Iinclude "$src/driver.cpp" build-core/libsi_channel_analysis.a build-core/libsi_core.a -pthread -o "$out/driver"
           cp "$src/reference.py" "$out/"
@@ -249,12 +260,12 @@ jobs:
           python - "$out/results.csv" <<'PY'
           import csv, pathlib, sys
           rows=list(csv.DictReader(pathlib.Path(sys.argv[1]).open()))
-          if len(rows) != 108 or len({r['test_id'] for r in rows}) != len(rows):
+          if len(rows) != 106 or len({r['test_id'] for r in rows}) != len(rows):
               raise SystemExit('Missing or duplicate independent audit result IDs')
           failed=[r['test_id'] for r in rows if r['verdict']!='PASS']
           if failed:
               raise SystemExit(f'Original audit failures: {failed}')
-          print(f'PASS: all {len(rows)} original advanced numerical audit rows')
+          print(f'PASS: all {len(rows)} retained ILD/ICN numerical audit rows')
           PY
 
       - name: Replay original 019 Eye Diagram and mapped directional numerics
@@ -745,7 +756,7 @@ jobs:
           foreach ($case in @('reuse','dirty','project_changed','single_review','mixed','transition','roundtrip','workspace_switch','cleanup','bounded_json')) {
             Invoke-Test -Name 'si_v124_gui_tests' -TestArgs @($case,(Join-Path $qa "v124-$case"))
           }
-          foreach ($name in @('si_ild_tests','si_icn_tests','si_eye_tests','si_channel_gui_tests','si_com_tests','si_file_preservation_020','si_file_preservation_020_short_write','si_source_cache_integrity_021')) {
+          foreach ($name in @('si_ild_tests','si_icn_tests','si_eye_tests','si_channel_gui_tests','si_file_preservation_020','si_file_preservation_020_short_write','si_source_cache_integrity_021')) {
             Invoke-Test -Name $name
           }
           Invoke-Test -Name 'si_channel_core_tests' -TestArgs @((Join-Path $qa 'channel-common'))

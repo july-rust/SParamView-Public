@@ -25,7 +25,7 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 - [한국어 사용자 설명서](docs/USER_GUIDE_KO.md)
 - [English User Guide](docs/USER_GUIDE_EN.md)
 - [전체 변경 이력](docs/Revision_History.md)
-- [개발 이력 (COM 보류)](docs/Channel_Analysis_Development_Plan.md)
+- [개발 이력 (COM 보관)](docs/Channel_Analysis_Development_Plan.md) · [COM 보관 내역](archive/com/README.md)
 - [v1.4.0 개발 이력 및 012_62 마무리](docs/Development_Plan_012_v1.4.0.md)
 
 ### v1.4.8 변경 사항

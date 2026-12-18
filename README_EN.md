@@ -75,13 +75,13 @@ Quick TDR is a band-limited estimate affected by frequency span, spacing, extrap
 - Default limits: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR ±10%; checks initially off. These are configurable examples, not standards.
 - Windows user ZIP excludes optional test executables and verification launcher; separate QA ZIP supports validation.
 
-**Scope:** engineering-reference calculations only. COM is deferred and has no production menu. No IEEE/SNIA/MIPI compliance, measured BER or exhaustive physical-platform/HiDPI certification is claimed.
+**Scope:** engineering-reference calculations only. [COM is archived](archive/com/README.md) and excluded from current builds, tests and analysis. No IEEE/SNIA/MIPI compliance, measured BER or exhaustive physical-platform/HiDPI certification is claimed.
 
 ## User guide
 
 - [English User Guide](docs/USER_GUIDE_EN.md)
 - [한국어 사용자 설명서](docs/USER_GUIDE_KO.md)
-- [Historical development plan (COM deferred)](docs/Channel_Analysis_Development_Plan.md)
+- [Historical development plan (COM archived)](docs/Channel_Analysis_Development_Plan.md)
 
 ## Packages for this source — v1.4.8
 

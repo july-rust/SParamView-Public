@@ -8,7 +8,7 @@ import csv, hashlib, json, pathlib, sys
 ROOT = pathlib.Path(sys.argv[2])
 scope = sys.argv[1]
 # Original full matrix: 570 distinct IDs. 76 physical-file IDs require
-# the private original source data. All 494 other original IDs are checked
+# the private original source data. Two COM cases are archived. The 492 active IDs are checked
 # in the two CI jobs. Four Eye extra rows include a new warning assertion
 # and a deliberate fail-closed replacement for the old delay criterion.
 def fingerprint(ids):
@@ -35,7 +35,7 @@ def read(name, field, verdict, count, expected, *, select=None, prefix='', repla
             'replacement_criteria':replacements or {}}
 if scope=='core':
     results=[
-        read('audit022/advanced/results.csv','test_id','verdict',108,'f3987d92646bc9b613cb5d776ff66c2c6c070b01dac92c7cc1dead6d7f47641f'),
+        read('audit022/advanced/results.csv','test_id','verdict',106,'5e6e11826bf1c6d30013a521d4c2862fa0c10b8544b654e59b6a97e98f26612c'),
         read('audit022/eye/results.csv','Test ID','Verdict',140,'71f38fcb5a7d2a5426cfbfcf0159aa5573773c8a46d8ffeb7ac2cf38624833a9'),
         read('audit022/eye/mapping-results.csv','Test ID','Verdict',13,'537709f621b521328159adbb7c0d3552c74926132105710e917794d05078ee7b'),
         read('audit022/eye/extra-results.csv','Test ID','Verdict',3,'133afa957bfff2e4c28acbca634eedd9cb696d2bdbb882e0dc271869fa0f72be',
@@ -53,7 +53,8 @@ elif scope=='gui':
 else:
     raise SystemExit('Invalid replay scope')
 total=sum(r['original_ids'] for r in results)
-assert total=={'core':401,'gui':93}[scope]
+assert total=={'core':399,'gui':93}[scope]
 (ROOT/'022_Original_ID_Traceability.json').write_text(json.dumps({
     'scope':scope,'original_matrix_rows':570,'original_ids_verified_in_this_job':total,
+    'archived_ids':['COM-known','COM-unknown'],
     'physical_rows_not_executed_in_public_CI':76,'results':results},indent=2)+'\n')
