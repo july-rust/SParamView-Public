@@ -197,6 +197,28 @@ int main() {
     auto z = interpolate(a.x, a.s, 1);
     near(z.real(), .5, 1e-14, "complex interpolate real");
     near(logMagnitude(z), -3.01029995664, 1e-9, "interpolate before dB");
+    {
+      const double huge = std::numeric_limits<double>::max();
+      Trace extreme = a;
+      extreme.s = {{huge, -huge}, {-huge, huge}};
+      const auto mid = crop(extreme, 1, 1);
+      expect(mid.s.size() == 1 && std::abs(mid.s.front()) < 1e-15,
+             "Finite complex midpoint survives opposite-sign extreme endpoints");
+      const auto quarter = interpolate(extreme.x, extreme.s, 0.5);
+      near(quarter.real() / huge, 0.5, 1e-15, "Extreme real interpolation");
+      near(quarter.imag() / huge, -0.5, 1e-15, "Extreme imaginary interpolation");
+      for (int i : {0, 1, 2}) {
+        std::vector<Complex> samples(3, {1, 0});
+        samples[i] = i == 1 ? Complex{0, NaN} : Complex{std::numeric_limits<double>::infinity(), 0};
+        bool rejected = false;
+        try { (void)interpolate({0, 1, 2}, samples, i); }
+        catch (const Error &) { rejected = true; }
+        expect(rejected, "Reject non-finite samples at exact frequencies");
+      }
+      const auto exact = interpolate({0, 1, 2}, {{huge, 0}, {-0.0, 1}, {-huge, 0}}, 1);
+      expect(std::signbit(exact.real()) && std::abs(exact.imag() - 1) < 1e-15,
+             "Exact knot preserves stored signed zero");
+    }
     Trace b = a;
     b.x = {0, 1, 2};
     b.s = {{.5, 0}, {.25, .25}, {0, .5}};
