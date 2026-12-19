@@ -1,3 +1,4 @@
+#include "si/exact_value.hpp"
 #include <QScreen>
 #include "../src/gui/window_geometry.hpp"
 #include "app.hpp"
@@ -1772,7 +1773,7 @@ struct WorkspaceProbe {
     else { verifyJapanese();verifyKorean(); }
     verifyEnglish();
    }
-   check(QLocale().name()==before && w.limitValues[0]->value()==limit &&
+   check(QLocale().name()==before && si::exactValue(w.limitValues[0]->value(), limit) &&
          newAction->shortcut()==shortcut && !w.dirty &&
          w.markerBox->currentIndex()==marker && w.performanceBox->currentIndex()==performance,
          "Menu language mutated application state");
@@ -1792,13 +1793,29 @@ struct WorkspaceProbe {
   {
    MainWindow w;
    for (int i=0;i<4;++i) {
-    check(w.limitValues[i]->value()==expected[i],"Fresh GUI limit mismatch");
+    check(si::exactValue(w.limitValues[i]->value(), expected[i]),"Fresh GUI limit mismatch");
     check(!w.limits[i]->isChecked(),"Fresh GUI limit unexpectedly enabled");
    }
    check(w.tolerance->value()==10 && !w.tdrLimit->isChecked(),"TDR symmetric tolerance default");
    w.syncSettings();
    const auto saved = settingsJson(w.settings);
    const auto roundtrip = settingsFromJson(saved);
+   const double fractional=std::nextafter(1.,2.);
+   for (auto key : {"markers", "performance", "quick", "tdrTerminations"}) {
+     auto invalid=saved;
+     if (QString(key)=="quick" || QString(key)=="tdrTerminations")
+       invalid[key]=QJsonArray{fractional};
+     else
+       invalid[key]=fractional;
+     bool rejected=false;
+     try { (void)settingsFromJson(invalid); } catch (const si::Error &) { rejected=true; }
+     check(rejected,"Fractional project integer accepted");
+   }
+   bool invalidPort=false;
+   try { (void)channelFromJson(QJsonObject{{"nearP",fractional}}); }
+   catch (const si::Error &) { invalidPort=true; }
+   check(invalidPort && channelFromJson(QJsonObject{{"nearP",-1}}).nearP==-1,
+         "Port must be integral and allow the unassigned sentinel");
    check(roundtrip.rl.constant==-10 && roundtrip.il.constant==-3 &&
          roundtrip.next.constant==-20 && roundtrip.fext.constant==-20,
          "Default GUI/model roundtrip");

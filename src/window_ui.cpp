@@ -67,9 +67,11 @@ QJsonObject channelJson(const si::Channel &c) {
           {"group", qs(c.group)}, {"nearP", c.nearP},   {"nearN", c.nearN},
           {"farP", c.farP},       {"farN", c.farN}};
 }
+// QJsonValue::toInt returns the supplied fallback for non-integral,
+// non-numeric or out-of-int-range values. Choose it below the legal range.
 si::Channel channelFromJson(const QJsonObject &o) {
   for(auto key:{"nearP","nearN","farP","farN"})
-    if(o.contains(key) && (!o[key].isDouble() || o[key].toDouble()!=o[key].toInt(-2) || o[key].toDouble() < -1))
+    if(o.contains(key) && o[key].toInt(-2) < -1)
       throw si::Error("Invalid integer Channel Mapping port: " + std::string(key));
   si::Channel c;
   c.id = ss(o["id"].toString());
@@ -140,13 +142,13 @@ si::Settings settingsFromJson(const QJsonObject &o) {
   for(auto key:{"reverse","tdrLimit","tdrReflection"})
     if(o.contains(key) && !o[key].isBool()) throw si::Error("Invalid boolean project setting: " + std::string(key));
   for(auto key:{"markers","performance"})
-    if(o.contains(key) && o[key].toDouble()!=o[key].toInt(-1)) throw si::Error("Invalid integer project setting");
+    if(o.contains(key) && o[key].toInt(-1) < 0) throw si::Error("Invalid integer project setting");
   for(auto key:{"manualMarkersHz","quick","limits","tdrTerminations"})
     if(o.contains(key) && !o[key].isArray()) throw si::Error("Invalid project setting array: " + std::string(key));
   for(auto f:o["manualMarkersHz"].toArray())
     if(!f.isDouble() || !std::isfinite(f.toDouble()) || f.toDouble()<0) throw si::Error("Invalid manual marker frequency");
   for(auto m:o["quick"].toArray())
-    if(!m.isDouble() || m.toDouble()!=m.toInt(-1) || m.toInt(-1)<0 || m.toInt(-1)>4) throw si::Error("Invalid Quick Analysis metric");
+    if(const int metric=m.toInt(-1); metric<0 || metric>4) throw si::Error("Invalid Quick Analysis metric");
   if(o["limits"].toArray().size()>4) throw si::Error("Too many limit definitions");
   for(auto value:o["limits"].toArray()) {
     if(!value.isObject()) throw si::Error("Invalid limit definition");
@@ -178,9 +180,10 @@ si::Settings settingsFromJson(const QJsonObject &o) {
   if(o.contains("tdrTerminations")) {
     s.tdrTerminations.clear();
     for(auto t:o["tdrTerminations"].toArray()) {
-      if(!t.isDouble()||t.toDouble()!=t.toInt(-1)||t.toInt(-1)<0||t.toInt(-1)>4)
+      const int termination=t.toInt(-1);
+      if(termination<0 || termination>4)
         throw si::Error("Invalid TDR termination setting");
-      s.tdrTerminations.push_back(si::Termination(t.toInt()));
+      s.tdrTerminations.push_back(si::Termination(termination));
     }
     if(s.tdrTerminations.empty())throw si::Error("Select at least one TDR termination");
   }

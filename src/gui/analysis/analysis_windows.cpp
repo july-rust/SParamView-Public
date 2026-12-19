@@ -1,3 +1,4 @@
+#include "si/exact_value.hpp"
 #include "../window_geometry.hpp"
 #include "../../ui_language.hpp"
 #include "../../user_preferences.hpp"
@@ -294,7 +295,7 @@ protected:
       detail::PlotBounds focused;
       bool detailView=false;
       if(detailYRange_ && beginIndex==0 && endIndex>=4 &&
-         f0==d.frequencyHz.front()) {
+         si::exactValue(f0, d.frequencyHz.front())) {
         detail::PlotBounds interior;
         for(size_t j=1;j<endIndex;++j) {
           interior.include(y0[j]);
@@ -786,8 +787,8 @@ protected:
       drawLiveRaster(p);
     } else if(cacheable) {
       if(staticLayer_.isNull() || staticLayer_.size()!=pixels ||
-         staticLayer_.devicePixelRatio()!=dpr || cachedLogicalSize_!=size() ||
-         cachedZoom_!=zoom_ || cachedShift_!=shift_ ||
+         !si::exactValue(staticLayer_.devicePixelRatio(), dpr) || cachedLogicalSize_!=size() ||
+         !si::exactValue(cachedZoom_, zoom_) || !si::exactValue(cachedShift_, shift_) ||
          cachedPalette_!=palette().cacheKey() || cachedFont_!=p.font() ||
          cachedLanguage_!=language) {
         staticLayer_=QPixmap(pixels);

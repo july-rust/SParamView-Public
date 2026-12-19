@@ -1,3 +1,4 @@
+#include "si/exact_value.hpp"
 #include "si/core.hpp"
 #include "atomic_output.hpp"
 #include <array>

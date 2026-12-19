@@ -1,3 +1,4 @@
+#include "si/exact_value.hpp"
 #include "app.hpp"
 #include "gui/mapping_timing_03217a.hpp"
 #include <cmath>

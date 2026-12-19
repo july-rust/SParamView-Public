@@ -1,3 +1,4 @@
+#include "si/exact_value.hpp"
 #include "app.hpp"
 #include "settings_cases.hpp"
 #include "gui_responsiveness_03213.hpp"
@@ -216,7 +217,9 @@ struct NavigationProbe {
   double zoomStart=0,zoomStop=0;
   for(int i=0;i<100;++i){zoomStart=i*.01e-9;zoomStop=zoomStart+100e-9;windowUnderTest.plot->setView(zoomStart,zoomStop,85,115);windowUnderTest.zoom(zoomStart,zoomStop);}
   settle(windowUnderTest);maximumHeartbeatGap=std::max(maximumHeartbeatGap,heartbeatClock.elapsed()-last);beat.stop();result["zoom_ms"]=zooms;result["disabled_during_zoom"]=disabled;result["heartbeat_max_gap_ms"]=double(maximumHeartbeatGap);
-  result["latest_range_retained"]=windowUnderTest.plot->snapshot.viewStart==zoomStart&&windowUnderTest.plot->snapshot.viewStop==zoomStop;
+  result["latest_range_retained"]=
+      si::exactValue(windowUnderTest.plot->snapshot.viewStart, zoomStart) &&
+      si::exactValue(windowUnderTest.plot->snapshot.viewStop, zoomStop);
   result["y_range_retained"]=windowUnderTest.plot->snapshot.viewBottom==85&&windowUnderTest.plot->snapshot.viewTop==115;
 #ifdef SI_NEW_NAVIGATION
   const auto center=graphArea(windowUnderTest.plot->rect(),windowUnderTest.plot->snapshot).center();

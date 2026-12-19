@@ -1,4 +1,5 @@
 // 012_04: event-loop and worker lifecycle tests (no numerical engine needed).
+#include "si/exact_value.hpp"
 #include "gui/analysis/analysis_windows.hpp"
 #include "../../src/gui/analysis/plot_axis.hpp"
 #include "../gui_responsiveness_03213.hpp"
@@ -2225,7 +2226,7 @@ int main(int argc, char **argv) {
                   "032_13 waveform numerical field changed");
             bool legacyOk=false;
             const auto legacy=QString::number(actual,'g',17).toDouble(&legacyOk);
-            check(legacyOk && legacy==actual,"032_13 numeric round-trip failed");
+            check(legacyOk && si::exactValue(legacy, actual),"032_13 numeric round-trip failed");
           };
           for(size_t i=0;i<d.timeSeconds.size();++i) {
             check(line<rows.size(),"032_13 missing waveform row");

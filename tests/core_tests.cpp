@@ -1,3 +1,4 @@
+#include "si/exact_value.hpp"
 #include "si/core.hpp"
 #include "temp_directory.hpp"
 #include <cmath>
@@ -159,7 +160,7 @@ int main() {
     near(il.margin, -5, 1e-10, "IL margin");
     s.rl = {true, 0, {{0, -40}, {5, -1}}};
     r = analyze(t, Metric::RL, s);
-    expect(r.marginX != r.worstX, "margin worst independent of metric worst");
+    expect(exactValue(r.marginX, 2) && exactValue(r.worstX, 5), "margin worst independent of metric worst");
     s.rl = {true, 0, {{1, -20}, {4, -20}}};
     expect(analyze(t, Metric::RL, s).status == "NG", "covered violation keeps NG despite uncovered limit region");
     // 022: finite endpoints need not have a representable difference.
@@ -221,6 +222,18 @@ int main() {
       expect(std::signbit(exact.real()) && std::abs(exact.imag() - 1) < 1e-15,
              "Exact knot preserves stored signed zero");
     }
+    // A one-ULP offset must interpolate even next to a stored zero.
+    const double below = std::nextafter(1., 0.), above = std::nextafter(1., 2.);
+    const std::vector<Complex> knot{{1, 0}, {-0., 0}, {-1, 0}};
+    expect(interpolate({0, 1, 2}, knot, below).real() > 0 &&
+           interpolate({0, 1, 2}, knot, above).real() < 0, "Adjacent knots must not snap");
+    expect(exactValue(-0., 0.) && !exactValue(NaN, NaN) && sameViewBound(NaN, NaN) &&
+           !sameViewBound(NaN, 0.) && !sameViewBound(1., above), "View bound identity");
+    const std::vector<double> levels{0, 2, -2, 0, 1, -1};
+    expect(envelope({1, 1, 1, 1, 1, 1}, levels, 2, 1, 1) ==
+           std::vector<size_t>({0, 1, 2, 5}), "Zero span uses one bucket");
+    expect(envelope({1, 1, 1, above, above, above}, levels, 2, 1, above) ==
+           std::vector<size_t>({0, 1, 2, 4, 5}), "Adjacent coordinates use distinct buckets");
     // The same change in magnitude has opposite meanings for return and
     // insertion loss. Check the sign with a shared pair of traces.
     Trace b = a;
@@ -355,8 +368,8 @@ int main() {
     flat.s[4321] = .6;
     auto narrowResult = analyze(flat, Metric::RL, s);
     expect(narrowResult.worstX == 4321, "Narrow resonance global worst");
-    expect(*std::max_element(narrowResult.heatRaw.begin(),
-                             narrowResult.heatRaw.end()) == narrowResult.worst,
+    expect(exactValue(*std::max_element(narrowResult.heatRaw.begin(),
+                                        narrowResult.heatRaw.end()), narrowResult.worst),
            "Heatmap retains narrow global worst");
     expect(*std::min_element(narrowResult.heatMargin.begin(),
                              narrowResult.heatMargin.end()) < 0,
