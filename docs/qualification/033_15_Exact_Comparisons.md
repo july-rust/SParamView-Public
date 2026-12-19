@@ -25,3 +25,18 @@ Core regression cases cover adjacent doubles around a knot, a zero span versus
 one representable step, signed zero and missing view bounds. Workspace tests
 reject a fractional port, marker count, performance setting, metric and
 termination. No query exclusions or dismissals were introduced.
+
+## Verification after PR 186
+
+The [main scan](https://github.com/july-rust/SParamView-Public/actions/runs/50484768260/job/155774420564)
+extracted 88 of 88 units. Both PR and main recorded **22** C++ results,
+correcting the subtotal of 21 in the merge message. All 30 equality notes
+cleared. The other 21 existing notes remained and one documentation warning
+appeared. The added integer tests took preferencesQualification from 97 to
+113 lines without an internal comment. Document the fixture and its boundary
+conditions without changing any test statements.
+
+[PR macOS attempt 1](https://github.com/july-rust/SParamView-Public/actions/runs/50481781169/job/155766970835)
+recorded 256.353 and 239.816 ms in two untraced batch mapping repeats.
+The same-head rerun and [main](https://github.com/july-rust/SParamView-Public/actions/runs/50484768260/job/155776015083)
+passed the unchanged 200 ms gate. The two original delays remain unexplained.

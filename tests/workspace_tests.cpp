@@ -789,25 +789,45 @@ struct WorkspaceProbe {
    w.dirty=true;
    QMessageBox::StandardButton choice=QMessageBox::Cancel;
    int prompts=0, warnings=0;
+   ModalDeadline newDeadline;
    QTimer answers; answers.setInterval(10);
    QObject::connect(&answers,&QTimer::timeout,&w,[&]{
      auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
      if(!box || !box->isVisible())return;
      if(box->standardButtons().testFlag(QMessageBox::Discard)){
-       // A failed Save may open a warning inside finished(). Return from
-       // this timer first so it can answer that nested warning as well.
+       // Keep prompt delivery outside the polling callback. A delivered
+       // prompt stays reserved even if the click runs a nested event loop.
        if(box->property("answerQueued").toBool()) return;
-       box->setProperty("answerQueued",true);
-       if(auto *button=box->button(choice))
+       if(auto *button=box->button(choice)) {
+         box->setProperty("answerQueued",true);
          QTimer::singleShot(0,button,[&,box,button]{
-           if(!box->isVisible() || QApplication::activeModalWidget()!=box) return;
+           // Modal focus may change between polling and dispatch. Release
+           // only an undelivered reservation so the next poll can try again.
+           if(!box->isVisible() || QApplication::activeModalWidget()!=box) {
+             box->setProperty("answerQueued",false);
+             return;
+           }
            ++prompts;
            mapping03217a::Scope click("new_prompt_click");
            button->click();
          });
-     }else if(auto *ok=box->button(QMessageBox::Ok)){++warnings;ok->click();}
+       }
+     }
    });
-   ModalDeadline newDeadline;
+   // Save may synchronously open a nested warning during the prompt click.
+   // Give that warning its own timer, independent of prompt delivery.
+   QTimer warningAnswer;
+   warningAnswer.setInterval(10);
+   QObject::connect(&warningAnswer,&QTimer::timeout,&w,[&]{
+     auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+     if(!box || !box->isVisible() || box->standardButtons().testFlag(QMessageBox::Discard)) return;
+     if(auto *ok=box->button(QMessageBox::Ok)) {
+       newDeadline.mark("New failed Save warning click");
+       ++warnings;
+       ok->click();
+       newDeadline.mark("New failed Save warning returned");
+     }
+   });
    newDeadline.mark("Exit Cancel");
    auto triggerNew = [&] {
      newAction->trigger();
@@ -834,7 +854,9 @@ struct WorkspaceProbe {
    // Explicit existing destination avoids native Save As automation.
    w.projectPath=root; choice=QMessageBox::Save; answers.start();
    newDeadline.mark("New failed Save");
+   warningAnswer.start();
    triggerNew(); answers.stop();
+   warningAnswer.stop();
    check(prompts==2 && warnings==1 && w.dirty && w.workspaceCache->path()==oldCache &&
          w.revisions.size()==oldCount && values(w)==oldResults && windowsPreserved(),"Failed save lost workspace");
    const auto saved=QDir(root).filePath("saved.siproject");
@@ -1791,6 +1813,8 @@ struct WorkspaceProbe {
   using namespace sparamview::preferences;
   const double expected[] = {-10, -3, -20, -20};
   {
+   // Check the fresh widgets before synchronization so loading the model
+   // cannot conceal an incorrect default in a control.
    MainWindow w;
    for (int i=0;i<4;++i) {
     check(si::exactValue(w.limitValues[i]->value(), expected[i]),"Fresh GUI limit mismatch");
@@ -1800,6 +1824,8 @@ struct WorkspaceProbe {
    w.syncSettings();
    const auto saved = settingsJson(w.settings);
    const auto roundtrip = settingsFromJson(saved);
+   // Change one field at a time in an otherwise valid project. The nearest
+   // double above one catches rounding as well as integer truncation.
    const double fractional=std::nextafter(1.,2.);
    for (auto key : {"markers", "performance", "quick", "tdrTerminations"}) {
      auto invalid=saved;
@@ -1811,6 +1837,8 @@ struct WorkspaceProbe {
      try { (void)settingsFromJson(invalid); } catch (const si::Error &) { rejected=true; }
      check(rejected,"Fractional project integer accepted");
    }
+   // Mapping permits -1 for an unassigned port. A conversion failure
+   // must never be silently interpreted as that valid sentinel.
    bool invalidPort=false;
    try { (void)channelFromJson(QJsonObject{{"nearP",fractional}}); }
    catch (const si::Error &) { invalidPort=true; }
