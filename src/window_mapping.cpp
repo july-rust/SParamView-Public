@@ -35,6 +35,8 @@ static int unmappedPorts(const Revision &r) {
 }
 static void detectRevision(Revision &r) {
           try {
+            // Start from a loaded cache. Signal type, physical pairing and Near/Far
+            // direction are separate decisions even when the file declares differential data.
             std::string mappingDiagnostic;
             auto proposed = si::suggestMapping(r.cache->meta(), &mappingDiagnostic);
             const auto &meta = r.cache->meta();
@@ -156,6 +158,9 @@ static void detectRevision(Revision &r) {
           }
 
   const auto &meta=r.cache->meta();
+  // Reconcile the proposed channels with the declared basis after inference.
+  // A descriptor can identify the signal type while leaving physical pairs
+  // unverified. Keep those candidates available for manual review.
   if (!meta.mixedOrder.empty()) {
     r.signalType=mixedDescriptorType(meta);
     r.signalConfidence="High";r.signalTypeReviewed=true;

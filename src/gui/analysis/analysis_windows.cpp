@@ -1134,6 +1134,8 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
   setObjectName(QStringLiteral("channelAnalysisWindow") + labelFor(feature));
   setWindowTitle(QStringLiteral("SParamView · ") + labelFor(feature));
   setMinimumSize(300,240);
+  // Build the feature-specific controls before connecting input changes.
+  // The same window owns the settings, plot and details for one analysis.
   auto *frameLayout=new QVBoxLayout(this);
   // Scrollable children must not impose their content minima on native geometry.
   frameLayout->setSizeConstraint(QLayout::SetNoConstraint);
@@ -1355,6 +1357,8 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
     form->addRow(QStringLiteral("Rise time"),icnRise_);
     form->addRow(QStringLiteral("RX bandwidth"),icnRx_);
   }
+  // Keep the settings panel alive when collapsed so reopening it preserves
+  // the user's inputs and existing signal connections.
   auto *settingsScroll=new QScrollArea;
   settingsScroll->setObjectName(feature_==Feature::Eye?QStringLiteral("eyeSettingsScroll"):QStringLiteral("analysisSettingsScroll"));
   settingsScroll->setWidgetResizable(true);
@@ -1489,6 +1493,8 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
   detailsLayout->addStretch();
   outer->addWidget(plotScroll,1);
   outer->addWidget(detailsTabs);
+  // Route exports through the active feature. The buttons are shared,
+  // but each handler needs the corresponding result and plot format.
   auto *exports = new QHBoxLayout;
   csv_ = new QPushButton(QStringLiteral("Export CSV"));
   png_ = new QPushButton(QStringLiteral("Export PNG"));
@@ -1569,6 +1575,8 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
     for(auto *edit:eyeElectrical_)
       connect(edit,&QLineEdit::textChanged,this,[this]{invalidateRequest();});
   }
+  // A source change also changes the available channels. Rebuild those
+  // choices before using the selection for another request.
   connect(source_, &QComboBox::currentIndexChanged, this, [this] {
     resolvedSpinValues_.clear();
     QSignalBlocker block(victim_);
@@ -1592,6 +1600,7 @@ AnalysisWindow::AnalysisWindow(Feature feature, AsyncScheduler *scheduler,
     connect(spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
             this, [this,spin](double) { resolvedSpinValues_.remove(spin);invalidateRequest(); });
   progressPoll_.setInterval(40);
+  // Poll progress on the GUI thread so workers need no widget access.
   connect(&progressPoll_, &QTimer::timeout, this, [this] {
     if (scheduler_ && scheduler_->running(feature_))
       progress_->setValue(scheduler_->progress(feature_));
@@ -2205,6 +2214,9 @@ void AnalysisWindow::clearIcn() {
 // Keep source identity, direction and user RSS consent immutable in the worker.
 // Automatic selection never skips incompatible data silently or truncates paths.
 void AnalysisWindow::launchIcn(bool automatic) {
+  // Resolve the victim against the current confirmed mapping before scheduling.
+  // Manual selections must identify distinct paths with an explicit RSS choice
+  // when several paths contribute.
   if(feature_!=Feature::Icn || !icnProvider_) return;
   const int idx=source_->currentIndex();
   if(idx<0 || idx>=context_.sources.size() || victim_->currentIndex()<0 ||
@@ -2272,6 +2284,8 @@ void AnalysisWindow::launchIcn(bool automatic) {
     auto snap=si::channel::SourceSnapshot::capture(
       input.cache,input.mapping,input.revision,
       input.workspaceGeneration,input.mappingGeneration);
+    // Recheck source identity in the worker. Auto mode derives its paths here,
+    // so enforce the path limit and independence assumption again after selection.
     if(snap.identity().sha256!=input.expectedSha)
       throw si::Error("ICN source SHA mismatch");
     const auto &victim=snap.channel(victimId);

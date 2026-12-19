@@ -103,6 +103,8 @@ static uint64_t fingerprint(const fs::path &path) {
 std::vector<Result> runJobs(const std::vector<Job> &jobs,
                             const Settings &settings, Control *control,
                             const WorkerRunner &runner) {
+  // Run each job against its own settings copy. Workers claim indices atomically,
+  // so the output follows input order even when slow traces finish last.
   check(control);
   if (jobs.empty())
     return {};
@@ -131,6 +133,8 @@ std::vector<Result> runJobs(const std::vector<Job> &jobs,
       } catch (const Cancelled &) {
         return;
       } catch (const Error &e) {
+        // A domain error belongs to this row. Keep its identifiers and direction
+        // so reports can explain a missing result alongside successful jobs.
         r.metric = j.metric;
         r.status = "N/A";
         r.note = e.what();
@@ -189,6 +193,8 @@ std::vector<Result> runJobs(const std::vector<Job> &jobs,
         failure = std::current_exception();
     }
   };
+  // A supplied runner must join its workers before returning. They borrow
+  // the batch state, and only then can we rethrow the first worker failure.
   if (runner)
     runner(threads, guarded);
   else {

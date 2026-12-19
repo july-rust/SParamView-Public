@@ -91,6 +91,9 @@ int main() {
          {.08, .02},
          {.12, .02},
          "Aggressor Far -> Victim Near"}};
+    // Exercise each direction with both differential and single-ended
+    // endpoints. Check the extracted trace before the batch result so
+    // an indexing error can be distinguished from an analysis error.
     for (const auto &test : cases)
       for (bool diff : {false, true}) {
         Settings settings;
@@ -156,6 +159,8 @@ int main() {
              "Equality satisfies limit");
     }
     {
+      // Compare explicit metadata with name-based suggestions separately.
+      // Ambiguous hints need a diagnostic before a user can trust the pairing.
       Metadata power;
       power.ports = 4;
       power.reference = {50, 50, 50, 50};
@@ -244,6 +249,8 @@ int main() {
         try { validateMapping({bad},meta); } catch(const Error &) { rejected=true; }
         expect(rejected,"Invalid mapping index or reference accepted");
       };
+      // Corrupt one endpoint at a time. Both validation and CSV output
+      // must reject invalid indices before conversion to external numbering.
       for (auto member : {&Channel::nearP,&Channel::nearN,&Channel::farP,&Channel::farN})
         for(int value : {-2,std::numeric_limits<int>::min(),std::numeric_limits<int>::max()}) {
           auto bad=ch; bad.*member=value;

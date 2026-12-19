@@ -67,7 +67,13 @@ inline void remember(Language value) {
 // checks deterministic; its line count reflects translations rather than logic.
 struct CatalogEntry { const char *en; const char *ko; const char *ja; };
 inline const auto &catalogEntries() {
+  // Return the static UTF-8 table by reference. Each row pairs the English
+  // lookup key with Korean and Japanese display text, in that order.
+  // menuText keeps the first occurrence of a key and falls back to the
+  // source string on a miss. Edit existing entries in place.
   static constexpr CatalogEntry entries[] = {
+    // Menu actions use their original English labels as keys. Preserve
+    // ellipsis and capitalization when matching a new action to this table.
     {"File", "파일", "ファイル"},
     {"New", "새로 만들기", "新規作成"},
     {"Exit", "종료", "終了"},
@@ -197,6 +203,8 @@ inline const auto &catalogEntries() {
     {"Impulse / Unit pulse", "Impulse / 단위 펄스", "インパルス / 単位パルス"},
     {"TX incident low (mV)", "TX 입사 저Level (mV)", "TX入射低レベル (mV)"},
     {"TX incident high (mV)", "TX 입사 고Level (mV)", "TX入射高レベル (mV)"},
+    // Electrical settings include the unit in the label. Changing the
+    // translated unit here would leave the numerical input unchanged.
     {"TX source (ohm)", "TX 소스 (Ω)", "TXソース (Ω)"},
     {"RX termination (ohm)", "RX 종단 (Ω)", "RX終端 (Ω)"},
     {"RX threshold (mV)", "RX 임계값 (mV)", "RXしきい値 (mV)"},
@@ -272,6 +280,8 @@ inline const auto &catalogEntries() {
     {"Insertion loss (dB) — raw blue / fitted orange", "삽입 손실 (dB) — 원본 파랑 / Fit 주황", "挿入損失 (dB) — 元データ青 / フィット橙"},
     {"ILD (dB) — near zero is better; dotted line: peak", "ILD (dB) — 0에 가까울수록 좋음; 점선: 피크", "ILD (dB) — 0に近いほど良好、点線: ピーク"},
     {"Power sum (dB) — zero floor −300 dB", "전력 합 (dB) — 0의 표시 하한 −300 dB", "電力和 (dB) — ゼロの表示下限 −300 dB"},
+    // Keep the power density scale distinct from the integrated noise
+    // amplitude when translating the two ICN plot axes.
     {"Weighted PSD (mV²/GHz) — lower is better", "가중 PSD (mV²/GHz) — 낮을수록 좋음", "重み付きPSD (mV²/GHz) — 低いほど良好"},
     {"Cumulative RMS (mV) — lower is better", "누적 RMS (mV) — 낮을수록 좋음", "累積RMS (mV) — 低いほど良好"},
     {"NEXT (blue)  |  FEXT (orange)  |  Total (foreground)", "NEXT (파랑)  |  FEXT (주황)  |  합계 (전경색)", "NEXT (青)  |  FEXT (橙)  |  合計 (前景色)"},
@@ -297,6 +307,8 @@ inline const auto &catalogEntries() {
     {"Project restored. Reconfirm mapping for revisions whose source files have changed.", "프로젝트 복원 완료. 원본 파일이 변경된 Revision의 Mapping을 다시 확인하십시오.", "プロジェクト復元済み。ソースファイルが変更されたリビジョンのマッピングを再確認してください。"},
     {"Frequency limits saved. Enable the corresponding limit checkbox and rerun analysis.", "주파수별 기준이 저장되었습니다. 해당 기준 체크박스를 활성화하고 분석을 다시 실행하십시오.", "周波数別判定基準を保存しました。対応するチェックボックスを有効にして再解析してください。"},
     {"Cancelling the active task. Close the window after cancellation completes.", "실행 중인 작업을 취소합니다. 취소 완료 후 창을 닫으십시오.", "実行中のタスクをキャンセルします。完了後にウィンドウを閉じてください。"},
+    // The caller substitutes the project filename after translation. Keep the
+    // numbered argument intact even if word order changes.
     {"Project saved: %1", "프로젝트 저장 완료: %1", "プロジェクト保存済み: %1"},
     {"Excel workbook saved: %1", "Excel 통합 문서 저장 완료: %1", "Excelブック保存済み: %1"},
     {"TDR Options", "TDR 옵션", "TDRオプション"},
@@ -427,6 +439,8 @@ inline const auto &catalogEntries() {
     {"Export simulated Eye graph", "시뮬레이션 Eye Diagram 그래프 내보내기", "シミュレーションアイグラフをエクスポート"},
     {"Band RMS %1 dB | peak abs %2 dB @ %3 GHz | %4 samples | %5–%6 GHz. Bandwidth-weighted fit; no standard PASS", "대역 RMS %1 dB | 절대 피크 %2 dB @ %3 GHz | Sample %4개 | %5–%6 GHz. 대역폭 가중 Fit; 표준 합격 판정 아님", "帯域RMS %1 dB | 絶対ピーク %2 dB @ %3 GHz | %4サンプル | %5–%6 GHz。帯域幅重み付きフィット、標準合格判定ではない"},
     {"Path %1 %2 %3: %4 mV RMS (%5% power)", "경로 %1 %2 %3: %4 mV RMS (전력 %5%)", "経路 %1 %2 %3: %4 mV RMS (電力%5%)"},
+    // The percent sign after the power fraction is literal. Keep the line
+    // break so the following contribution starts on a separate line.
     {"Largest contribution: %1 %2 (%3% of noise power).\n", "최대 기여 경로: %1 %2 (잡음 전력의 %3%).\n", "最大寄与経路: %1 %2 (ノイズ電力の%3%)。\n"},
     {"NEXT %1 mV RMS | FEXT %2 mV RMS | Total %3 mV RMS | %4 paths%5 | %6–%7 GHz — Generic independent-path NRZ RSS, no standard PASS", "NEXT %1 mV RMS | FEXT %2 mV RMS | 합계 %3 mV RMS | %4개 경로%5 | %6–%7 GHz — 일반 독립 경로 NRZ RSS, 표준 합격 판정 아님", "NEXT %1 mV RMS | FEXT %2 mV RMS | 合計 %3 mV RMS | %4経路%5 | %6–%7 GHz — 一般独立経路NRZ RSS、標準合格判定ではない"},
     {" | BAND LIMITED", " | 대역 제한", " | 帯域制限"},
@@ -472,6 +486,8 @@ inline const auto &catalogEntries() {
     {"Worst Frequency Hz / Time s", "최악값 주파수 Hz / 시간 s", "最悪値周波数 Hz / 時間 s"},
     {"Limit at worst margin", "최악 Margin의 기준", "最悪マージンの基準"},
     {"Worst margin", "최악 Margin", "最悪マージン"},
+    // Report headings distinguish frequency samples from time samples.
+    // Keep the units consistent with the exported numerical columns.
     {"Margin Frequency Hz / Time s", "Margin 주파수 Hz / 시간 s", "マージン周波数 Hz / 時間 s"},
     {"Minimum", "최소", "最小"},
     {"Target ohm", "목표 Ω", "目標 Ω"},
@@ -667,6 +683,8 @@ inline const auto &catalogEntries() {
     {"Immutable parsed-data snapshot used for calculation; current disk file is not re-read during export.", "계산에는 불변 파싱 데이터 스냅샷을 사용하며 내보낼 때 현재 디스크 파일을 다시 읽지 않습니다.", "計算には不変の解析済みデータスナップショットを使用し、エクスポート時に現在のディスクファイルを再読込しません。"},
     {"Invalid positive integer: ", "잘못된 양의 정수: ", "無効な正の整数: "},
     {"Cannot read source: ", "원본을 읽을 수 없습니다: ", "ソースを読み込めません: "},
+    // Parser and cache errors share this lookup with the UI. Match the
+    // original diagnostic exactly, including punctuation.
     {"Source read failed", "원본 읽기 실패", "ソースの読み込みに失敗"},
     {"Truncated cache; reimport required", "Cache가 잘렸습니다. 다시 가져오십시오.", "キャッシュが切り詰められています。再インポートしてください。"},
     {"Cannot seek cache", "Cache 위치로 이동할 수 없습니다.", "キャッシュの位置へ移動できません。"},
@@ -907,6 +925,8 @@ inline const auto &catalogEntries() {
     {"ICN frequency outside measured source", "ICN 주파수가 측정 원본 범위를 벗어났습니다.", "ICN周波数が測定ソースの範囲外です。"},
     {"Nonfinite or negative ICN noise power", "유한하지 않거나 음의 ICN 잡음 전력", "有限でない、または負のICNノイズ電力"},
     {"No measured overlap with Auto ICN analysis cap", "자동 ICN 분석 상한과 겹치는 측정 대역 없음", "自動ICN解析上限と重なる測定帯域がありません"},
+    // Preserve the path count and the independence assumption in ICN
+    // diagnostics so users can correct an invalid selection.
     {"ICN requires 1..32 distinct aggressor paths", "ICN에는 1~32개의 서로 다른 간섭원 경로가 필요합니다.", "ICNには1～32個の異なるアグレッサー経路が必要です。"},
     {"Invalid ICN integration band", "잘못된 ICN 적분 대역", "無効なICN積分帯域"},
     {"Invalid ICN path type", "잘못된 ICN 경로 유형", "無効なICN経路タイプ"},
@@ -944,6 +964,8 @@ inline const auto &catalogEntries() {
     {"Simulated RX waveform outside declared RX linear input range", "시뮬레이션 RX 파형이 선언된 RX 선형 입력 범위를 벗어납니다.", "シミュレーションRX波形が宣言されたRX線形入力範囲外です。"},
     {"Nonfinite eye height", "유한하지 않은 Eye Height", "有限でないアイ高さ"},
     {"Eye result exceeds finite mV range", "Eye Diagram 결과가 유한 mV 범위를 초과합니다.", "アイ結果が有限mV範囲を超えています。"},
+    // Eye qualification text describes the limits of the model. Preserve
+    // the distinction between computed waveforms and measured compliance.
     {"Deterministic periodic NRZ modeled waveform, not a measured eye, BER or PHY compliance", "결정론적 주기 NRZ Model 파형이며 실측 Eye Diagram, BER 또는 PHY 적합성 검증이 아닙니다.", "決定論的周期NRZモデル波形であり、実測アイ、BERまたはPHY適合性試験ではありません。"},
     {"Original", "원본 DC 사용", "元のDCを使用"},
     {"ORIGINAL DC", "원본 DC", "元のDC"},
@@ -997,6 +1019,7 @@ inline const auto &catalogEntries() {
     {"Simulated Channel Eye — Not Measured / Not PHY Compliance\nFile: %1 | Revision: %2 | Channel: %3 | %4\nSHA-256: %5\nBit rate: %6 Gbps | Reference: %7 GHz | Cap: %8 GHz", "시뮬레이션 Channel Eye Diagram — 실측 아님 / PHY 적합성 검증 아님\n파일: %1 | Revision: %2 | Channel: %3 | %4\nSHA-256: %5\n비트율: %6 Gbps | 기준: %7 GHz | 상한: %8 GHz", "シミュレーションチャネルアイ — 実測ではない / PHY適合性試験ではない\nファイル: %1 | リビジョン: %2 | チャネル: %3 | %4\nSHA-256: %5\nビットレート: %6 Gbps | 基準: %7 GHz | 上限: %8 GHz"},
     {"Nonuniform low-pass step; original frequency intervals; even-real DC extrapolation; Kaiser beta=%1; quadrature error=%2; interpolation sensitivity=%3. Preview; PowerSI/VNA correlation pending.", "비균일 저역통과 계단 응답; 원래 주파수 간격; 짝대칭 실수 DC 외삽; Kaiser beta=%1; 수치 적분 오차=%2; 보간 민감도=%3. 미리보기; PowerSI/VNA 상관 검증 대기 중.", "非等間隔ローパスステップ応答; 元の周波数間隔; 偶対称実数DC外挿; Kaiser beta=%1; 数値積分誤差=%2; 補間感度=%3。プレビュー; PowerSI/VNA相関検証待ち。"},
     {"Preview Kaiser beta=%1; reference-tool release validation pending.", "미리보기 Kaiser beta=%1; 기준 도구를 통한 릴리즈 검증 대기 중.", "プレビュー Kaiser beta=%1; 基準ツールによるリリース検証待ち。"},
+    // The leading space separates this suffix from the preceding status.
     {" Impedance display singular/out of range; rho retained; invalid ohm samples omitted.", " 임피던스 표시가 특이점 또는 범위 초과 상태입니다. 반사계수 rho는 유지하고 유효하지 않은 임피던스 Sample은 제외했습니다.", " インピーダンス表示が特異点または範囲外です。反射係数rhoを保持し、無効なインピーダンスサンプルを除外しました。"},
     {" No finite impedance samples.", " 유한 임피던스 Sample 없음.", " 有限インピーダンスサンプルがありません。"},
     {"%1 GHz | IL %2 dB | fit %3 dB | ILD %4 dB", "%1 GHz | IL %2 dB | Fit %3 dB | ILD %4 dB", "%1 GHz | IL %2 dB | フィット %3 dB | ILD %4 dB"},

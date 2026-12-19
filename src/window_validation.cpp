@@ -56,6 +56,9 @@ bool MainWindow::selftest(const QString &examples, const QString &output) {
 
 bool MainWindow::validateProject(const QString &project,
                                  const QString &output) {
+  // Exercise a real window with a project and a writable artifact directory.
+  // Loading replaces the window state. Pump events while pending work settles
+  // and propagate timeouts so a partial run cannot pass validation.
   QDir().mkpath(output);
   QElapsedTimer total;
   total.start();
@@ -191,6 +194,8 @@ bool MainWindow::validateProject(const QString &project,
   const auto previousChannels=revisions.front().channels.size();
   const auto previousHash=revisions.front().cache->meta().sha256;
   si::requireSafeOutput(fp(output+"/roundtrip.siproject"), protectedOutputPaths());
+  // Save and reopen a separate project before committing the validation log.
+  // Earlier screenshots and exports may already exist if this step fails.
   projectPath=output+"/roundtrip.siproject";saveProject();
   if(dirty)throw si::Error("Validation project save failed");
   loadProject(projectPath);settle();

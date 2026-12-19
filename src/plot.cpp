@@ -357,6 +357,8 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive) 
   if (s.metric == si::Metric::TDR)
     p.drawText(QRectF(r.left() + 24, r.top() + (compactHeader ? 69 : 91), r.width() - 48, 20),
                Qt::AlignLeft, graphQualityLabel(s));
+  // Render from the snapshot alone so exports and the live widget agree
+  // on missing data and on the range of the visible measurements.
   if (s.curves.empty()) {
     p.setFont(QFont(plotFontFamily, 13));
     p.drawText(r, Qt::AlignCenter,
@@ -492,6 +494,8 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive) 
     };
     p.setPen(QPen(QColor("#d44851"), 1.5, Qt::DashLine));
     if (s.metric == si::Metric::TDR && s.settings.tdrLimitEnabled && !s.settings.tdrReflection) {
+      // Several curves can share an impedance target. Paint its tolerance
+      // band boundaries once to avoid darkening coincident lines.
       std::set<double> targets;
       for (auto &c : s.curves)
         if (targets.insert(c.targetOhm).second) {
@@ -516,6 +520,8 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive) 
     for (size_t j : drawOrder) {
       auto &c = s.curves[j]; const bool isFocused=focused(c); QColor traceColor=color(curveColors[j]); if(!s.highlightChannelIds.empty()&&!isFocused) traceColor.setAlpha(85); QPen tracePen(traceColor,(!s.highlightChannelIds.empty()&&isFocused)?3.2:1.7); if(s.bothDirections&&c.reverse)tracePen.setStyle(Qt::DashLine); p.setPen(tracePen);
       QPainterPath path;
+      // TDR interpolation only affects screen coordinates. Frequency traces
+      // instead break at NaN samples so gaps never appear as measured slopes.
       if (s.metric == si::Metric::TDR) {
         const auto segments = tdrDisplaySegments(
             c.plotX, c.plotY, lo, hi, ymin, ymax, box,

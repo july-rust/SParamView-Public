@@ -1456,6 +1456,8 @@ struct WorkspaceProbe {
  }
  static void languageMenuQualification() {
   using namespace sparamview::preferences;
+  // Start with no saved language. The selector itself must stay readable
+  // in English while the rest of the window follows the selected language.
   {auto p=store();p.remove("ui/v1/language");p.sync();}
   auto verify=[](MainWindow &w, const QString &file, const QString &selected) {
    auto *menu=w.findChild<QMenu *>("uiLanguageMenu");
@@ -1648,6 +1650,8 @@ struct WorkspaceProbe {
     check(QCoreApplication::translate("QPlatformTheme","Cancel")=="Cancel","English framework dialog translation");
     check(manual->text()=="Run Manual" && direction->currentIndex()==1 && eye->status()==originalStatus && w.analysisWindows->context().generation==generation,"Language changed analysis state");
    };
+   // Reuse the open windows across switches. Returning to English must
+   // restore labels without changing the active analysis or project state.
    for(int cycleIndex=0;cycleIndex<100;++cycleIndex) {
     if (cycleIndex%2==0) { verifyKorean();verifyJapanese(); }
     else { verifyJapanese();verifyKorean(); }
@@ -1660,6 +1664,8 @@ struct WorkspaceProbe {
    ja->trigger();
    ild->close();icn->close();eye->close();QApplication::processEvents();
   }
+  // Reopen to test persistence, then seed an unsupported preference and
+  // verify the English fallback independently of the current window.
   {MainWindow w;verify(w,QString::fromUtf8("ファイル"),"Japanese");}
   {auto p=store();p.setValue("ui/v1/language","unsupported");p.sync();}
   {MainWindow w;verify(w,"File","English");}
