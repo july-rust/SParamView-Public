@@ -527,7 +527,7 @@ void MainWindow::configureSignalTypeReview(Revision &rev, QDialog &dialog,
           [selector, buttons, &dialog, proceed=std::move(proceed)] {
     mapping03217a::Scope timing("signal_continue_dispatch");
     const auto selected=selector->currentData().toString();
-    if(selected.isEmpty() || !buttons->isEnabled()) return;
+    if(!dialog.isVisible() || selected.isEmpty() || !buttons->isEnabled()) return;
     buttons->setEnabled(false);
     selector->setEnabled(false);
     QTimer::singleShot(0,&dialog,[&dialog,proceed,selected] {
