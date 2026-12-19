@@ -109,10 +109,10 @@ struct NavigationProbe {
   QElapsedTimer heartbeatClock;heartbeatClock.start();qint64 last=0,maximumHeartbeatGap=0;QTimer beat;
   QObject::connect(&beat,&QTimer::timeout,[&]{auto now=heartbeatClock.elapsed();maximumHeartbeatGap=std::max(maximumHeartbeatGap,now-last);last=now;});beat.start(5);
   for(int i=0;i<3;++i){double l=(i+1)*2e-9,r=l+120e-9;benchmarkClock.restart();windowUnderTest.plot->setView(l,r,80,120);windowUnderTest.zoom(l,r);disabled|=!windowUnderTest.plot->isEnabled();settle(windowUnderTest);zooms.append(benchmarkClock.nsecsElapsed()/1e6);}
-  double l=0,r=0;
-  for(int i=0;i<100;++i){l=i*.01e-9;r=l+100e-9;windowUnderTest.plot->setView(l,r,85,115);windowUnderTest.zoom(l,r);}
+  double zoomStart=0,zoomStop=0;
+  for(int i=0;i<100;++i){zoomStart=i*.01e-9;zoomStop=zoomStart+100e-9;windowUnderTest.plot->setView(zoomStart,zoomStop,85,115);windowUnderTest.zoom(zoomStart,zoomStop);}
   settle(windowUnderTest);maximumHeartbeatGap=std::max(maximumHeartbeatGap,heartbeatClock.elapsed()-last);beat.stop();result["zoom_ms"]=zooms;result["disabled_during_zoom"]=disabled;result["heartbeat_max_gap_ms"]=double(maximumHeartbeatGap);
-  result["latest_range_retained"]=windowUnderTest.plot->snapshot.viewStart==l&&windowUnderTest.plot->snapshot.viewStop==r;
+  result["latest_range_retained"]=windowUnderTest.plot->snapshot.viewStart==zoomStart&&windowUnderTest.plot->snapshot.viewStop==zoomStop;
   result["y_range_retained"]=windowUnderTest.plot->snapshot.viewBottom==85&&windowUnderTest.plot->snapshot.viewTop==115;
 #ifdef SI_NEW_NAVIGATION
   const auto center=graphArea(windowUnderTest.plot->rect(),windowUnderTest.plot->snapshot).center();
@@ -124,7 +124,7 @@ struct NavigationProbe {
        QPoint(),QPoint(0,120),Qt::NoButton,Qt::NoModifier,Qt::ScrollUpdate,false);
   QApplication::sendEvent(windowUnderTest.plot,&angleWheel);
   const double mouseSpan=windowUnderTest.plot->snapshot.viewStop-windowUnderTest.plot->snapshot.viewStart;
-  result["trackpad_fractional_zoom"]=std::abs(pixelSpan/(r-l)-std::pow(.8,.25))<1e-9 &&
+  result["trackpad_fractional_zoom"]=std::abs(pixelSpan/(zoomStop-zoomStart)-std::pow(.8,.25))<1e-9 &&
       std::abs(mouseSpan/pixelSpan-.8)<1e-9 &&
       windowUnderTest.plot->snapshot.viewBottom==85&&windowUnderTest.plot->snapshot.viewTop==115;
 #endif
