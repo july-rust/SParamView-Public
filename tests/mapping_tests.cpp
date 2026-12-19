@@ -16,6 +16,29 @@ int main() {
   fs::create_directories(dir);
   TestDirectoryCleanup cleanup{dir};
   try {
+    {
+      const auto path = dir / "escapes.csv";
+      auto decode = [&](const std::string &encoded) {
+        {
+          std::ofstream csv(path, std::ios::binary);
+          csv << "Channel,NearP,NearN,FarP,FarN,Id,Group,Alias,SParamViewCSV\n"
+              << "text:" << encoded << ",1,,2,,text:id,text:g,text:,v3-text-percent\n";
+        }
+        return readMappingCsv(path).at(0).name;
+      };
+      expect(decode("%25%20x%4a%4B") == "% xJK", "Adjacent or terminal escape changed");
+      expect(decode("a%2520b") == "a%20b", "Escape decoded twice");
+      expect(decode("%00Z") == std::string("\0Z", 2), "Embedded zero truncated text");
+      for (const auto *bad : {"%", "a%4", "%G0", "%0g", "%20%"}) {
+        bool rejected = false;
+        try {
+          (void)decode(bad);
+        } catch (const Error &e) {
+          rejected = std::string(e.what()) == "Invalid Mapping CSV v3 percent escape";
+        }
+        expect(rejected, "Invalid CSV escape was accepted or misdiagnosed");
+      }
+    }
     // Independent nonreciprocal fixture: victim P/N near=6/1, far=3/5;
     // aggressor P/N near=0/7, far=4/2. All indices are zero-based.
     Complex physical[8][8];
