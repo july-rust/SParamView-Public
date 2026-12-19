@@ -131,9 +131,8 @@ void MainWindow::zoom(double lo, double hi) {
   connect(watcher, &QFutureWatcher<void>::finished, this,
       [this, watcher, snap, state, generation, lo, hi] {
         viewRunning = false; watcher->deleteLater();
-        auto same = [](double a, double b) { return a == b || (std::isnan(a) && std::isnan(b)); };
         if (!state->cancelled && generation == viewGeneration && !busy &&
-            same(lo,plot->snapshot.viewStart) && same(hi,plot->snapshot.viewStop)) {
+            si::sameViewBound(lo,plot->snapshot.viewStart) && si::sameViewBound(hi,plot->snapshot.viewStop)) {
           // Replace only display buffers. Preserve axes changed while the worker ran.
           plot->snapshot.curves = std::move(snap->curves);
           plot->invalidateGraph();

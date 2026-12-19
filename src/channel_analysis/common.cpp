@@ -1,3 +1,4 @@
+#include "si/exact_value.hpp"
 #include "si/channel_analysis/common.hpp"
 #include <algorithm>
 #include <bit>
@@ -168,7 +169,7 @@ Complex interpolateComplex(const ComplexTrace &source, double frequencyHz) {
   auto it = std::lower_bound(source.frequencyHz.begin(),
                              source.frequencyHz.end(), frequencyHz);
   const size_t i = size_t(it - source.frequencyHz.begin());
-  if (i == 0 || *it == frequencyHz) return source.transfer[i];
+  if (i == 0 || exactValue(*it, frequencyHz)) return source.transfer[i];
   const double t = (frequencyHz - source.frequencyHz[i - 1]) /
                    (source.frequencyHz[i] - source.frequencyHz[i - 1]);
   return (1.0 - t) * source.transfer[i - 1] + t * source.transfer[i];

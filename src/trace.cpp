@@ -122,7 +122,7 @@ Complex interpolate(const std::vector<double> &f, const std::vector<Complex> &s,
   if (it == f.end())
     throw Error("Interpolation outside available frequency range");
   Complex z = s[i];
-  if (i != 0 && *it != x) {
+  if (i != 0 && !exactValue(*it, x)) {
     const double t = (x - f[i - 1]) / (f[i] - f[i - 1]);
     const auto &a = s[i - 1];
     const auto &b = s[i];

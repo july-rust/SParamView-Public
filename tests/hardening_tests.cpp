@@ -1,3 +1,4 @@
+#include "si/exact_value.hpp"
 #include "temp_directory.hpp"
 #include "si/core.hpp"
 #include <fstream>
@@ -32,7 +33,7 @@ int main(int argc,char **argv){
       if(!f){std::cout<<"OS protected open cache from modification\n";return;}
 #endif
       require(bool(f),"Could not create corrupt frequency fixture");double invalid=NaN;f.seekp(512);f.write(reinterpret_cast<char*>(&invalid),8);f.close();rejects([&]{c->frequencies();});}},
-    {"zero_transfer",[]{Trace t;t.x={0,1,2};t.s={.1,0,.1};Settings s;s.il={true,-3,{}};auto r=analyze(t,Metric::IL,s);require(r.status=="NG"&&r.worst==-std::numeric_limits<double>::infinity()&&r.worstX==1,"Zero IL not treated as failing notch");}},
+    {"zero_transfer",[]{Trace t;t.x={0,1,2};t.s={.1,0,.1};Settings s;s.il={true,-3,{}};auto r=analyze(t,Metric::IL,s);require(r.status=="NG"&&std::isinf(r.worst)&&r.worst<0&&exactValue(r.worstX,1),"Zero IL not treated as failing notch");}},
     {"cancel_reopen",[]{auto p=write("cancel.s1p",data);Cache::open(p,dir/"cache");Control ctl;ctl.cancelled=true;rejects([&]{Cache::open(p,dir/"cache",&ctl);});}},
     {"parallel_import",[]{
       auto p=write("parallel.s1p",data);

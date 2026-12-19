@@ -1,3 +1,4 @@
+#include "si/exact_value.hpp"
 #include "si/core.hpp"
 #include "temp_directory.hpp"
 #include <fstream>
@@ -105,7 +106,7 @@ int main() {
             loadTrace(*cache, victim, test.metric, settings, &aggressor);
         expect(std::abs(trace.s[0] - (diff ? test.diff : test.single)) < 1e-13,
                "Logical mapping complex amplitude");
-        expect(trace.referenceOhm == (diff ? 100 : 50),
+        expect(exactValue(trace.referenceOhm, diff ? 100 : 50),
                "Logical source reference");
         expect(analyze(trace, test.metric, settings).direction ==
                    test.direction,

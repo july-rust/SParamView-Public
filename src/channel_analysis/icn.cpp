@@ -1,3 +1,4 @@
+#include "si/exact_value.hpp"
 #include "si/channel_analysis/icn.hpp"
 #include <algorithm>
 #include <array>
@@ -19,7 +20,7 @@ Complex interpolateTransfer(const ComplexTrace &trace, double f) {
   const auto it = std::lower_bound(trace.frequencyHz.begin(),
                                    trace.frequencyHz.end(), f);
   const size_t i = size_t(it-trace.frequencyHz.begin());
-  if (i==0 || (i<trace.frequencyHz.size() && *it==f))
+  if (i==0 || (i<trace.frequencyHz.size() && exactValue(*it, f)))
     return trace.transfer[i];
   require(i<trace.frequencyHz.size(), "ICN frequency outside measured source");
   const double a = (f-trace.frequencyHz[i-1]) /
@@ -172,7 +173,7 @@ Result<IcnData> calculateIcn(const std::vector<IcnAggressorInput> &aggressors,
   d.settings=s;
   d.actualStartHz=start;
   d.actualStopHz=stop;
-  d.bandLimited = start!=s.startHz || stop!=s.stopHz || start>0;
+  d.bandLimited = start > s.startHz || stop < s.stopHz || start > 0;
   d.frequencyHz.push_back(start);
   for (double f:first.frequencyHz)
     if (f>start && f<stop) d.frequencyHz.push_back(f);

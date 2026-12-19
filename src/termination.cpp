@@ -48,7 +48,7 @@ double Limit::at(double f) const {
     return NaN;
   auto it = std::lower_bound(points.begin(), points.end(), f,
                              [](auto p, double x) { return p.first < x; });
-  if (it == points.begin() || it->first == f)
+  if (it == points.begin() || exactValue(it->first, f))
     return it->second;
   auto a = *(it - 1), b = *it;
   // Normalize the frequency first, then use an overflow-safe interpolation

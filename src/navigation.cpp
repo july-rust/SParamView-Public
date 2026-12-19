@@ -1,3 +1,4 @@
+#include "si/exact_value.hpp"
 #include "gui/window_geometry.hpp"
 #include "ui_language.hpp"
 #include "app.hpp"
@@ -27,10 +28,9 @@ void PlotWidget::rememberView() {
 }
 void PlotWidget::invalidateGraph() { graphLayer = {}; update(); }
 bool PlotWidget::graphLayerValid() const {
-  auto equal = [](double a, double b) { return a == b || (std::isnan(a) && std::isnan(b)); };
-  return !graphLayer.isNull() && cachedSize == size() && cachedDpr == devicePixelRatioF() &&
-    equal(cachedAxes.left,snapshot.viewStart) && equal(cachedAxes.right,snapshot.viewStop) &&
-    equal(cachedAxes.bottom,snapshot.viewBottom) && equal(cachedAxes.top,snapshot.viewTop);
+  return !graphLayer.isNull() && cachedSize == size() && si::exactValue(cachedDpr, devicePixelRatioF()) &&
+    si::sameViewBound(cachedAxes.left,snapshot.viewStart) && si::sameViewBound(cachedAxes.right,snapshot.viewStop) &&
+    si::sameViewBound(cachedAxes.bottom,snapshot.viewBottom) && si::sameViewBound(cachedAxes.top,snapshot.viewTop);
 }
 void PlotWidget::notifyRange() { update(); settleTimer.start(); }
 void PlotWidget::resetView() {
@@ -144,7 +144,7 @@ void PlotWidget::mouseMoveEvent(QMouseEvent *e) {
       auto it=std::lower_bound(c.plotX.begin(),c.plotX.end(),x);
       if (it==c.plotX.end() || x<c.plotX.front()) continue;
       size_t k=size_t(it-c.plotX.begin()); double y=c.plotY[k];
-      if (k>0 && *it!=x) y=c.plotY[k-1]+(c.plotY[k]-c.plotY[k-1])*(x-c.plotX[k-1])/(c.plotX[k]-c.plotX[k-1]);
+      if (k>0 && !si::exactValue(*it, x)) y=c.plotY[k-1]+(c.plotY[k]-c.plotY[k-1])*(x-c.plotX[k-1])/(c.plotX[k]-c.plotX[k-1]);
       if (!std::isfinite(y)) continue;
       double py=box.bottom()-(y-v.bottom)/(v.top-v.bottom)*box.height();
       if (std::abs(py-pointer.y())<distance) { nearest=&c;value=y;distance=std::abs(py-pointer.y()); }

@@ -1,3 +1,4 @@
+#include "si/exact_value.hpp"
 #include "si/channel_analysis/eye.hpp"
 #include <algorithm>
 #include <bit>
@@ -569,7 +570,7 @@ Result<EyeData> calculateEye(const ComplexTrace &trace, const EyeSettings &s,
     // Keep the existing in-band phase-slope diagnostic and rejection intact.
     const double coveredCap=*std::lower_bound(trace.frequencyHz.begin(),
       trace.frequencyHz.end(),s.analysisStopHz);
-    const auto coveredDelay=coveredCap==s.analysisStopHz ? phaseDelay :
+    const auto coveredDelay=exactValue(coveredCap, s.analysisStopHz) ? phaseDelay :
       measuredLinearPhaseDelay(trace,coveredCap,cancelled);
     if(coveredDelay && *coveredDelay<=double(s.fftLength/4)/sampleRate)
       interpolationDelay=coveredDelay;

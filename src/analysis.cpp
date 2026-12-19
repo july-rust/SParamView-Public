@@ -16,22 +16,20 @@ std::vector<size_t> envelope(const std::vector<double> &x,
       out.push_back(i);
     return out;
   }
+  // Keep every nonzero span, even a single representable step.
+  const auto bucketOf = [=](double value) -> size_t {
+    if (!(hi > lo)) return 0;
+    return std::min(buckets - 1, size_t((value - lo) / (hi - lo) * double(buckets)));
+  };
   out.push_back(first);
   size_t i = first;
   while (i < last) {
     size_t begin = i;
-    size_t bin =
-        hi == lo ? 0
-                 : std::min(buckets - 1,
-                            size_t((x[i] - lo) / (hi - lo) * double(buckets)));
+    const size_t bin = bucketOf(x[i]);
     const size_t none = std::numeric_limits<size_t>::max();
     size_t mn = none, mx = none, gap = none;
     while (i < last) {
-      size_t b = hi == lo
-                     ? 0
-                     : std::min(buckets - 1, size_t((x[i] - lo) / (hi - lo) *
-                                                    double(buckets)));
-      if (b != bin)
+      if (bucketOf(x[i]) != bin)
         break;
       if (!std::isfinite(y[i])) {
         if (gap == none)
