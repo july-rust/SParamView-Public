@@ -1,7 +1,7 @@
 #include "project_json.hpp"
 
 void MainWindow::newWorkspace() {
-  if (busy) return;
+  if (busy || newPrompt) return;
   // Refuse to retire a directory that no longer belongs to this session.
   const QFileInfo current(workspaceCache->path());
   const auto session = QDir(cacheSession.path()).canonicalPath();
@@ -11,7 +11,37 @@ void MainWindow::newWorkspace() {
     error("Cannot verify current workspace cache ownership.");
     return;
   }
+#ifdef Q_OS_MACOS
+  if (dirty && !revisions.empty()) {
+    // Keep application modality without nesting exec() under QAction::trigger.
+    // Let Cocoa dispose of the dialog after the response callback unwinds.
+    const auto start = mapping03217a::now();
+    auto *box = new QMessageBox(QMessageBox::Question,
+        sparamview::ui_language::textFor(this, "Save Project"),
+        sparamview::ui_language::textFor(this, "Save the modified settings and channel mapping?"),
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    newPrompt = box;
+    box->setDefaultButton(QMessageBox::Save);
+    box->setEscapeButton(QMessageBox::Cancel);
+    box->setWindowModality(Qt::ApplicationModal);
+    connect(box, &QDialog::finished, this, [this, box, start](int) {
+      mapping03217a::record("project_save_prompt", start, mapping03217a::now());
+      mapping03217a::Scope response("new_response_inclusive");
+      const auto choice = box->standardButton(box->clickedButton());
+      if (!busy && approveProjectChoice(choice)) resetConfirmedWorkspace();
+      newPrompt.clear();
+      box->deleteLater();
+    }, Qt::SingleShotConnection);
+    box->show();
+    mapping03217a::record("new_prompt_show", start, mapping03217a::now());
+    return;
+  }
+#endif
   if (!confirmProjectTransition()) return;
+  resetConfirmedWorkspace();
+}
+
+void MainWindow::resetConfirmedWorkspace() {
   mapping03217a::Scope reset("workspace_reset_inclusive");
   auto newWorkspaceDir = std::make_shared<QTemporaryDir>(
       QDir(cacheSession.path()).filePath("workspace-XXXXXX"));

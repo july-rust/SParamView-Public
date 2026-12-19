@@ -275,12 +275,17 @@ void MainWindow::closeEvent(QCloseEvent *e) {
 }
 
 bool MainWindow::confirmProjectTransition() {
+  if (newPrompt) return false;
   if (!dirty || revisions.empty()) return true;
   mapping03217a::Scope prompt("project_save_prompt");
   const auto choice=QMessageBox::question(this,sparamview::ui_language::textFor(this, "Save Project"),
       sparamview::ui_language::textFor(this, "Save the modified settings and channel mapping?"),
       QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel);
   prompt.finish();
+  return approveProjectChoice(choice);
+}
+
+bool MainWindow::approveProjectChoice(QMessageBox::StandardButton choice) {
   if(choice==QMessageBox::Cancel) return false;
   if(choice==QMessageBox::Save) {
     mapping03217a::Scope save("project_save");
