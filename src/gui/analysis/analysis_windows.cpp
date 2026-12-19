@@ -1775,10 +1775,10 @@ QString AnalysisWindow::selectionIdentity() const {
     QString::number(fitModel_ ? fitModel_->currentIndex() : -1);
   if(feature_==Feature::Icn) {
     for(int k=0;k<icnAggressors_->count();++k) {
-      auto *item=icnAggressors_->item(k);
-      if(item->checkState()==Qt::Checked)
-        identity+=QStringLiteral("|X")+QString::number(item->data(Qt::UserRole).toInt())+
-                  QStringLiteral("/") + QString::number(item->data(Qt::UserRole+1).toInt());
+      auto *aggressorItem=icnAggressors_->item(k);
+      if(aggressorItem->checkState()==Qt::Checked)
+        identity+=QStringLiteral("|X")+QString::number(aggressorItem->data(Qt::UserRole).toInt())+
+                  QStringLiteral("/") + QString::number(aggressorItem->data(Qt::UserRole+1).toInt());
     }
     identity+=icnIndependent_->isChecked()?QStringLiteral("|RSS_ASSUMED"):QStringLiteral("|RSS_DISABLED");
     for(auto *spin:{icnBaud_,icnVpp_,icnRise_,icnRx_})
