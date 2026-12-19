@@ -10,6 +10,36 @@
 #include <QToolButton>
 #include <QPointer>
 #include <iostream>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <future>
+#include <thread>
+
+// settle() cannot check its deadline while processEvents is inside exec().
+// Bound this test process independently, even if the GUI thread stops.
+// Record only static labels during measurement, with no timed log I/O.
+class BatchDeadline final {
+  std::promise<void> done;
+  std::atomic<const char *> phase{"preparing import"};
+  std::thread worker;
+public:
+  BatchDeadline() : worker([this, ready=done.get_future()] {
+    if(ready.wait_for(std::chrono::seconds(60))==std::future_status::timeout) {
+      std::fprintf(stderr,"033_10 batch timeout, last phase: %s\n",phase.load());
+      std::fflush(stderr);
+      std::_Exit(EXIT_FAILURE);
+    }
+  }) {}
+  void mark(const char *name) { phase.store(name); }
+  void finish() {
+    if(!worker.joinable()) return;
+    done.set_value();
+    worker.join();
+  }
+  ~BatchDeadline() { finish(); }
+};
 void applyCompactAnalysisSettings(MainWindow &window);
 static void check(bool ok, const char *message) { if (!ok) throw si::Error(message); }
 static void fileDialogNavigationQualification(const QString &out) {
@@ -815,6 +845,7 @@ struct WorkspaceProbe {
            "Exit retained main or analysis windows");
    }
 
+   BatchDeadline deadline03310;
    // Each batch should disable the workspace once and restore it once.
    // The native review dialogs and the progress Cancel button stay interactive.
    struct BodyChanges final : QObject {
@@ -853,14 +884,19 @@ struct WorkspaceProbe {
    QTimer mapping; mapping.setInterval(10);
    QObject::connect(&mapping,&QTimer::timeout,&w,[&]{
      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
-     if(!d)return;
+     // Cocoa can expose a modal to the application before its controls
+     // are visible. A premature Continue disables the button and its queued
+     // transition is ignored when the dialog is hidden.
+     if(!d || !d->isVisible() || !d->isEnabled())return;
      mapping03217a::Scope scripted("test_scripted_modal_callback");
 #ifdef Q_OS_MACOS
      modalStateOk &= !w.menuBar()->isEnabled();
 #endif
      modalStateOk &= !w.body->isEnabled() && d->isEnabled();
      if(auto *box=qobject_cast<QMessageBox*>(d)){
+       deadline03310.mark("invalid input warning");
        if(auto *ok=box->button(QMessageBox::Ok)){++failures;ok->click();}
+       else { modalStateOk=false; box->reject(); }
        return;
      }
      if(d->objectName()=="signalTypeDetectionDialog" || d->objectName()=="channelMappingDialog") {
@@ -873,6 +909,7 @@ struct WorkspaceProbe {
        ++boundedDialogs;
      }
      if(d->objectName()=="signalTypeDetectionDialog"){
+       deadline03310.mark("signal review");
        mapping03217a::Scope timing("test_signal_dialog_response");
        if(cancelSignalReview) {
          ++signalRejects;
@@ -884,8 +921,16 @@ struct WorkspaceProbe {
        auto *selector=d->findChild<QComboBox*>("signalTypeSelector");
        if(selector)selector->setCurrentIndex(selector->findData(d->windowTitle().contains("mixed-size")?"Single-ended":"Differential"));
        auto *buttons=d->findChild<QDialogButtonBox*>();
-       if(buttons && buttons->button(QDialogButtonBox::Ok))buttons->button(QDialogButtonBox::Ok)->click();
+       auto *next=buttons?buttons->button(QDialogButtonBox::Ok):nullptr;
+       if(next && next->isVisible() && next->isEnabled()) {
+         deadline03310.mark("Continue to mapping");
+         next->click();
+       }
      }else if(d->objectName()=="channelMappingDialog"){
+       deadline03310.mark("mapping review");
+       auto *buttons=d->findChild<QDialogButtonBox*>();
+       auto *save=buttons?buttons->button(QDialogButtonBox::Save):nullptr;
+       if(!save || !save->isVisible() || !save->isEnabled()) return;
        const auto title=d->windowTitle();
        sameNativeDialog &= signalPageDialog && signalPageDialog.data()==d && signalNativeId==d->winId();
        signalPageDialog.clear();
@@ -904,12 +949,14 @@ struct WorkspaceProbe {
            grid->item(0,k+2)->setText(value);
          }
        }
-       auto *buttons=d->findChild<QDialogButtonBox*>();
-       if(buttons && buttons->button(QDialogButtonBox::Save))buttons->button(QDialogButtonBox::Save)->click();
+       deadline03310.mark("mapping Save");
+       save->click();
+       deadline03310.mark("after mapping Save");
      }
    });
    int revisionSelectionSignals=0;
    const auto revisionSignal=QObject::connect(w.revisionBox,&QComboBox::currentIndexChanged,&w,[&]{++revisionSelectionSignals;});
+   deadline03310.mark("batch open");
    mapping.start();gui03213::measure("batch_open_scripted_mapping",[&]{w.openPaths({a,b,invalid,c,se});settle(w);},true);mapping.stop();
    QObject::disconnect(revisionSignal);
    checkBatchUi();
@@ -949,6 +996,7 @@ struct WorkspaceProbe {
    const auto beforeCancelledBatch=w.revisions.size();
    const auto beforeDirectory=sparamview::preferences::workingDirectory();
    cancelEveryMapping=true;reviewed.clear();
+   deadline03310.mark("batch cancel");
    mapping.start();gui03213::measure("batch_mapping_cancel",[&]{w.openPaths({a,c});settle(w);},true);mapping.stop();
    checkBatchUi();
    if(qEnvironmentVariableIsSet("SPARAMVIEW_MAPPING_TRACE"))
@@ -976,6 +1024,7 @@ struct WorkspaceProbe {
          sparamview::preferences::workingDirectory()==beforeDirectory &&
          w.revisionBox->currentIndex()==2 && w.analysisWindows->context().activeSource==2,
          "032_17A signal-page rejection changed the workspace or entered mapping");
+   deadline03310.finish();
    // Real import task, not mapping-dialog rejection. Use a unique synthetic
    // multiport source and verify cancellation cannot register either batch item.
    {
