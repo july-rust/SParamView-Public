@@ -12,6 +12,7 @@ void MainWindow::newWorkspace() {
     return;
   }
   if (!confirmProjectTransition()) return;
+  mapping03217a::Scope reset("workspace_reset_inclusive");
   auto newWorkspaceDir = std::make_shared<QTemporaryDir>(
       QDir(cacheSession.path()).filePath("workspace-XXXXXX"));
   if (!newWorkspaceDir->isValid()) {
@@ -22,12 +23,13 @@ void MainWindow::newWorkspace() {
   // Cancel and invalidate callbacks before releasing any source handles.
   if (analysisWindows) {
     analysisWindows->setContext({});
+    mapping03217a::Scope closeWindows("close_analysis_windows");
     analysisWindows->closeAllWindows();
   }
   ++viewGeneration;
   pendingView.reset();
   if (viewControl) viewControl->cancelled = true;
-  viewPool.waitForDone();
+  { mapping03217a::Scope wait("view_pool_wait"); viewPool.waitForDone(); }
   viewFuture = QFuture<void>{};
   plot->snapshot.curves.clear();
   results.clear();

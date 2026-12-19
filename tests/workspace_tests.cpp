@@ -780,6 +780,14 @@ struct WorkspaceProbe {
          w.revisions.size()==oldCount && values(w)==oldResults && windowsPreserved(),"Failed save lost workspace");
    const auto saved=QDir(root).filePath("saved.siproject");
    w.projectPath=saved; answers.start(); gui03213::measure("file_new_save_scripted_dialog",[&]{newAction->trigger(); settle(w);},true); answers.stop();
+   if(qEnvironmentVariableIsSet("SPARAMVIEW_MAPPING_TRACE")) {
+     check(mapping03217a::lastDropped==0 &&
+           mapping03217a::lastCount("project_save_prompt")==1 &&
+           mapping03217a::lastCount("project_save")==1 &&
+           mapping03217a::lastCount("workspace_reset_inclusive")==1 &&
+           mapping03217a::lastCount("close_analysis_windows")==1 &&
+           mapping03217a::lastCount("view_pool_wait")==1,"033_10 incomplete New trace");
+   }
    check(prompts==3 && QFileInfo(saved).isFile() && !w.dirty && w.revisions.empty() &&
          w.results.empty() && w.lastJobs.empty() && w.lastRevisions.empty() &&
          w.plot->snapshot.curves.empty() && w.table->rowCount()==0 &&
@@ -817,7 +825,16 @@ struct WorkspaceProbe {
      }
    } bodyChanges;
    w.body->installEventFilter(&bodyChanges);
+#ifdef Q_OS_MACOS
+   BodyChanges menuChanges;
+   w.menuBar()->installEventFilter(&menuChanges);
+#endif
    const auto checkBatchUi=[&] {
+#ifdef Q_OS_MACOS
+     check(w.menuBar()->isEnabled() && menuChanges.changes==2,
+           "033_10 Cocoa menu toggled inside batch or not restored");
+     menuChanges.changes=0;
+#endif
      check(w.body->isEnabled() && !w.busy && bodyChanges.changes==2,
            "032_17A batch did not restore the workspace exactly once");
      bodyChanges.changes=0;
@@ -838,6 +855,9 @@ struct WorkspaceProbe {
      auto *d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
      if(!d)return;
      mapping03217a::Scope scripted("test_scripted_modal_callback");
+#ifdef Q_OS_MACOS
+     modalStateOk &= !w.menuBar()->isEnabled();
+#endif
      modalStateOk &= !w.body->isEnabled() && d->isEnabled();
      if(auto *box=qobject_cast<QMessageBox*>(d)){
        if(auto *ok=box->button(QMessageBox::Ok)){++failures;ok->click();}

@@ -11,6 +11,9 @@
 #include <type_traits>
 #include <utility>
 #include <string>
+#ifdef Q_OS_MACOS
+#include <time.h>
+#endif
 
 namespace gui03213 {
 inline bool withinBudget = true;
@@ -25,6 +28,16 @@ class Sample {
   const bool scriptedModal;
   bool traced=false;
   std::int64_t traceLast=0, traceStart=0;
+#ifdef Q_OS_MACOS
+  // Compare wall and GUI-thread CPU over the same longest interval.
+  // Off-CPU time includes OS waits and descheduling, not just runner load.
+  qint64 lastCpu=-1, peakCpu=-1;
+  static qint64 threadCpu() {
+    timespec ts{};
+    if(clock_gettime(CLOCK_THREAD_CPUTIME_ID,&ts)!=0) return -1;
+    return qint64(ts.tv_sec)*1000000000LL+ts.tv_nsec;
+  }
+#endif
   void observe() {
     if(traced) {
       const auto current=mapping03217a::now();
@@ -32,6 +45,13 @@ class Sample {
       traceLast=current;
     }
     const auto now = clock.nsecsElapsed();
+#ifdef Q_OS_MACOS
+    if(traced) {
+      const auto cpu=threadCpu();
+      if(now-last>=maximum) peakCpu=lastCpu>=0 && cpu>=lastCpu ? cpu-lastCpu : -1;
+      lastCpu=cpu;
+    }
+#endif
     maximum = std::max(maximum, now-last);
     last = now;
   }
@@ -50,8 +70,11 @@ public:
       });
     });
     traced=qEnvironmentVariableIsSet("SPARAMVIEW_MAPPING_TRACE") &&
-      (stage=="batch_open_scripted_mapping" || stage=="batch_mapping_cancel");
+      (stage=="file_new_save_scripted_dialog" || stage=="batch_open_scripted_mapping" || stage=="batch_mapping_cancel");
     if(traced) { mapping03217a::begin(); traceStart=traceLast=mapping03217a::now(); }
+#ifdef Q_OS_MACOS
+    if(traced) lastCpu=threadCpu();
+#endif
     clock.start();
     timer.start();
     QTimer::singleShot(0, &timer, [this] {
@@ -64,6 +87,12 @@ public:
   void finish() {
     const auto workNs=clock.nsecsElapsed();
     // Observe the final synchronous segment even if no timeout was delivered.
+#ifdef Q_OS_MACOS
+    if(traced && workNs-last>maximum) {
+      const auto cpu=threadCpu();
+      peakCpu=lastCpu>=0 && cpu>=lastCpu ? cpu-lastCpu : -1;
+    }
+#endif
     maximum=std::max(maximum,workNs-last);
     QCoreApplication::processEvents();
     // Do not reset last until a real timer callback or the final sample.
@@ -81,6 +110,10 @@ public:
              <<" ticks="<<ticks<<" scripted_modal="<<scriptedModal
              <<" verdict="<<(pass?"PASS":valid?"OVER_200_MS":"UNMEASURED")
              <<std::endl;
+#ifdef Q_OS_MACOS
+    if(traced) std::cerr<<"033_10_PEAK stage="<<stage<<" wall_ms="<<gapMs
+                        <<" gui_cpu_ms="<<(peakCpu<0?-1.0:peakCpu/1e6)<<'\n';
+#endif
     if(traced) mapping03217a::end(stage);
   }
 };
