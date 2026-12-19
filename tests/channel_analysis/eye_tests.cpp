@@ -320,49 +320,52 @@ int main() {
 
     // Exercise every valid FFT/Samples-per-UI pairing. The engine requires
     // at least 32 PRBS symbols, so combinations below that ratio are invalid.
-    for(size_t fftLength:{size_t(1024),size_t(2048),size_t(4096),size_t(8192),
-                          size_t(16384),size_t(32768),size_t(65536)}) {
-      for(size_t samplesPerUI:{size_t(8),size_t(16),size_t(32),size_t(64),size_t(128)}) {
-        if(fftLength/samplesPerUI<32) continue;
-        auto matrix=rangeSettings;
-        matrix.fftLength=fftLength;
-        matrix.samplesPerUI=samplesPerUI;
-        matrix.electrical.rxInputMinimumV=-1.;
-        matrix.electrical.rxInputMaximumV=+1.;
-        const auto result=calculateEye(rangeTrace,matrix);
-        check(result.usable() &&
-              std::isfinite(result.value->minimumInterpolatedReceivedV) &&
-              std::isfinite(result.value->maximumInterpolatedReceivedV) &&
-              std::isfinite(result.value->eyeWidthUI),
-              "valid FFT/Samples-per-UI range matrix failed");
-        const size_t expectedFactor=std::min<size_t>(32,(1u<<20)/fftLength);
-        check(fftLength*result.value->fourierInterpolationFactor<=(1u<<20),
-              "Fourier interpolation exceeded the shared FFT resource ceiling");
-        if(fftLength==32768 || fftLength==65536) {
-          check(result.value->fourierInterpolationFactor==(fftLength==32768?32u:16u) &&
-                fftLength*result.value->fourierInterpolationFactor==(1u<<20),
-                "FFT resource ceiling transition must retain 32x at 32768 and 16x at 65536");
+    const auto checkGridMatrix = [&] {
+      for(size_t fftLength:{size_t(1024),size_t(2048),size_t(4096),size_t(8192),
+                            size_t(16384),size_t(32768),size_t(65536)}) {
+        for(size_t samplesPerUI:{size_t(8),size_t(16),size_t(32),size_t(64),size_t(128)}) {
+          if(fftLength/samplesPerUI<32) continue;
+          auto matrix=rangeSettings;
+          matrix.fftLength=fftLength;
+          matrix.samplesPerUI=samplesPerUI;
+          matrix.electrical.rxInputMinimumV=-1.;
+          matrix.electrical.rxInputMaximumV=+1.;
+          const auto result=calculateEye(rangeTrace,matrix);
+          check(result.usable() &&
+                std::isfinite(result.value->minimumInterpolatedReceivedV) &&
+                std::isfinite(result.value->maximumInterpolatedReceivedV) &&
+                std::isfinite(result.value->eyeWidthUI),
+                "valid FFT/Samples-per-UI range matrix failed");
+          const size_t expectedFactor=std::min<size_t>(32,(1u<<20)/fftLength);
+          check(fftLength*result.value->fourierInterpolationFactor<=(1u<<20),
+                "Fourier interpolation exceeded the shared FFT resource ceiling");
+          if(fftLength==32768 || fftLength==65536) {
+            check(result.value->fourierInterpolationFactor==(fftLength==32768?32u:16u) &&
+                  fftLength*result.value->fourierInterpolationFactor==(1u<<20),
+                  "FFT resource ceiling transition must retain 32x at 32768 and 16x at 65536");
+          }
+          check(result.value->fftLength==fftLength &&
+                result.value->originalSamplesPerUI==samplesPerUI &&
+                result.value->fourierInterpolationFactor==expectedFactor &&
+                result.value->interpolatedSamplesPerUI==samplesPerUI*expectedFactor &&
+                result.value->rxLinearRangeValidated &&
+                result.value->complexLinearFallbackUsed!=result.value->phaseAwareInterpolationUsed,
+                "FFT/Samples/UI interpolation provenance mismatch");
+          close(result.value->originalGridIntervalUI,1./double(samplesPerUI),1e-15,
+                "matrix original UI grid interval");
+          close(result.value->interpolationGridIntervalUI,
+                1./double(samplesPerUI*expectedFactor),1e-15,
+                "matrix interpolation UI grid interval");
+          close(result.value->originalSampleIntervalSeconds,
+                1./(matrix.bitRateHz*double(samplesPerUI)),1e-24,
+                "matrix original sample interval");
+          close(result.value->interpolationGridIntervalSeconds,
+                1./(matrix.bitRateHz*double(samplesPerUI*expectedFactor)),1e-24,
+                "matrix interpolation time grid interval");
         }
-        check(result.value->fftLength==fftLength &&
-              result.value->originalSamplesPerUI==samplesPerUI &&
-              result.value->fourierInterpolationFactor==expectedFactor &&
-              result.value->interpolatedSamplesPerUI==samplesPerUI*expectedFactor &&
-              result.value->rxLinearRangeValidated &&
-              result.value->complexLinearFallbackUsed!=result.value->phaseAwareInterpolationUsed,
-              "FFT/Samples/UI interpolation provenance mismatch");
-        close(result.value->originalGridIntervalUI,1./double(samplesPerUI),1e-15,
-              "matrix original UI grid interval");
-        close(result.value->interpolationGridIntervalUI,
-              1./double(samplesPerUI*expectedFactor),1e-15,
-              "matrix interpolation UI grid interval");
-        close(result.value->originalSampleIntervalSeconds,
-              1./(matrix.bitRateHz*double(samplesPerUI)),1e-24,
-              "matrix original sample interval");
-        close(result.value->interpolationGridIntervalSeconds,
-              1./(matrix.bitRateHz*double(samplesPerUI*expectedFactor)),1e-24,
-              "matrix interpolation time grid interval");
       }
-    }
+    };
+    checkGridMatrix();
     auto nyquistExcluded=rangeSettings;
     nyquistExcluded.analysisStopHz=19.995e9;
     const auto phaseAware=calculateEye(rangeTrace,nyquistExcluded);
@@ -621,7 +624,7 @@ int main() {
     }
     auto echoed=calculateEye(taps,echo);
     const auto &ed=*echoed.value;
-    for(size_t i=0;i<count;++i) {
+    const auto checkTwoTapSample = [&](size_t i) {
       const double x=echo.customBits[(i/spp)%echo.customBits.size()]?0.2:-0.2;
       const size_t prev=(i+count-spp)%count;
       const double xp=echo.customBits[(prev/spp)%echo.customBits.size()]?0.2:-0.2;
@@ -630,7 +633,8 @@ int main() {
       close(ed.impulse.values[i],i==0?0.75:i==spp?0.25:0,1e-10,"two-tap impulse");
       const double pulse=(i<spp?0.75:0)+(i>=spp && i<2*spp?0.25:0);
       close(ed.unitPulse.values[i],pulse,1e-10,"two-tap pulse");
-    }
+    };
+    for(size_t i=0;i<count;++i) checkTwoTapSample(i);
     close(ed.eyeHeightV,0.2,1e-10,"two-tap worst separation");
     const size_t echoDelay=size_t(std::llround(ed.estimatedDelaySeconds*fs));
     close(ed.eyeWidthUI,
@@ -657,18 +661,21 @@ int main() {
     const auto nr=calculateEye(irregular,nonuniform);
     const auto &nd=*nr.value;
     std::vector<double> oracle(count,0);
-    for(size_t k=0;k<=count/2;++k) {
-      const double f=fs*double(k)/double(count);
-      if(f>nonuniform.analysisStopHz)break;
-      auto upper=std::upper_bound(irregular.frequencyHz.begin(),irregular.frequencyHz.end(),f);
-      const size_t idx=size_t(upper-irregular.frequencyHz.begin())-1;
-      const double fraction=(f-irregular.frequencyHz[idx])/(irregular.frequencyHz[idx+1]-irregular.frequencyHz[idx]);
-      const auto z=irregular.transfer[idx]+fraction*(irregular.transfer[idx+1]-irregular.transfer[idx]);
-      for(size_t i=0;i<count;++i)
-        oracle[i]+=(k==0?z.real():2*std::real(z*std::polar(1.,2*pi*double(k*i)/double(count))))/double(count);
-    }
+    const auto accumulateImpulseResponse = [&] {
+      for(size_t k=0;k<=count/2;++k) {
+        const double f=fs*double(k)/double(count);
+        if(f>nonuniform.analysisStopHz)break;
+        auto upper=std::upper_bound(irregular.frequencyHz.begin(),irregular.frequencyHz.end(),f);
+        const size_t idx=size_t(upper-irregular.frequencyHz.begin())-1;
+        const double fraction=(f-irregular.frequencyHz[idx])/(irregular.frequencyHz[idx+1]-irregular.frequencyHz[idx]);
+        const auto z=irregular.transfer[idx]+fraction*(irregular.transfer[idx+1]-irregular.transfer[idx]);
+        for(size_t i=0;i<count;++i)
+          oracle[i]+=(k==0?z.real():2*std::real(z*std::polar(1.,2*pi*double(k*i)/double(count))))/double(count);
+      }
+    };
+    accumulateImpulseResponse();
     std::vector<double> oracleReceived(count,0.);
-    for(size_t i=0;i<count;++i) {
+    const auto checkConvolutionSample = [&](size_t i) {
       close(nd.impulse.values[i],oracle[i],2e-12,"direct nonuniform DFT");
       double y=0,pulse=0;
       for(size_t j=0;j<count;++j) {
@@ -680,7 +687,8 @@ int main() {
       oracleReceived[i]=y;
       close(nd.receivedV[i],y,2e-11,"direct nonuniform convolution");
       close(nd.unitPulse.values[i],pulse,2e-11,"direct nonuniform pulse");
-    }
+    };
+    for(size_t i=0;i<count;++i) checkConvolutionSample(i);
     // Independently enumerate all phase metrics from oracle-aligned waveform.
     const auto delayIndex=size_t(std::max_element(oracle.begin(),oracle.end(),
       [](double a,double b){return std::abs(a)<std::abs(b);})-oracle.begin());
@@ -696,28 +704,31 @@ int main() {
       bestHeight=std::max(bestHeight,hi-lo);
     }
     close(nd.eyeHeightV,bestHeight,1e-10,"independent height");
-    // Independently locate the actual full-frame limiting high and low traces
-    // at the selected phase, and require their complete two-UI segments.
-    const size_t phase=size_t(std::llround(nd.samplingPhaseUI*double(spp)));
-    size_t highBit=0, lowBit=0;
-    double minHigh=std::numeric_limits<double>::infinity();
-    double maxLow=-std::numeric_limits<double>::infinity();
-    for(size_t bit=0;bit<count/spp;++bit) {
-      const double v=nd.receivedV[(bit*spp+delayIndex+phase)%count];
-      if(echo.customBits[bit%echo.customBits.size()]) {
-        if(v<minHigh) {minHigh=v;highBit=bit;}
-      } else if(v>maxLow) {maxLow=v;lowBit=bit;}
-    }
-    for(size_t bit:{highBit,lowBit}) {
-      bool found=false;
-      for(const auto &segment:nd.overlayV) {
-        bool match=segment.size()==2*spp;
-        for(size_t j=0;match && j<2*spp;++j)
-          match=segment[j]==nd.receivedV[(bit*spp+delayIndex+j)%count];
-        found=found||match;
+    const auto checkLimitingTraces = [&] {
+      // Independently locate the actual full-frame limiting high and low traces
+      // at the selected phase, and require their complete two-UI segments.
+      const size_t phase=size_t(std::llround(nd.samplingPhaseUI*double(spp)));
+      size_t highBit=0, lowBit=0;
+      double minHigh=std::numeric_limits<double>::infinity();
+      double maxLow=-std::numeric_limits<double>::infinity();
+      for(size_t bit=0;bit<count/spp;++bit) {
+        const double v=nd.receivedV[(bit*spp+delayIndex+phase)%count];
+        if(echo.customBits[bit%echo.customBits.size()]) {
+          if(v<minHigh) {minHigh=v;highBit=bit;}
+        } else if(v>maxLow) {maxLow=v;lowBit=bit;}
       }
-      check(found,"overlay retains full-frame height-defining trace");
-    }
+      for(size_t bit:{highBit,lowBit}) {
+        bool found=false;
+        for(const auto &segment:nd.overlayV) {
+          bool match=segment.size()==2*spp;
+          for(size_t j=0;match && j<2*spp;++j)
+            match=segment[j]==nd.receivedV[(bit*spp+delayIndex+j)%count];
+          found=found||match;
+        }
+        check(found,"overlay retains full-frame height-defining trace");
+      }
+    };
+    checkLimitingTraces();
     const double independentWidth=independentSubSampleWidth(
       oracleReceived,echo.customBits,spp,delayIndex,echo.electrical.rxThresholdV);
     close(nd.eyeWidthUI,independentWidth,1e-10,"independent continuous sub-sample width");
@@ -838,7 +849,7 @@ int main() {
       [](double f){const Complex x{0,f/1e8};return x/(Complex{1,0}+x);},
       [=](double f){return std::polar(0.8*std::exp(-0.15*std::sqrt(f/1e9)),-2*pi*f*delay);}
     };
-    for(const auto &model:models) {
+    const auto checkAnalyticModel = [&](const auto &model) {
       ComplexTrace input;input.parameter="Sdd21";input.stimulusOhm=input.responseOhm=100;
       input.frequencyHz={1000,2000,3000};
       for(size_t k=1;k<=mn/2;++k)input.frequencyHz.push_back(mfs*double(k)/double(mn));
@@ -873,7 +884,8 @@ int main() {
       close(v.eyeHeightV,o.eyeHeightV,0.004,"model eye height comparison");
       close(v.eyeWidthUI,o.eyeWidthUI,0.01,"model width comparison");
       close(v.estimatedDelaySeconds,o.estimatedDelaySeconds,1/mfs,"model timing alignment");
-    }
+    };
+    for(const auto &model:models) checkAnalyticModel(model);
     auto sparse=thru();sparse.frequencyHz.insert(sparse.frequencyHz.begin()+1,1000);
     sparse.transfer.insert(sparse.transfer.begin()+1,Complex{1,0});
     sparse.frequencyHz.erase(sparse.frequencyHz.begin());sparse.transfer.erase(sparse.transfer.begin());

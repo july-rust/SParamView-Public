@@ -323,7 +323,7 @@ int main(int argc, char **argv) {
     longContext.sources.append(alternate);
     manager.setContext(longContext);
     AnalysisWindow *windows[featureCount]{};
-    for (int i = 0; i < releaseFeatureCount; ++i) {
+    const auto checkFeatureWindow = [&](int i) {
       auto feature = static_cast<Feature>(i);
       windows[i] = manager.openWindow(feature);
       check(windows[i] && windows[i]->isWindow() && windows[i]->isVisible(),
@@ -383,7 +383,8 @@ int main(int argc, char **argv) {
             "Restored context did not refresh full-name tooltip");
       for (int j = 0; j < i; ++j)
         check(windows[i] != windows[j], "Distinct analysis features share a window");
-    }
+    };
+    for (int i = 0; i < releaseFeatureCount; ++i) checkFeatureWindow(i);
     manager.setContext(context());
     // The three release menu actions stay disabled until an engine registers.
     // Only the isolated test manager enables the action to check focus/reuse.
@@ -640,7 +641,7 @@ int main(int argc, char **argv) {
     check(ildAt>=0,"ILD CSV header missing");
     const auto ildRows=normalizedIld.mid(ildAt+ildHeader.size()).split('\n');
     check(ildRows.size()==18 && ildRows.back().isEmpty(),"ILD CSV exact row count");
-    for(int i=0;i<=16;++i) {
+    const auto checkForwardIldRow = [&](int i) {
       const auto fields=ildRows[i].split(',');
       check(fields.size()==4,"ILD CSV column count");
       bool fOk=false,ilOk=false,fitOk=false,resOk=false;
@@ -650,7 +651,8 @@ int main(int argc, char **argv) {
       check(fOk&&ilOk&&fitOk&&resOk&&std::abs(f-i)<1e-9&&
             std::abs(il-expected)<1e-8&&std::abs(fit-expected)<1e-8&&
             std::abs(residual)<1e-8,"ILD CSV independent analytical numeric row");
-    }
+    };
+    for(int i=0;i<=16;++i) checkForwardIldRow(i);
     QImage actualPng(pngPath);
     check(!actualPng.isNull() && actualPng.width()>200 &&
           actualPng.height()>200,"PNG not a usable rendered plot");
@@ -714,7 +716,7 @@ int main(int argc, char **argv) {
     check(reverseAt>=0,"Single-ended reverse CSV header");
     auto reverseRows=reverseBytes.mid(reverseAt+ildHeader.size()).split('\n');
     check(reverseRows.size()==18,"Single-ended reverse CSV row count");
-    for(int i=0;i<=16;++i) {
+    const auto checkReverseIldRow = [&](int i) {
       const auto fields=reverseRows[i].split(',');
       check(fields.size()==4,"Reverse CSV columns");
       bool ok=false,fitOk=false,resOk=false;
@@ -723,7 +725,8 @@ int main(int argc, char **argv) {
                    residual=fields[3].toDouble(&resOk);
       check(ok&&fitOk&&resOk&&std::abs(loss-expected)<1e-8&&
             std::abs(fit-expected)<1e-8&&std::abs(residual)<1e-8,"Reverse ILD independent oracle");
-    }
+    };
+    for(int i=0;i<=16;++i) checkReverseIldRow(i);
     // Invalid unmeasured band must not publish or export previous data.
     check(ildStart&&ildStop,"ILD range controls missing");
     ildStart->setValue(20);ildStop->setValue(30);
@@ -1641,7 +1644,7 @@ int main(int argc, char **argv) {
     ildModel->setCurrentIndex(0);
     auto *ildDirection=ild->findChild<QComboBox *>(QStringLiteral("analysisDirection"));
     check(ildDirection,"ILD direction control missing");
-    for(int reverse=0;reverse<=1;++reverse) {
+    const auto checkDifferentialIld = [&](int reverse) {
       ildDirection->setCurrentIndex(reverse);
       ild->runButton()->click();drain(manager.scheduler());
       check(ild->status()==S::Valid,"Differential ILD failed");
@@ -1659,7 +1662,8 @@ int main(int argc, char **argv) {
         bool ok=false;const double loss=fields[1].toDouble(&ok);
         check(ok&&std::abs(loss+20*std::log10(reverse?0.5:0.8))<1e-8,"Differential ILD loss oracle");
       }
-    }
+    };
+    for(int reverse=0;reverse<=1;++reverse) checkDifferentialIld(reverse);
     mode->setCurrentIndex(2);baud->setValue(4.5);analysisStopFrequencyControl->setValue(10);
     const QStringList diffElectrical={
       QStringLiteral("-200"),QStringLiteral("200"),
@@ -1885,7 +1889,7 @@ int main(int argc, char **argv) {
     check(eyeVictim && eyeVictim->count()==2,"Eye two-net mapping missing");
     eyeDirection->setCurrentIndex(0);
     double multiHeight[2]{};
-    for(int k=0;k<2;++k) {
+    const auto checkMappedEyeNet = [&](int k) {
       eyeVictim->setCurrentIndex(k);
       if(k)check(!eyeCsv->isEnabled() && !eyePng->isEnabled(),
                  "Eye net change retained prior result");
@@ -1905,7 +1909,8 @@ int main(int argc, char **argv) {
       const auto replayPath=ildDir.filePath(QStringLiteral("eye-manual-net-%1.csv").arg(k));
       check(saveEyeCsv(eyeAnalysisWindow,replayPath),"Auto Eye mapped net replay export");
       sameNumericalCsv(autoPath,replayPath,"Time_ps,TX_mV,RX_mV,Impulse_Unit,Unit_Pulse");
-    }
+    };
+    for(int k=0;k<2;++k) checkMappedEyeNet(k);
     check(multiHeight[0]>0 && std::abs(multiHeight[1]-.5*multiHeight[0])<1e-6,
           "Auto Eye same-file two-net independent gain-ratio oracle");
 
@@ -2043,7 +2048,7 @@ int main(int argc, char **argv) {
     check(eyeAnalysisWindow->status()==S::Warning && metrics->text().contains("EXTRAPOLATED DC"),
           "manual Eye must use same DC policy");
     setLowSource(10001);
-    for(bool accept:{false,true}) {
+    const auto checkDcConsent = [&](bool accept) {
       preview->click();
       QPointer<QDialog> prompt;
       check(pumpUntil([&] {
@@ -2070,7 +2075,8 @@ int main(int argc, char **argv) {
               "DC consent export provenance");
       } else check(eyeAnalysisWindow->status()==S::Cancelled && !saveEyeCsv(eyeAnalysisWindow,ildDir.filePath("dc-cancel.csv")),
                    "cancelled DC warning cannot export");
-    }
+    };
+    for(bool accept:{false,true}) checkDcConsent(accept);
     // Changing the immutable source while consent is pending must dismiss it;
     // an old confirmation cannot launch analysis on the new source.
     preview->click();
