@@ -8,7 +8,7 @@ std::vector<si::Job> MainWindow::requestedJobs(const std::vector<si::Metric> &me
       si::validateMapping(r.channels, r.cache->meta());
     }
     std::vector<si::Job> jobs;
-  auto appendDirections = [&](si::Job base) {
+  auto appendDirections = [&](const si::Job &base) {
     for (bool reverse : {false, true}) {
       if (!si::directionAvailable(base, reverse)) continue;
       auto job = base;

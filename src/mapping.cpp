@@ -500,15 +500,21 @@ static std::string decodeCsvTextV3(const std::string &s) {
     return -1;
   };
   std::string out;
-  for (size_t i = 5; i < s.size(); ++i) {
+  size_t i = 5; // Skip "text:".
+  while (i < s.size()) {
     if (s[i] != '%') {
       out += s[i];
+      ++i;
       continue;
     }
-    if (i + 2 >= s.size() || nibble(s[i + 1]) < 0 || nibble(s[i + 2]) < 0)
+    if (s.size() - i < 3)
       throw Error("Invalid Mapping CSV v3 percent escape");
-    out += static_cast<char>((nibble(s[i + 1]) << 4) | nibble(s[i + 2]));
-    i += 2;
+    const int high = nibble(s[i + 1]);
+    const int low = nibble(s[i + 2]);
+    if (high < 0 || low < 0)
+      throw Error("Invalid Mapping CSV v3 percent escape");
+    out += static_cast<char>((high << 4) | low);
+    i += 3;
   }
   return out;
 }
