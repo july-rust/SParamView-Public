@@ -249,8 +249,7 @@ void MainWindow::task(std::function<void(si::Control *)> work,
   };
   auto failure = std::make_shared<QString>();
   auto watcher = new QFutureWatcher<void>(this);
-  connect(watcher, &QFutureWatcher<void>::finished, this,
-          [this, watcher, failure, done, state, ui] {
+  const auto complete = [this, watcher, failure, done, state, ui] {
             mapping03217a::Scope callback("worker_finished_callback_inclusive");
             mapping03217a::Scope restore("worker_gui_restore");
             busy = false;
@@ -282,7 +281,21 @@ void MainWindow::task(std::function<void(si::Control *)> work,
 #endif
             }
             if(!busy && analysisWindows)analysisWindows->scheduler().setExportSuspended(false);
-          }, ui == TaskUi::BatchImport ? Qt::QueuedConnection : Qt::AutoConnection);
+          };
+#ifdef Q_OS_MACOS
+  if (ui == TaskUi::BatchImport) {
+    // A queued completion can still enter the next native modal while
+    // dispatching posted events from the preceding dialog. Return to Cocoa
+    // first. Keep busy, cancellation and export suspension live until then.
+    connect(watcher, &QFutureWatcher<void>::finished, this, [this, complete] {
+      QTimer::singleShot(1, this, complete);
+    }, Qt::QueuedConnection);
+  } else
+#endif
+  {
+    connect(watcher, &QFutureWatcher<void>::finished, this, complete,
+            ui == TaskUi::BatchImport ? Qt::QueuedConnection : Qt::AutoConnection);
+  }
   taskPool.setMaxThreadCount(1);
   taskPool.setExpiryTimeout(-1);
   future = QtConcurrent::run(&taskPool, [work, state, failure] {

@@ -530,7 +530,14 @@ void MainWindow::configureSignalTypeReview(Revision &rev, QDialog &dialog,
     if(!dialog.isVisible() || selected.isEmpty() || !buttons->isEnabled()) return;
     buttons->setEnabled(false);
     selector->setEnabled(false);
-    QTimer::singleShot(0,&dialog,[&dialog,proceed,selected] {
+    // Let Cocoa finish processing the current event queue before laying
+    // out the next page. The dialog still owns the pending callback.
+#ifdef Q_OS_MACOS
+    constexpr int transitionDelayMs=1;
+#else
+    constexpr int transitionDelayMs=0;
+#endif
+    QTimer::singleShot(transitionDelayMs,&dialog,[&dialog,proceed,selected] {
       if(dialog.isVisible()) proceed(selected);
     });
   });
