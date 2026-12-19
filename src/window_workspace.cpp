@@ -258,7 +258,12 @@ void MainWindow::task(std::function<void(si::Control *)> work,
             // Keep the workspace disabled across the entire batch instead of
             // re-enabling and repainting all its controls behind each modal.
             if (ui == TaskUi::Normal) body->setEnabled(true);
-            menuBar()->setEnabled(true);
+            // Keep the Cocoa menu locked across chained loads too. The
+            // progress Cancel control is independent of the menu and body.
+#ifdef Q_OS_MACOS
+            if (ui == TaskUi::Normal)
+#endif
+              menuBar()->setEnabled(true);
             progress->hide();
             cancelButton->hide();
             watcher->deleteLater();
@@ -270,7 +275,12 @@ void MainWindow::task(std::function<void(si::Control *)> work,
               done();
             // A chained batch load keeps admission suspended until its final task.
             // This also restores the workspace on failure or progress cancellation.
-            if (!busy && ui == TaskUi::BatchImport) body->setEnabled(true);
+            if (!busy && ui == TaskUi::BatchImport) {
+              body->setEnabled(true);
+#ifdef Q_OS_MACOS
+              menuBar()->setEnabled(true);
+#endif
+            }
             if(!busy && analysisWindows)analysisWindows->scheduler().setExportSuspended(false);
           }, ui == TaskUi::BatchImport ? Qt::QueuedConnection : Qt::AutoConnection);
   taskPool.setMaxThreadCount(1);

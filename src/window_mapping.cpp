@@ -585,7 +585,13 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
   // Preserve the two explicit approval steps, but avoid consecutive native
   // modal teardown/recreation on Cocoa. The caller still owns a staged copy.
   const bool needsReview=!mappingRevision.signalTypeReviewed && !mappingRevision.confirmed;
+  // On Cocoa size the native frame once, before showing either page.
+  // Avoid a visible resize and recenter during the queued page change.
+#ifdef Q_OS_MACOS
+  ImportMappingDialog dialog(this,QSize(980,620));
+#else
   ImportMappingDialog dialog(this,needsReview?QSize(680,360):QSize(980,620));
+#endif
   auto *stack=new QVBoxLayout(&dialog);
   stack->setContentsMargins(0,0,0,0);
   auto *page=new QWidget(&dialog);
@@ -608,7 +614,12 @@ bool MainWindow::confirmMapping(Revision &mappingRevision) {
         page->show();
         stack->activate();
         { mapping03217a::Scope geometry("dialog_geometry");
-          sparamview::geometry::prepareDialog(dialog,QSize(980,620)); }
+#ifdef Q_OS_MACOS
+          sparamview::geometry::fitWindow(&dialog,dialog.screen());
+#else
+          sparamview::geometry::prepareDialog(dialog,QSize(980,620));
+#endif
+        }
         mappingPageReady=true;
       } catch(...) {
         transitionError=std::current_exception();
