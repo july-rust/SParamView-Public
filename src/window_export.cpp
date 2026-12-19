@@ -109,6 +109,8 @@ void MainWindow::saveCsv() {
   }, [path] { sparamview::preferences::rememberFile(path); });
 }
 void MainWindow::compareRevisions() {
+  // Compare selected logical channels across confirmed revisions. Snapshot
+  // the inputs before dispatch so the worker need not read the live widgets.
   if (busy)
     return;
   if (revisions.size() < 2) {
@@ -157,6 +159,8 @@ void MainWindow::compareRevisions() {
                   (aggressor ? " ← " + qs(aggressor->name) : "");
               try {
                 control->check();
+                // Match both endpoints of a crosstalk path before comparing traces.
+                // A missing match becomes a diagnostic row. Cancellation ends the task.
                 if (matches[i] < 0 || basematches[i] < 0)
                   throw si::Error("Unmatched logical channel");
                 const si::Channel *otherAggressor = nullptr;

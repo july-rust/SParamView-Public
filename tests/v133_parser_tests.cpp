@@ -28,6 +28,8 @@ static std::string mixed(const std::string &order) {
          "\n[Network Data]\n1 0.1 0 0.2 0 0.3 0 0.4 0\n[End]\n";
 }
 int main() {
+  // Rebuild the parser fixtures in a temporary directory. Pair malformed
+  // files with accepted variants to catch overly broad rejection rules.
   const auto dir = fs::temp_directory_path() / "sparamview-v133-parser";
   fs::remove_all(dir);
   fs::create_directories(dir);
@@ -70,6 +72,8 @@ int main() {
       require(c->meta().ports == 2 && c->meta().points == 1,
               "Valid mixed-mode descriptor rejected");
     }
+    // Require a parser error even for out-of-range descriptor indices.
+    // A conversion exception escaping the parser is a separate failure.
     for (const auto &bad : {"S0 S2", "S1xyz S2", "S2147483648 S2",
                             "S18446744073709551616 S2", "D1,0 C1,0",
                             "S1,2 S2", "D1,2extra C1,2"}) {
@@ -130,6 +134,8 @@ int main() {
               mapped[0].nearN == 1 && mapped[0].farP == 2 &&
               mapped[0].farN == 3,
               "Valid PowerSI 0-based hint changed");
+      // Invalid PowerSI identifiers must produce a mapping diagnostic even
+      // when the preceding hint used a valid zero-based port.
       for (const auto &value : {"0.5", "-1", "1e309",
                                 "18446744073709551616", "4294967296"}) {
         meta.differentialHints = {head+"\""+value+"\" "+tail};

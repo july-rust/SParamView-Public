@@ -63,6 +63,8 @@ struct CommandCache {
 }
 int main(int argc, char **argv) {
   try {
+    // Dispatch one operation per process. Help needs no source, and a bad
+    // argument count must fail before we index command-specific arguments.
     if (argc == 1 || (argc == 2 && (std::string_view(argv[1]) == "--help" ||
                                     std::string_view(argv[1]) == "-h"))) {
       std::cout
@@ -78,6 +80,8 @@ int main(int argc, char **argv) {
                            (command == "trace" && (argc == 6 || argc == 7)) ||
                            (command == "channel" && (argc == 9 || argc == 10));
     if (!validArgs) throw Error("Invalid command/arguments");
+    // Only commands with a cache argument can reuse a caller's directory.
+    // Keep the private cache owner alive until all trace reads have finished.
     auto src = pathFromUtf8(argv[2]);
     std::unique_ptr<CommandCache> commandCache;
     fs::path dir;

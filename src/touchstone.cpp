@@ -438,6 +438,8 @@ static std::vector<Basis> parseBasis(const Metadata &m) {
 }
 static Header importFile(const fs::path &source, const fs::path &temporary,
                          Metadata &m, Control *control) {
+  // Stream one source into a caller-supplied temporary cache. Metadata
+  // is populated in place and is usable only after a successful return.
   Scanner scan(source, control);
   Header h{};
   std::memcpy(h.magic, "SICACH8", 7);
@@ -533,6 +535,8 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
   auto init = [&]() {
     if (initialized)
       return;
+    // Defer allocation until the header determines the matrix dimensions.
+    // Check the full frame budget even for triangular input.
     if (!option)
       throw Error("Missing # option line");
     if (!m.ports)
@@ -648,6 +652,8 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
           information = false;
         continue;
       }
+      // Comments and line breaks have already been consumed. Any remaining
+      // token after the end marker would introduce unexpected data.
       if (ended)
         throw Error("Unexpected data after [End]");
       if (t.kind == Scanner::Option) {
@@ -823,6 +829,8 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
           throw Error("Legacy frequency must start a new data line");
         legacyDataOnLine = true;
       }
+      // A non-increasing frequency can introduce legacy two-port noise.
+      // Validate that record separately and keep it out of the network matrix.
       if (scalar == 0) {
         double frequency = v * scale;
         if (!std::isfinite(frequency) || frequency < 0)
@@ -930,6 +938,8 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
     for (auto &[p, s] : labels)
       if (p < m.ports)
         m.labels[static_cast<size_t>(p)] = s;
+    // Check the source again before binding its identity to the cached samples.
+    // A concurrent edit invalidates the import even if the syntax was valid.
     m.sha256 = scan.digest();
     if (fs::file_size(source) != m.sourceSize ||
         fs::last_write_time(source).time_since_epoch().count() != m.modified ||
@@ -941,6 +951,8 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
     h.metaChecksum = hashBytes(meta.data(), meta.size());
     out.write(meta.data(), static_cast<std::streamsize>(meta.size()));
     h.headerChecksum = cacheHeaderChecksum(h);
+    // Write the final offsets and checksums back into the reserved header.
+    // The caller must discard the temporary file on write or close failure.
     out.seekp(0);
     out.write(reinterpret_cast<char *>(&h), sizeof(h));
     out.flush();

@@ -223,6 +223,8 @@ void writeReport(const QString &path, const std::vector<si::Result> &results,
                  const PlotSnapshot &current, si::Control *control,
                  const QString &stagingDirectory,
                  const si::ProtectedPaths &protectedPaths) {
+  // Build an XLSX package from a single analysis snapshot. Protect every
+  // revision source even if its results are absent from the requested sheets.
   if (!path.endsWith(".xlsx", Qt::CaseInsensitive))
     throw si::Error("Report filename must end in .xlsx");
   auto sources = protectedPaths;
@@ -239,6 +241,8 @@ void writeReport(const QString &path, const std::vector<si::Result> &results,
   Zip zip(path, sources);
   QStringList sheetNames;
   int graphSheet = 0, imageCount = 0;
+  // Sheet order is also the one-based part numbering used by workbook
+  // relationships. Register each sheet when its XML is complete.
   auto addSheet = [&](const QString &name, Sheet &sheet, bool drawing = false) {
     sheet.end(drawing);
     sheetNames << name;
@@ -386,6 +390,8 @@ void writeReport(const QString &path, const std::vector<si::Result> &results,
     for (auto &j : jobs) {
       if (control)
         control->check();
+      // Record a failed trace alongside the other jobs, but never treat
+      // a cancellation request as a missing sample.
       try {
         auto jobSettings = settings; jobSettings.reverse = j.reverse.value_or(settings.reverse);
         auto t = si::loadTrace(*j.cache, j.victim, j.metric, jobSettings,
@@ -407,6 +413,8 @@ void writeReport(const QString &path, const std::vector<si::Result> &results,
         for (size_t i = 0; i < x.size(); ++i) {
           if (i % 8192 == 0 && control)
             control->check();
+          // Start a new sheet with the same columns before reaching Excel's
+          // row limit. The next sample belongs to the new sheet.
           if (sheet->row >= 1000000) {
             addSheet("Raw_" + QString::number(part++), *sheet);
             sheet = std::make_unique<Sheet>(stagingDirectory);
@@ -494,6 +502,8 @@ void writeReport(const QString &path, const std::vector<si::Result> &results,
     graphSheet = sheetNames.size() + 1;
     addSheet("Graphs", graph, imageCount > 0);
   }
+  // Link the graph sheet to its drawing and the drawing to each PNG.
+  // The image numbers must follow the order used when encoding the graphs.
   if (imageCount) {
     zip.add("xl/drawings/drawing1.xml", xmlBytes([&](QXmlStreamWriter &w) {
               w.writeStartElement("xdr:wsDr");
@@ -640,6 +650,7 @@ void writeReport(const QString &path, const std::vector<si::Result> &results,
               "application/vnd.openxmlformats-officedocument.drawing+xml");
         w.writeEndElement();
       }));
+  // Check cancellation once more before finalizing the archive.
   if (control)
     control->check();
   zip.finish();

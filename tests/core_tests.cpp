@@ -17,6 +17,8 @@ static void near(double a, double b, double tolerance, const std::string &s) {
          s + " got " + std::to_string(a) + " expected " + std::to_string(b));
 }
 int main() {
+  // Recreate the temporary source and cache tree for each run so stale
+  // metadata cannot mask a change in parsing or matrix ordering.
   auto dir = fs::temp_directory_path() / "si_core_tests";
   fs::remove_all(dir);
   fs::create_directories(dir);
@@ -219,6 +221,8 @@ int main() {
       expect(std::signbit(exact.real()) && std::abs(exact.imag() - 1) < 1e-15,
              "Exact knot preserves stored signed zero");
     }
+    // The same change in magnitude has opposite meanings for return and
+    // insertion loss. Check the sign with a shared pair of traces.
     Trace b = a;
     b.x = {0, 1, 2};
     b.s = {{.5, 0}, {.25, .25}, {0, .5}};
@@ -226,6 +230,8 @@ int main() {
     near(d.improvement[1], 6.02059991328, 1e-9, "RL improvement sign");
     near(compare(a, b, Metric::IL).improvement[1], -6.02059991328, 1e-9,
          "IL improvement sign");
+    // Put isolated extrema between ordinary samples. Both polarities must
+    // survive the reduced display envelope.
     std::vector<double> xx(10001), yy(10001);
     std::iota(xx.begin(), xx.end(), 0.);
     yy[4321] = 20;
@@ -355,6 +361,8 @@ int main() {
     expect(*std::min_element(narrowResult.heatMargin.begin(),
                              narrowResult.heatMargin.end()) < 0,
            "Heatmap retains narrow NG margin");
+    // Matching frequency grids alone do not permit a comparison when the
+    // response reference impedances differ. Expect a domain error.
     auto mismatched = a;
     mismatched.responseReferenceOhm = 75;
     threw = false;
@@ -414,6 +422,7 @@ int main() {
       near(resolved.impedance[i], 50 * (1 + rho) / (1 - rho), .002,
            "Nonuniform RC low-pass agrees with analytic causal step");
     }
+    // A pre-cancelled transform must throw even with valid input data.
     Control stoppedTdr; stoppedTdr.cancelled = true;
     threw = false;
     try { transformTdr(resolvedPole, directSettings, &stoppedTdr); }

@@ -30,6 +30,8 @@ int main() {
   fs::create_directories(dir);
   TestDirectoryCleanup cleanup{dir};
   try {
+    // Write equivalent option lines in different orders and compare the
+    // parsed results before testing multi-port reference handling.
     auto write = [&](const std::string &name, const std::string &text) {
       const auto path = dir / name;
       std::ofstream(path, std::ios::binary) << text;
@@ -66,6 +68,8 @@ int main() {
       ideal.x.push_back(i * 1e7);
       ideal.s.push_back(0);
     }
+    // Hold the ideal trace fixed. Invalid Kaiser parameters must yield
+    // UNSUITABLE while the supported endpoints must remain usable.
     for (double beta : {NaN, std::numeric_limits<double>::infinity(),
                         -std::numeric_limits<double>::infinity(), -0.1, 13.1}) {
       Settings s;
@@ -130,6 +134,7 @@ int main() {
     expect(overall({"OK", "UNKNOWN"}) == "N/A",
            "Mixed unknown status cannot become OK");
 
+    // A missing cache should produce a diagnostic result for this job.
     Job missing;
     missing.victim.name = missing.victim.id = "missing";
     auto missingResult = runJobs({missing}, Settings{});

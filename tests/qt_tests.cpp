@@ -13,6 +13,9 @@ static void expect(bool ok, const char *message) {
     throw std::runtime_error(message);
 }
 int main(int argc, char **argv) {
+  // Use a real QApplication for event delivery and offscreen rendering.
+  // Check file contents after refused and cancelled writes so an error
+  // alone cannot hide damage to a source or an earlier export.
   QApplication app(argc, argv);
   try {
     {
@@ -57,6 +60,8 @@ int main(int argc, char **argv) {
       expect(arrivals == count && identities.size() == count,
              "Bounded concurrency and reduction after Maximum");
     }
+    // Inject failures into the pool. Both workers must finish before the
+    // exception escapes, and the same pool must accept the next job.
     std::atomic_int finished = 0;
     bool threw = false;
     try {
@@ -126,6 +131,8 @@ int main(int argc, char **argv) {
                              }),
              "All modes preserve ordered numerical results");
     }
+    // Count timer callbacks while analysis runs on another thread. A correct
+    // numerical answer alone would miss a blocked GUI event loop.
     int heartbeats = 0;
     QTimer heartbeat;
     QObject::connect(&heartbeat, &QTimer::timeout, [&] { ++heartbeats; });
@@ -205,6 +212,8 @@ int main(int argc, char **argv) {
     expect(graphQualityLabel(snapshot) ==
                "TDR quality: GOOD 1  /  LIMITED 1  /  UNSUITABLE 1",
            "TDR graph quality counts");
+    // Compare the same overlapping traces with and without a peak marker.
+    // A leaked brush would fill the next curve and obscure the first.
     PlotSnapshot overlay;
     overlay.metric = si::Metric::RL;
     si::Result line, hump;
@@ -535,6 +544,8 @@ int main(int argc, char **argv) {
     expect(resizeRequests >= 1,
            "TDR resize reconstructs reduced viewport detail");
     navigation.snapshot.curves.front().plotComplete = true;
+    // With full plot data restored, moving the cursor should update only
+    // the overlay. A new static raster would defeat the graph cache.
     auto rasterizations=navigation.graphRenderCount();
     for (int i=0;i<20;++i) {
       auto point=graphArea(navigation.rect(),navigation.snapshot).center()+QPointF(i,0);
