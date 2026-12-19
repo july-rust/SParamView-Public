@@ -230,6 +230,9 @@ private:
   std::vector<si::Job> requestedJobs(const std::vector<si::Metric> &) const;
   bool confirmProjectTransition();
   void newWorkspace();
+  QPointer<QMessageBox> newPrompt;
+  bool approveProjectChoice(QMessageBox::StandardButton choice);
+  void resetConfirmedWorkspace();
   void markDirty();
   void invalidateRevisionResults(const QString &);
   si::ProtectedPaths protectedOutputPaths(bool includeProject = true) const;

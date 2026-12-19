@@ -20,14 +20,14 @@
 // settle() cannot check its deadline while processEvents is inside exec().
 // Bound this test process independently, even if the GUI thread stops.
 // Record only static labels during measurement, with no timed log I/O.
-class BatchDeadline final {
+class ModalDeadline final {
   std::promise<void> done;
   std::atomic<const char *> phase{"preparing import"};
   std::thread worker;
 public:
-  BatchDeadline() : worker([this, ready=done.get_future()] {
+  ModalDeadline() : worker([this, ready=done.get_future()] {
     if(ready.wait_for(std::chrono::seconds(60))==std::future_status::timeout) {
-      std::fprintf(stderr,"033_10 batch timeout, last phase: %s\n",phase.load());
+      std::fprintf(stderr,"workspace modal timeout, last phase: %s\n",phase.load());
       std::fflush(stderr);
       std::_Exit(EXIT_FAILURE);
     }
@@ -38,7 +38,7 @@ public:
     done.set_value();
     worker.join();
   }
-  ~BatchDeadline() { finish(); }
+  ~ModalDeadline() { finish(); }
 };
 void applyCompactAnalysisSettings(MainWindow &window);
 static void check(bool ok, const char *message) { if (!ok) throw si::Error(message); }
@@ -791,25 +791,63 @@ struct WorkspaceProbe {
    QTimer answers; answers.setInterval(10);
    QObject::connect(&answers,&QTimer::timeout,&w,[&]{
      auto *box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-     if(!box)return;
+     if(!box || !box->isVisible())return;
      if(box->standardButtons().testFlag(QMessageBox::Discard)){
-       ++prompts; if(auto *button=box->button(choice))button->click();
+       // A failed Save may open a warning inside finished(). Return from
+       // this timer first so it can answer that nested warning as well.
+       if(box->property("answerQueued").toBool()) return;
+       box->setProperty("answerQueued",true);
+       if(auto *button=box->button(choice))
+         QTimer::singleShot(0,button,[&,box,button]{
+           if(!box->isVisible() || QApplication::activeModalWidget()!=box) return;
+           ++prompts;
+           mapping03217a::Scope click("new_prompt_click");
+           button->click();
+         });
      }else if(auto *ok=box->button(QMessageBox::Ok)){++warnings;ok->click();}
    });
+   ModalDeadline newDeadline;
+   newDeadline.mark("Exit Cancel");
+   auto triggerNew = [&] {
+     newAction->trigger();
+#ifdef Q_OS_MACOS
+     if (w.dirty && !w.revisions.empty()) {
+       QPointer<QMessageBox> pending = w.newPrompt;
+       check(pending && pending->isVisible() && pending->windowModality()==Qt::ApplicationModal &&
+             QApplication::activeModalWidget()==pending.data(),"New must return with a live modal prompt");
+       newAction->trigger();
+       check(w.newPrompt.data()==pending.data(),"Duplicate New replaced the active prompt");
+       while (w.newPrompt) QApplication::processEvents(QEventLoop::WaitForMoreEvents);
+       if (pending) QCoreApplication::sendPostedEvents(pending.data(),QEvent::DeferredDelete);
+     }
+#endif
+   };
    answers.start(); exitAction->trigger(); answers.stop();
    check(prompts==1 && w.isVisible() && w.dirty && windowsPreserved(),"Cancel Exit lost workspace or analysis windows");
    prompts=0;
-   answers.start(); newAction->trigger(); answers.stop();
+   newDeadline.mark("New Cancel");
+   answers.start(); triggerNew(); answers.stop();
    check(prompts==1 && w.dirty && w.workspaceCache->path()==oldCache &&
          w.revisions.size()==oldCount && values(w)==oldResults && QDir(oldCache).exists() && windowsPreserved(),
          "Cancel New mutated workspace");
    // Explicit existing destination avoids native Save As automation.
    w.projectPath=root; choice=QMessageBox::Save; answers.start();
-   newAction->trigger(); answers.stop();
+   newDeadline.mark("New failed Save");
+   triggerNew(); answers.stop();
    check(prompts==2 && warnings==1 && w.dirty && w.workspaceCache->path()==oldCache &&
          w.revisions.size()==oldCount && values(w)==oldResults && windowsPreserved(),"Failed save lost workspace");
    const auto saved=QDir(root).filePath("saved.siproject");
-   w.projectPath=saved; answers.start(); gui03213::measure("file_new_save_scripted_dialog",[&]{newAction->trigger(); settle(w);},true); answers.stop();
+   newDeadline.mark("New Save");
+   w.projectPath=saved; answers.start();
+   gui03213::measure("file_new_save_scripted_dialog",[&]{triggerNew(); settle(w);},true);
+   answers.stop();
+   newDeadline.finish();
+#ifdef Q_OS_MACOS
+   if(qEnvironmentVariableIsSet("SPARAMVIEW_MAPPING_TRACE"))
+     check(mapping03217a::lastCount("new_prompt_click")==1 &&
+           mapping03217a::lastCount("new_prompt_show")==1 &&
+           mapping03217a::lastCount("new_response_inclusive")==1,"033_12 incomplete prompt trace");
+#endif
    if(qEnvironmentVariableIsSet("SPARAMVIEW_MAPPING_TRACE")) {
      check(mapping03217a::lastDropped==0 &&
            mapping03217a::lastCount("project_save_prompt")==1 &&
@@ -845,7 +883,7 @@ struct WorkspaceProbe {
            "Exit retained main or analysis windows");
    }
 
-   BatchDeadline deadline03310;
+   ModalDeadline deadline03310;
    // Each batch should disable the workspace once and restore it once.
    // The native review dialogs and the progress Cancel button stay interactive.
    struct BodyChanges final : QObject {
@@ -1073,7 +1111,10 @@ struct WorkspaceProbe {
          std::none_of(w.lastJobs.begin(),w.lastJobs.end(),[&](const si::Job &j){return j.revision==ss(oldName);}) &&
          std::none_of(w.lastRevisions.begin(),w.lastRevisions.end(),[&](const Revision &r){return r.name==oldName;}),
          "Invalidated mapping retained stale report data");
-   choice=QMessageBox::Discard; answers.start();newAction->trigger();answers.stop();settle(w);
+   ModalDeadline discardDeadline;
+   discardDeadline.mark("New Discard");
+   choice=QMessageBox::Discard; answers.start();triggerNew();answers.stop();settle(w);
+   discardDeadline.finish();
    check(w.revisions.empty() && QFileInfo(a).isFile() && QFileInfo(b).isFile() &&
          QFileInfo(c).isFile() && QFileInfo(se).isFile() && QFileInfo(saved).isFile() && QDir(otherCache).exists(),
          "Discard New removed source or other workspace");
