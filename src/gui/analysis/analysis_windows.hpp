@@ -134,7 +134,8 @@ public:
   bool saveIcnCsv(const QString &filename);
   bool saveIcnPng(const QString &filename);
   bool saveIldCsv(const QString &filename);
-  bool saveIldPng(const QString &filename);
+  bool startIldPngExport(const QString &filename, ExportCompletion completion,
+                         ExportStageProbe probe={});
   void cancelWork();
   void refreshLanguage(const QString &code);
   si::channel::Status status() const { return status_; }
@@ -165,6 +166,8 @@ private:
   void showIld(const WorkOutcome &outcome);
   void exportIldCsv();
   void exportIldPng();
+  void cancelWindowExports();
+  std::shared_ptr<ExportJob> ildPngJob_;
   void clearIld();
   void launchIcn(bool automatic = false);
   void showIcn(const WorkOutcome &outcome);

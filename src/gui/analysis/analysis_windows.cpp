@@ -1804,7 +1804,7 @@ void AnalysisWindow::dismissEyeDcPrompt() {
   }
 }
 void AnalysisWindow::invalidateRequest() {
-  cancelEyeExport();
+  cancelWindowExports();
   clearIld();
   clearIcn();
   clearEye();
@@ -1820,7 +1820,7 @@ void AnalysisWindow::invalidateRequest() {
             QStringLiteral("Inputs changed; previous analysis is invalid"));
 }
 void AnalysisWindow::setContext(const AnalysisContext &context) {
-  cancelEyeExport();
+  cancelWindowExports();
   resolvedSpinValues_.clear();
   clearIld();
   clearIcn();
@@ -2060,7 +2060,7 @@ void AnalysisWindow::showIld(const WorkOutcome &outcome) {
   ildProvenance_=outcome.provenance;
   static_cast<IldPlotWidget *>(ildGraph_)->setData(ildResult_);
   csv_->setEnabled(true);
-  png_->setEnabled(true);
+  png_->setEnabled(!ildPngJob_);
   setStatus(outcome.status,outcome.diagnostic);
   summaryStatus_=true;
   renderResultPresentation();
@@ -2149,25 +2149,73 @@ void AnalysisWindow::exportIldPng() {
   const QString name=QFileDialog::getSaveFileName(this,sparamview::ui_language::textFor(this,QStringLiteral("Export ILD plot")),
                        sparamview::preferences::saveSuggestion(QStringLiteral("ILD.png")),QStringLiteral("PNG (*.png)"));
   if(name.isEmpty()) return;
-  if(saveIldPng(name)) sparamview::preferences::rememberFile(name);
-  else if(!exportError_.isEmpty()) showExportError();
+  if(!startIldPngExport(name,[this,name](const ExportOutcome &outcome) {
+    if(outcome.status==ExportStatus::Saved)sparamview::preferences::rememberFile(name);
+    else if(outcome.status==ExportStatus::Failed && !closing_)showExportError();
+  }) && !exportError_.isEmpty())showExportError();
 }
-bool AnalysisWindow::saveIldPng(const QString &name) {
+
+// Capture the current zoom and provenance together. Only the GUI touches the
+// widget. The worker owns the image and performs all destination I/O.
+bool AnalysisWindow::startIldPngExport(const QString &name,ExportCompletion completion,ExportStageProbe probe) {
   exportError_.clear();
-  if(!ildResult_ || !ildGraph_ || name.isEmpty() ||
-     (status_!=si::channel::Status::Valid && status_!=si::channel::Status::Warning)) return false;
-  if (!safeExport(name)) return false;
-  ProtectedSaveFile file(name, context_.protectedPaths);
+  using S=si::channel::Status;
+  if(!ildResult_ || !ildGraph_ || name.isEmpty() || !scheduler_ || !completion ||
+     closing_ || ildPngJob_ || (status_!=S::Valid && status_!=S::Warning))return false;
+  if(scheduler_->exportRunning() || scheduler_->exportSuspended()) {
+    exportError_=QStringLiteral("Workspace operation in progress. Retry after it finishes.");
+    return false;
+  }
+  QElapsedTimer capture;
+  capture.start();
   auto image=ildGraph_->grab().toImage();
+  if(image.isNull()) {
+    exportError_=QStringLiteral("ILD PNG capture failed");
+    return false;
+  }
   image.setText(QStringLiteral("AnalysisMode"),QString::fromStdString(ildResult_->analysisMode));
   image.setText(QStringLiteral("ConfigurationReason"),QString::fromStdString(ildResult_->configurationReason));
   image.setText(QStringLiteral("FitStartHz"),QString::number(ildResult_->rangeStartHz,'g',17));
   image.setText(QStringLiteral("FitStopHz"),QString::number(ildResult_->rangeStopHz,'g',17));
   image.setText(QStringLiteral("SourceSHA256"),QString::fromStdString(ildProvenance_.sourceSha256));
-  const bool okay=file.open(QIODevice::WriteOnly) &&
-                   image.save(&file,"PNG") && file.commit();
-  if(!okay) exportError_=QStringLiteral("ILD PNG write failed: ")+file.errorString();
-  return okay;
+  const auto captureNs=capture.nsecsElapsed();
+  try {
+    ildPngJob_=scheduler_->submitExport(this,
+      [image=std::move(image),name,paths=context_.protectedPaths,captureNs,
+       probe=std::move(probe)](ExportJob &job)->ExportOutcome {
+        QElapsedTimer stage;
+        stage.start();
+        si::requireSafeOutput(si::pathFromUtf8(name.toUtf8().toStdString()),paths);
+        if(job.cancelled())return {ExportStatus::Cancelled,{}};
+        ProtectedSaveFile file(name,paths);
+        if(!file.open(QIODevice::WriteOnly))
+          return {ExportStatus::Failed,QStringLiteral("ILD PNG open failed: ")+file.errorString()};
+        const auto openNs=stage.nsecsElapsed();
+        stage.restart();
+        if(!image.save(&file,"PNG"))
+          return {ExportStatus::Failed,QStringLiteral("ILD PNG write failed: ")+file.errorString()};
+        const auto encodeNs=stage.nsecsElapsed();
+        if(probe)probe(ExportStage::BeforeCommit);
+        if(!job.beginCommit())return {ExportStatus::Cancelled,{}};
+        stage.restart();
+        if(!file.commit())return {ExportStatus::Failed,QStringLiteral("ILD PNG commit failed: ")+file.errorString()};
+        if(probe)std::cerr<<"033_11_ILD capture_ms="<<double(captureNs)/1e6
+          <<" check_open_ms="<<double(openNs)/1e6<<" encode_write_ms="<<double(encodeNs)/1e6
+          <<" commit_ms="<<double(stage.nsecsElapsed())/1e6<<std::endl;
+        return {ExportStatus::Saved,{}};
+      },[this,completion=std::move(completion)](const ExportOutcome &outcome) {
+        ildPngJob_.reset();
+        exportError_=outcome.error;
+        png_->setEnabled(!closing_ && ildResult_ && (status_==S::Valid || status_==S::Warning));
+        completion(outcome);
+      });
+  } catch(const std::exception &e) {
+    exportError_=QString::fromUtf8(e.what());
+    return false;
+  }
+  if(!ildPngJob_)return false;
+  png_->setEnabled(false);
+  return true;
 }
 
 void AnalysisWindow::populateIcnAggressors() {
@@ -3052,9 +3100,13 @@ void AnalysisWindow::exportEyePng() {
     else if(outcome.status==ExportStatus::Failed && !exportError_.isEmpty())showExportError();
   }) && !exportError_.isEmpty())showExportError();
 }
-AnalysisWindow::~AnalysisWindow() { if(eyeExportJob_)eyeExportJob_->cancel(); }
-void AnalysisWindow::setProtectedPaths(const si::ProtectedPaths &paths) {
+AnalysisWindow::~AnalysisWindow() { cancelWindowExports(); }
+void AnalysisWindow::cancelWindowExports() {
   cancelEyeExport();
+  if(ildPngJob_)ildPngJob_->cancel();
+}
+void AnalysisWindow::setProtectedPaths(const si::ProtectedPaths &paths) {
+  cancelWindowExports();
   context_.protectedPaths=paths;
 }
 void AnalysisWindow::cancelEyeExport() {
@@ -3296,7 +3348,7 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
 
 void AnalysisWindow::closeEvent(QCloseEvent *event) {
   closing_=true;
-  cancelEyeExport();
+  cancelWindowExports();
   dismissEyeDcPrompt();
   if (scheduler_ && scheduler_->running(feature_)) cancelWork();
   progressPoll_.stop();
