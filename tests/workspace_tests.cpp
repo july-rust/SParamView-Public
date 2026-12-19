@@ -1281,7 +1281,12 @@ struct WorkspaceProbe {
      for(const auto &protectedRev:w.revisions) {
        const auto source=protectedRev.source;
        const auto before=si::sha256File(fp(source));
-       check(!ild->saveIldCsv(source) && !ild->saveIldPng(source) &&
+       auto ildOutcome=std::make_shared<std::optional<si::gui::ExportOutcome>>();
+       check(ild->startIldPngExport(source,[ildOutcome](const si::gui::ExportOutcome &outcome){
+         *ildOutcome=outcome;
+       }),"033_11 protected revision request did not reach worker");
+       waitForExport([&]{return ildOutcome->has_value();});
+       check((*ildOutcome)->status==si::gui::ExportStatus::Failed && !ild->saveIldCsv(source) &&
              !icn->saveIcnCsv(source) && !icn->saveIcnPng(source) &&
              !saveEyeCsv(eye,source) && !saveEyePng(eye,source),
              "020 extended export overwrote protected revision");

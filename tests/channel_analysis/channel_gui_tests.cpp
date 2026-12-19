@@ -75,6 +75,12 @@ bool pumpUntil(const std::function<bool()> &predicate, int timeoutMs = 6000) {
   QCoreApplication::processEvents();
   return predicate();
 }
+bool saveIldPng(AnalysisWindow *window,const QString &path,ExportStageProbe probe=[](ExportStage){}) {
+  auto result=std::make_shared<std::optional<ExportOutcome>>();
+  if(!window->startIldPngExport(path,[result](const ExportOutcome &o){*result=o;},std::move(probe)))return false;
+  check(pumpUntil([&]{return result->has_value();},15000),"033_11 missing ILD completion");
+  return (*result)->status==ExportStatus::Saved;
+}
 // All old PNG assertions now exercise the production asynchronous request and
 // terminal callback. Keep the wait in the test harness only.
 bool saveEyePng(AnalysisWindow *window,const QString &path) {
@@ -606,7 +612,7 @@ int main(int argc, char **argv) {
       const auto summary=label->text();
       const auto status=ild->status();
       check(!ild->saveIldCsv(path),"Ild attempted CSV source overwrite");
-      check(!ild->saveIldPng(path),"Ild attempted PNG source overwrite");
+      check(!saveIldPng(ild,path),"Ild attempted PNG source overwrite");
       check(label->text()==summary && ild->status()==status,"020 export failure mutated accepted analysis");
       check(si::sha256File(snp)==before,"Ild source bytes changed");
       std::cout<<"020 Ild source SHA-256 before/after "<<before<<std::endl;
@@ -614,7 +620,7 @@ int main(int argc, char **argv) {
     const QString csvPath=ildDir.filePath(QStringLiteral("ild-result.csv"));
     const QString pngPath=ildDir.filePath(QStringLiteral("ild-result.png"));
     check(gui03213::measure("ild_csv",[&]{return ild->saveIldCsv(csvPath);}),"Actual ILD CSV file export failed");
-    check(gui03213::measure("ild_png",[&]{return ild->saveIldPng(pngPath);}),"Actual ILD PNG file export failed");
+    check(gui03213::measure("ild_png",[&]{return saveIldPng(ild,pngPath);}),"Actual ILD PNG file export failed");
     QFile csvFile(csvPath);
     check(csvFile.open(QIODevice::ReadOnly),"ILD CSV cannot be read back");
     const QByteArray csvBytes=csvFile.readAll();
@@ -649,6 +655,45 @@ int main(int argc, char **argv) {
     check(!actualPng.isNull() && actualPng.width()>200 &&
           actualPng.height()>200,"PNG not a usable rendered plot");
 
+    check(actualPng.text("SourceSHA256")==numericSource.sha256 &&
+          actualPng.text("FitStartHz").toDouble()==0.0 && actualPng.textKeys().contains("FitStartHz") &&
+          actualPng.text("FitStopHz").toDouble()==16e9 &&
+          actualPng.textKeys().contains("AnalysisMode") && actualPng.textKeys().contains("ConfigurationReason"),
+          "033_11 ILD PNG provenance changed");
+    {
+      const auto slowPath=ildDir.filePath("ild-slow.png");
+      check(gui03213::measure("ild_png_slow",[&]{
+        return saveIldPng(ild,slowPath,[](ExportStage stage){
+          if(stage==ExportStage::BeforeCommit)QThread::msleep(300);
+        });
+      }),"033_11 slow export failed");
+      check(QImage(slowPath)==actualPng && png->isEnabled(),"033_11 ILD pixels or controls changed");
+      auto reached=std::make_shared<std::atomic_bool>(false);
+      auto resume=std::make_shared<std::atomic_bool>(false);
+      auto terminal=std::make_shared<std::optional<ExportOutcome>>();
+      auto barrier=[reached,resume](ExportStage stage) {
+        if(stage!=ExportStage::BeforeCommit)return;
+        reached->store(true);
+        QElapsedTimer limit;limit.start();
+        while(!resume->load() && limit.elapsed()<3000)QThread::msleep(2);
+      };
+      const auto protectedFile=si::pathFromUtf8(slowPath.toUtf8().toStdString());
+      const auto before=si::sha256File(protectedFile);
+      check(ild->startIldPngExport(slowPath,[terminal](const ExportOutcome &o){*terminal=o;},barrier) &&
+            !png->isEnabled() && !ild->startIldPngExport(pngPath,[](const ExportOutcome &){}),
+            "033_11 duplicate request guard");
+      check(pumpUntil([&]{return reached->load();},15000),"033_11 missing commit barrier");
+      const auto previous=manager.context().protectedPaths;
+      auto updated=previous;
+      updated.push_back(protectedFile);
+      manager.setProtectedPaths(updated);
+      resume->store(true);
+      check(pumpUntil([&]{return terminal->has_value();},15000) && (*terminal)->status==ExportStatus::Cancelled &&
+            si::sha256File(protectedFile)==before && png->isEnabled(),"033_11 revoked commit or recovery failed");
+      manager.setProtectedPaths(previous);
+      check(!saveIldPng(ild,ildDir.filePath("missing/ild.png")) && png->isEnabled(),
+            "033_11 open failure or restoration");
+    }
     auto *ildStatus=ild->findChild<QLabel *>(QStringLiteral("analysisStatus"));
     check(ildStatus && ildStatus->text().contains("Band RMS") &&
           ildStatus->text().contains("0–16 GHz"),"ILD actual band and RMS definition missing");
@@ -685,7 +730,7 @@ int main(int argc, char **argv) {
     ild->runButton()->click();drain(manager.scheduler());
     check(ild->status()==S::Error && !csv->isEnabled() && !png->isEnabled() &&
           !ild->saveIldCsv(ildDir.filePath("unmeasured-ild.csv")) &&
-          !ild->saveIldPng(ildDir.filePath("unmeasured-ild.png")),"Unmeasured ILD band exported");
+          !saveIldPng(ild,ildDir.filePath("unmeasured-ild.png")),"Unmeasured ILD band exported");
     ildStart->setValue(0);seDirection->setCurrentIndex(0);
     ild->runButton()->click();drain(manager.scheduler());
     check(ild->status()==S::Valid,"ILD did not recover after invalid band");
@@ -694,7 +739,7 @@ int main(int argc, char **argv) {
     ild->runButton()->click();drain(manager.scheduler());
     check(ild->status()==S::InvalidSource && !csv->isEnabled() && !png->isEnabled() &&
           !ild->saveIldCsv(ildDir.filePath("021-invalid-source.csv")) &&
-          !ild->saveIldPng(ildDir.filePath("021-invalid-source.png")),
+          !saveIldPng(ild,ildDir.filePath("021-invalid-source.png")),
           "021 invalid provider retained a previous successful result");
     rejectIldSource=false;
     ild->runButton()->click();drain(manager.scheduler());
@@ -704,7 +749,7 @@ int main(int argc, char **argv) {
     check(ild->status()==S::Stale,"Context replacement failed to mark ILD STALE");
     check(!csv->isEnabled() && !png->isEnabled(),"Stale ILD allowed export");
     check(!ild->saveIldCsv(ildDir.filePath(QStringLiteral("stale.csv"))) &&
-          !ild->saveIldPng(ildDir.filePath(QStringLiteral("stale.png"))),
+          !saveIldPng(ild,ildDir.filePath(QStringLiteral("stale.png"))),
           "STALE result was exported as current");
     // Reproduce a narrow low-frequency endpoint peak without customer data.
     const auto endpointPath=si::pathFromUtf8(ildDir.filePath("endpoint.s2p").toStdString());
