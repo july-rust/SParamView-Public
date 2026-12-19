@@ -13,6 +13,14 @@
 #endif
 using namespace si;
 namespace {
+// Counts include the executable and command, plus an optional trailing argument.
+bool validArgumentCount(std::string_view command, int count) {
+  if (command == "inspect" || command == "benchmark") return count == 3 || count == 4;
+  if (command == "trace") return count == 6 || count == 7;
+  if (command == "channel") return count == 9 || count == 10;
+  return false;
+}
+
 // Public CLI ports are one-based decimal integers. Only the channel
 // command's optional endpoints may use 0 (internal sentinel -1).
 int parsePort(std::string_view token, bool optional) {
@@ -76,10 +84,7 @@ int main(int argc, char **argv) {
       return 0;
     }
     std::string command = argv[1];
-    const bool validArgs = ((command == "inspect" || command == "benchmark") && (argc == 3 || argc == 4)) ||
-                           (command == "trace" && (argc == 6 || argc == 7)) ||
-                           (command == "channel" && (argc == 9 || argc == 10));
-    if (!validArgs) throw Error("Invalid command/arguments");
+    if (!validArgumentCount(command, argc)) throw Error("Invalid command/arguments");
     // Only commands with a cache argument can reuse a caller's directory.
     // Keep the private cache owner alive until all trace reads have finished.
     auto src = pathFromUtf8(argv[2]);

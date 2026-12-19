@@ -81,75 +81,9 @@ struct NavigationProbe {
   while(running(windowUnderTest)) {QCoreApplication::processEvents(QEventLoop::AllEvents,10);QThread::msleep(1);if(benchmarkClock.elapsed()>120000)throw si::Error("View timeout");}
   QCoreApplication::processEvents();
  }
- static QJsonObject run(MainWindow &windowUnderTest,QString folder) {
-  QDir().mkpath(folder);auto file=fp(folder+"/input.s4p");std::ofstream out(file);
-  out<<std::setprecision(17)<<"# Hz S RI R 50\n";
-  for(int i=0;i<=8192;++i) {
-   double f=i*20e9/8192;si::Complex a[4][4]{};
-   for(int j=0;j<4;++j)a[j][j]=std::polar(.025,-2*3.141592653589793*f*.4e-9);
-   a[0][2]=a[2][0]=std::polar(.85,-2*3.141592653589793*f*.8e-9);
-   a[1][3]=a[3][1]=std::polar(.82,-2*3.141592653589793*f*.82e-9);
-   out<<f;for(auto &row:a)for(auto z:row)out<<' '<<z.real()<<' '<<z.imag();out<<'\n';
-  }out.close();QElapsedTimer cacheTimer;cacheTimer.start();
-  auto cache=si::Cache::open(file,fp(folder+"/cache"));
-  const double cacheOpenMs=cacheTimer.nsecsElapsed()/1e6;
-  si::Channel ch;ch.id=ch.name="DIFF";ch.nearP=0;ch.nearN=1;ch.farP=2;ch.farN=3;
-  windowUnderTest.revisionBox->clear();
-  for(int i=0;i<32;++i){Revision r;r.name=QString("Rev %1").arg(i);r.cache=cache;r.source=qs(si::utf8(file));r.channels={ch};r.confirmed=true;windowUnderTest.revisions.push_back(r);windowUnderTest.revisionBox->addItem(r.name);}
-  windowUnderTest.rebuildChannels();windowUnderTest.settings.tdrStopSeconds=180e-9;windowUnderTest.settings.tdrTerminations={si::Termination::Reference,si::Termination::Resistor,si::Termination::Split,si::Termination::Open,si::Termination::Short};windowUnderTest.applySettings();
-  QElapsedTimer benchmarkClock;benchmarkClock.start();gui03213::measure("navigation_tdr",[&]{windowUnderTest.run({si::Metric::TDR});settle(windowUnderTest);});
-  QJsonObject result{{"analysis_ms",benchmarkClock.nsecsElapsed()/1e6},{"results",int(windowUnderTest.results.size())},{"overlays",int(windowUnderTest.plot->snapshot.curves.size())},
-                     {"cache_open_ms",cacheOpenMs},{"fixture_ports",4},{"fixture_frequency_points",8193},{"fixture_revisions",32}};
-  // Measure result table rebuild with a stable, already-computed data set.
-  std::vector<double> tableTimes;
-  windowUnderTest.refreshResults();
-  for(int i=0;i<10;++i){benchmarkClock.restart();windowUnderTest.refreshResults();QCoreApplication::processEvents();tableTimes.push_back(benchmarkClock.nsecsElapsed()/1e6);}
-  result["result_table_refresh"]=timingSummary(tableTimes);
-  auto original=windowUnderTest.results;bool disabled=false;QJsonArray zooms;
-  QElapsedTimer heartbeatClock;heartbeatClock.start();qint64 last=0,maximumHeartbeatGap=0;QTimer beat;
-  QObject::connect(&beat,&QTimer::timeout,[&]{auto now=heartbeatClock.elapsed();maximumHeartbeatGap=std::max(maximumHeartbeatGap,now-last);last=now;});beat.start(5);
-  for(int i=0;i<3;++i){double l=(i+1)*2e-9,r=l+120e-9;benchmarkClock.restart();windowUnderTest.plot->setView(l,r,80,120);windowUnderTest.zoom(l,r);disabled|=!windowUnderTest.plot->isEnabled();settle(windowUnderTest);zooms.append(benchmarkClock.nsecsElapsed()/1e6);}
-  double zoomStart=0,zoomStop=0;
-  for(int i=0;i<100;++i){zoomStart=i*.01e-9;zoomStop=zoomStart+100e-9;windowUnderTest.plot->setView(zoomStart,zoomStop,85,115);windowUnderTest.zoom(zoomStart,zoomStop);}
-  settle(windowUnderTest);maximumHeartbeatGap=std::max(maximumHeartbeatGap,heartbeatClock.elapsed()-last);beat.stop();result["zoom_ms"]=zooms;result["disabled_during_zoom"]=disabled;result["heartbeat_max_gap_ms"]=double(maximumHeartbeatGap);
-  result["latest_range_retained"]=windowUnderTest.plot->snapshot.viewStart==zoomStart&&windowUnderTest.plot->snapshot.viewStop==zoomStop;
-  result["y_range_retained"]=windowUnderTest.plot->snapshot.viewBottom==85&&windowUnderTest.plot->snapshot.viewTop==115;
 #ifdef SI_NEW_NAVIGATION
-  const auto center=graphArea(windowUnderTest.plot->rect(),windowUnderTest.plot->snapshot).center();
-  QWheelEvent pixelWheel(center,QPointF(windowUnderTest.plot->mapToGlobal(center.toPoint())),
-       QPoint(0,30),QPoint(),Qt::NoButton,Qt::NoModifier,Qt::ScrollUpdate,false);
-  QApplication::sendEvent(windowUnderTest.plot,&pixelWheel);
-  const double pixelSpan=windowUnderTest.plot->snapshot.viewStop-windowUnderTest.plot->snapshot.viewStart;
-  QWheelEvent angleWheel(center,QPointF(windowUnderTest.plot->mapToGlobal(center.toPoint())),
-       QPoint(),QPoint(0,120),Qt::NoButton,Qt::NoModifier,Qt::ScrollUpdate,false);
-  QApplication::sendEvent(windowUnderTest.plot,&angleWheel);
-  const double mouseSpan=windowUnderTest.plot->snapshot.viewStop-windowUnderTest.plot->snapshot.viewStart;
-  result["trackpad_fractional_zoom"]=std::abs(pixelSpan/(zoomStop-zoomStart)-std::pow(.8,.25))<1e-9 &&
-      std::abs(mouseSpan/pixelSpan-.8)<1e-9 &&
-      windowUnderTest.plot->snapshot.viewBottom==85&&windowUnderTest.plot->snapshot.viewTop==115;
-#endif
-  windowUnderTest.plot->resetView();windowUnderTest.plot->repaint();
-#ifdef SI_NEW_NAVIGATION
-  auto renders=windowUnderTest.plot->graphRenderCount();
-#endif
-  std::vector<double> cursorTimes;QElapsedTimer sample;
-  benchmarkClock.restart();
-  for(int i=0;i<30;++i){sample.start();auto p=graphArea(windowUnderTest.plot->rect(),windowUnderTest.plot->snapshot).center()+QPointF(i,0);QMouseEvent e(QEvent::MouseMove,p,p,Qt::NoButton,Qt::NoButton,Qt::NoModifier);QApplication::sendEvent(windowUnderTest.plot,&e);windowUnderTest.plot->repaint();cursorTimes.push_back(sample.nsecsElapsed()/1e6);}
-  result["cursor_30_moves_ms"]=benchmarkClock.nsecsElapsed()/1e6;
-  result["cursor_move_and_paint"]=timingSummary(cursorTimes);
-#ifdef SI_NEW_NAVIGATION
-  result["cursor_graph_renders"]=int(windowUnderTest.plot->graphRenderCount()-renders);
-  windowUnderTest.zoom(0,100e-9);
-  const int selectedRow=windowUnderTest.resultRows.empty()?-1:std::min<int>(2,int(windowUnderTest.resultRows.size())-1);
-  if(selectedRow>=0)windowUnderTest.table->selectRow(selectedRow);settle(windowUnderTest);
-  result["selection_preserved"]=selectedRow>=0&&size_t(selectedRow)<windowUnderTest.resultRows.size()&&windowUnderTest.plot->snapshot.curves.size()==1&&windowUnderTest.plot->snapshot.curves.front().revision==windowUnderTest.results[windowUnderTest.resultRows[size_t(selectedRow)]].revision&&windowUnderTest.plot->snapshot.curves.front().termination==windowUnderTest.results[windowUnderTest.resultRows[size_t(selectedRow)]].termination;
-  windowUnderTest.table->selectAll();settle(windowUnderTest);result["selected_overlay_bounded"]=windowUnderTest.plot->snapshot.curves.size()<=64;
-  auto memo=si::tdrCacheStats();result["cache_misses"]=int(memo.misses);result["cache_hits"]=int(memo.hits);
-#endif
-  bool intact=original.size()==windowUnderTest.results.size();
-  for(size_t i=0;i<original.size();++i)intact&=original[i].worst==windowUnderTest.results[i].worst&&original[i].worstX==windowUnderTest.results[i].worstX&&original[i].status==windowUnderTest.results[i].status;
-  result["statistics_unchanged"]=intact;windowUnderTest.grab().save(folder+"/Navigation.png");
-#ifdef SI_NEW_NAVIGATION
+ /// Verify overlay ordering and table presentation, then restore the original results.
+ static void checkOverlayAndTable(MainWindow &windowUnderTest,QJsonObject &result,QElapsedTimer &benchmarkClock) {
   // Exercise the actual 64-curve boundary independently of the original
   // fixture, which has only five eligible termination curves per revision.
   if(windowUnderTest.plot->snapshot.curves.empty()) throw si::Error("Missing overlay prototype");
@@ -239,6 +173,88 @@ struct NavigationProbe {
   result["large_result_table_locales"]=localeSamples;
   result["large_result_table_presentation_preserved"]=tableOk;
   windowUnderTest.results=std::move(saved);windowUnderTest.refreshResults();windowUnderTest.refreshPlot();settle(windowUnderTest);
+ }
+#endif
+ static QJsonObject run(MainWindow &windowUnderTest,QString folder) {
+  QDir().mkpath(folder);auto file=fp(folder+"/input.s4p");std::ofstream out(file);
+  out<<std::setprecision(17)<<"# Hz S RI R 50\n";
+  for(int i=0;i<=8192;++i) {
+   double f=i*20e9/8192;si::Complex a[4][4]{};
+   for(int j=0;j<4;++j)a[j][j]=std::polar(.025,-2*3.141592653589793*f*.4e-9);
+   a[0][2]=a[2][0]=std::polar(.85,-2*3.141592653589793*f*.8e-9);
+   a[1][3]=a[3][1]=std::polar(.82,-2*3.141592653589793*f*.82e-9);
+   out<<f;for(auto &row:a)for(auto z:row)out<<' '<<z.real()<<' '<<z.imag();out<<'\n';
+  }out.close();QElapsedTimer cacheTimer;cacheTimer.start();
+  auto cache=si::Cache::open(file,fp(folder+"/cache"));
+  const double cacheOpenMs=cacheTimer.nsecsElapsed()/1e6;
+  si::Channel ch;ch.id=ch.name="DIFF";ch.nearP=0;ch.nearN=1;ch.farP=2;ch.farN=3;
+  windowUnderTest.revisionBox->clear();
+  const auto addRevision = [&](int i) {
+    Revision r;
+    r.name=QString("Rev %1").arg(i);
+    r.cache=cache;
+    r.source=qs(si::utf8(file));
+    r.channels={ch};
+    r.confirmed=true;
+    windowUnderTest.revisions.push_back(r);
+    windowUnderTest.revisionBox->addItem(r.name);
+  };
+  for(int i=0;i<32;++i) addRevision(i);
+  windowUnderTest.rebuildChannels();windowUnderTest.settings.tdrStopSeconds=180e-9;windowUnderTest.settings.tdrTerminations={si::Termination::Reference,si::Termination::Resistor,si::Termination::Split,si::Termination::Open,si::Termination::Short};windowUnderTest.applySettings();
+  QElapsedTimer benchmarkClock;benchmarkClock.start();gui03213::measure("navigation_tdr",[&]{windowUnderTest.run({si::Metric::TDR});settle(windowUnderTest);});
+  QJsonObject result{{"analysis_ms",benchmarkClock.nsecsElapsed()/1e6},{"results",int(windowUnderTest.results.size())},{"overlays",int(windowUnderTest.plot->snapshot.curves.size())},
+                     {"cache_open_ms",cacheOpenMs},{"fixture_ports",4},{"fixture_frequency_points",8193},{"fixture_revisions",32}};
+  // Measure result table rebuild with a stable, already-computed data set.
+  std::vector<double> tableTimes;
+  windowUnderTest.refreshResults();
+  for(int i=0;i<10;++i){benchmarkClock.restart();windowUnderTest.refreshResults();QCoreApplication::processEvents();tableTimes.push_back(benchmarkClock.nsecsElapsed()/1e6);}
+  result["result_table_refresh"]=timingSummary(tableTimes);
+  auto original=windowUnderTest.results;bool disabled=false;QJsonArray zooms;
+  QElapsedTimer heartbeatClock;heartbeatClock.start();qint64 last=0,maximumHeartbeatGap=0;QTimer beat;
+  QObject::connect(&beat,&QTimer::timeout,[&]{auto now=heartbeatClock.elapsed();maximumHeartbeatGap=std::max(maximumHeartbeatGap,now-last);last=now;});beat.start(5);
+  for(int i=0;i<3;++i){double l=(i+1)*2e-9,r=l+120e-9;benchmarkClock.restart();windowUnderTest.plot->setView(l,r,80,120);windowUnderTest.zoom(l,r);disabled|=!windowUnderTest.plot->isEnabled();settle(windowUnderTest);zooms.append(benchmarkClock.nsecsElapsed()/1e6);}
+  double zoomStart=0,zoomStop=0;
+  for(int i=0;i<100;++i){zoomStart=i*.01e-9;zoomStop=zoomStart+100e-9;windowUnderTest.plot->setView(zoomStart,zoomStop,85,115);windowUnderTest.zoom(zoomStart,zoomStop);}
+  settle(windowUnderTest);maximumHeartbeatGap=std::max(maximumHeartbeatGap,heartbeatClock.elapsed()-last);beat.stop();result["zoom_ms"]=zooms;result["disabled_during_zoom"]=disabled;result["heartbeat_max_gap_ms"]=double(maximumHeartbeatGap);
+  result["latest_range_retained"]=windowUnderTest.plot->snapshot.viewStart==zoomStart&&windowUnderTest.plot->snapshot.viewStop==zoomStop;
+  result["y_range_retained"]=windowUnderTest.plot->snapshot.viewBottom==85&&windowUnderTest.plot->snapshot.viewTop==115;
+#ifdef SI_NEW_NAVIGATION
+  const auto center=graphArea(windowUnderTest.plot->rect(),windowUnderTest.plot->snapshot).center();
+  QWheelEvent pixelWheel(center,QPointF(windowUnderTest.plot->mapToGlobal(center.toPoint())),
+       QPoint(0,30),QPoint(),Qt::NoButton,Qt::NoModifier,Qt::ScrollUpdate,false);
+  QApplication::sendEvent(windowUnderTest.plot,&pixelWheel);
+  const double pixelSpan=windowUnderTest.plot->snapshot.viewStop-windowUnderTest.plot->snapshot.viewStart;
+  QWheelEvent angleWheel(center,QPointF(windowUnderTest.plot->mapToGlobal(center.toPoint())),
+       QPoint(),QPoint(0,120),Qt::NoButton,Qt::NoModifier,Qt::ScrollUpdate,false);
+  QApplication::sendEvent(windowUnderTest.plot,&angleWheel);
+  const double mouseSpan=windowUnderTest.plot->snapshot.viewStop-windowUnderTest.plot->snapshot.viewStart;
+  result["trackpad_fractional_zoom"]=std::abs(pixelSpan/(zoomStop-zoomStart)-std::pow(.8,.25))<1e-9 &&
+      std::abs(mouseSpan/pixelSpan-.8)<1e-9 &&
+      windowUnderTest.plot->snapshot.viewBottom==85&&windowUnderTest.plot->snapshot.viewTop==115;
+#endif
+  windowUnderTest.plot->resetView();windowUnderTest.plot->repaint();
+#ifdef SI_NEW_NAVIGATION
+  auto renders=windowUnderTest.plot->graphRenderCount();
+#endif
+  std::vector<double> cursorTimes;QElapsedTimer sample;
+  benchmarkClock.restart();
+  for(int i=0;i<30;++i){sample.start();auto p=graphArea(windowUnderTest.plot->rect(),windowUnderTest.plot->snapshot).center()+QPointF(i,0);QMouseEvent e(QEvent::MouseMove,p,p,Qt::NoButton,Qt::NoButton,Qt::NoModifier);QApplication::sendEvent(windowUnderTest.plot,&e);windowUnderTest.plot->repaint();cursorTimes.push_back(sample.nsecsElapsed()/1e6);}
+  result["cursor_30_moves_ms"]=benchmarkClock.nsecsElapsed()/1e6;
+  result["cursor_move_and_paint"]=timingSummary(cursorTimes);
+#ifdef SI_NEW_NAVIGATION
+  result["cursor_graph_renders"]=int(windowUnderTest.plot->graphRenderCount()-renders);
+  windowUnderTest.zoom(0,100e-9);
+  const int selectedRow=windowUnderTest.resultRows.empty()?-1:std::min<int>(2,int(windowUnderTest.resultRows.size())-1);
+  if(selectedRow>=0)windowUnderTest.table->selectRow(selectedRow);settle(windowUnderTest);
+  result["selection_preserved"]=selectedRow>=0&&size_t(selectedRow)<windowUnderTest.resultRows.size()&&windowUnderTest.plot->snapshot.curves.size()==1&&windowUnderTest.plot->snapshot.curves.front().revision==windowUnderTest.results[windowUnderTest.resultRows[size_t(selectedRow)]].revision&&windowUnderTest.plot->snapshot.curves.front().termination==windowUnderTest.results[windowUnderTest.resultRows[size_t(selectedRow)]].termination;
+  windowUnderTest.table->selectAll();settle(windowUnderTest);result["selected_overlay_bounded"]=windowUnderTest.plot->snapshot.curves.size()<=64;
+  auto memo=si::tdrCacheStats();result["cache_misses"]=int(memo.misses);result["cache_hits"]=int(memo.hits);
+#endif
+  bool intact=original.size()==windowUnderTest.results.size();
+  for(size_t i=0;i<original.size();++i)intact&=original[i].worst==windowUnderTest.results[i].worst&&original[i].worstX==windowUnderTest.results[i].worstX&&original[i].status==windowUnderTest.results[i].status;
+  result["statistics_unchanged"]=intact;windowUnderTest.grab().save(folder+"/Navigation.png");
+#ifdef SI_NEW_NAVIGATION
+  checkOverlayAndTable(windowUnderTest,result,benchmarkClock);
 #endif
   result["independent_cache_inputs"]=cacheInputTimings();
   windowUnderTest.dirty=false;return result;
