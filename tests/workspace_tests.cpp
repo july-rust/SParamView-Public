@@ -1791,6 +1791,8 @@ struct WorkspaceProbe {
   using namespace sparamview::preferences;
   const double expected[] = {-10, -3, -20, -20};
   {
+   // Check the fresh widgets before synchronization so loading the model
+   // cannot conceal an incorrect default in a control.
    MainWindow w;
    for (int i=0;i<4;++i) {
     check(si::exactValue(w.limitValues[i]->value(), expected[i]),"Fresh GUI limit mismatch");
@@ -1800,6 +1802,8 @@ struct WorkspaceProbe {
    w.syncSettings();
    const auto saved = settingsJson(w.settings);
    const auto roundtrip = settingsFromJson(saved);
+   // Change one field at a time in an otherwise valid project. The nearest
+   // double above one catches rounding as well as integer truncation.
    const double fractional=std::nextafter(1.,2.);
    for (auto key : {"markers", "performance", "quick", "tdrTerminations"}) {
      auto invalid=saved;
@@ -1811,6 +1815,8 @@ struct WorkspaceProbe {
      try { (void)settingsFromJson(invalid); } catch (const si::Error &) { rejected=true; }
      check(rejected,"Fractional project integer accepted");
    }
+   // Mapping permits -1 for an unassigned port. A conversion failure
+   // must never be silently interpreted as that valid sentinel.
    bool invalidPort=false;
    try { (void)channelFromJson(QJsonObject{{"nearP",fractional}}); }
    catch (const si::Error &) { invalidPort=true; }
