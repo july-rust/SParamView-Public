@@ -17,8 +17,13 @@ def main():
     v147 = root/'docs/qualification/032_14_v147_predecessor.json'
     if v147.is_file():
         expected['releases'].append(json.loads(v147.read_text(encoding='utf-8')))
-    elif os.environ.get('SPARAMVIEW_VERSION') == '1.4.8':
+    elif os.environ.get('SPARAMVIEW_VERSION') in ('1.4.8', '1.4.9'):
         raise RuntimeError('Missing mandatory v1.4.7 predecessor snapshot')
+    v148 = root/'docs/qualification/034_01_v148_predecessor.json'
+    if v148.is_file():
+        expected['releases'].append(json.loads(v148.read_text(encoding='utf-8')))
+    elif os.environ.get('SPARAMVIEW_VERSION') == '1.4.9':
+        raise RuntimeError('Missing mandatory v1.4.8 predecessor snapshot')
     seen = set()
     total = 0
     for entry in expected['releases']:
@@ -42,7 +47,8 @@ def main():
     for version in (('1.4.3', '1.4.4')
                     + (('1.4.5',) if hotfix.is_file() else ())
                     + (('1.4.6',) if v146.is_file() else ())
-                    + (('1.4.7',) if v147.is_file() else ())):
+                    + (('1.4.7',) if v147.is_file() else ())
+                    + (('1.4.8',) if v148.is_file() else ())):
         if publication_needed(repo, version):
             raise RuntimeError('Existing official release must not be republished: '+version)
         print('PASS: existing v'+version+' publication_needed=False (read-only)')

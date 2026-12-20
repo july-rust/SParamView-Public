@@ -1,7 +1,7 @@
-SParamView v1.4.8
+SParamView v1.4.9
 =================
 
-SParamView v1.4.8 is a reference tool for calculating and visualizing Touchstone S-parameter data. Supported S-parameter file versions: Touchstone 1.0/1.1/2.0/2.1. Y/Z/H/G are not automatically converted to S parameters.
+SParamView v1.4.9 is a reference tool for calculating and visualizing Touchstone S-parameter data. Supported S-parameter file versions: Touchstone 1.0/1.1/2.0/2.1. Y/Z/H/G are not automatically converted to S parameters.
 
 IMPORTANT NOTICE
 ----------------
@@ -19,6 +19,8 @@ The title bar shows the currently selected original Touchstone filename (includi
 Hover over the Revision selector for its full source path. Open Project rotates and clears
 the previous project cache/plot/comparison state after successful import; Open Touchstone
 continues to append revisions for comparison.
+
+New in v1.4.9: Improves macOS batch opening and New/Save responsiveness, moves ILD PNG export work off the GUI thread, hardens cache access and avoids overflow during interpolation. COM is archived and excluded from builds and calculations.
 
 New in v1.4.8: Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves Eye CSV and PNG export responsiveness through background serialization/rendering and protected saving without changing the Width/Height formulas.
 
@@ -41,22 +43,22 @@ Windows ZIP layout:
 - The separate Windows QA ZIP contains tests/ and Run_Windows_Verification.cmd for optional full validation.
 - The user ZIP retains the application, optional CLI, runtime, examples, documentation and license.
 
-Packages for v1.4.8: https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.8
+Packages for v1.4.9: https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.9
 Latest published release: https://github.com/july-rust/SParamView-Public/releases/latest
 User guides: https://github.com/july-rust/SParamView-Public/blob/main/docs/README.md
-Release notes: https://github.com/july-rust/SParamView-Public/blob/main/docs/Release_1.4.8.md
+Release notes: https://github.com/july-rust/SParamView-Public/blob/main/docs/Release_1.4.9.md
 
 Supported release targets:
 - Windows x64
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
-For v1.4.8, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
+For v1.4.9, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
 
 Documentation:
 - README_EN.md
 - README_KO.md
-- docs/Release_1.4.8.md
+- docs/Release_1.4.9.md
 - docs/Release_1.4.5.md
 - docs/Release_1.4.4.md
 - docs/Final_Release_1.4.3.md
