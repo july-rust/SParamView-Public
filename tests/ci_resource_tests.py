@@ -1,0 +1,91 @@
+"""Exercise the actual release scope step offline, without building Qt or the app."""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import sys
+import tempfile
+import textwrap
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+WORKFLOW = '.github/workflows/release-3platform.yml'
+SOURCE = (ROOT / WORKFLOW).read_text(encoding='utf-8')
+JOBS = dict(re.findall(r'^  ([\w-]+):\n((?:    .*\n|\n)+)', SOURCE.split('\njobs:\n')[1], re.M))
+PRODUCT = 'src/core.cpp'
+
+
+class ResourceContracts(unittest.TestCase):
+    def scope(self, event, paths, unpublished=False):
+        # Use the checked-in heredoc. Replace only Git and the publication API.
+        step = JOBS['prepare'].split('id: scope\n')[1]
+        program = step.split("python3 - <<'PY'\n")[1].split('\n          PY\n')[0]
+        base = {'ref': 'main', 'sha': 'a' * 40}
+        payload = {'before': base['sha'], 'pull_request': {'base': base}}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            script = root / 'scope.py'
+            script.write_text(textwrap.dedent(program), encoding='utf-8')
+            (root / 'event').write_text(json.dumps(payload), encoding='utf-8')
+            env = dict(GITHUB_REPOSITORY='example/project', SPARAMVIEW_VERSION='1.4.10',
+                       GITHUB_REF='refs/heads/main' if event == 'push' else 'refs/pull/1/merge',
+                       GITHUB_EVENT_NAME=event, GITHUB_EVENT_PATH=str(root / 'event'),
+                       GITHUB_OUTPUT=str(root / 'output'), GITHUB_STEP_SUMMARY=str(root / 'summary'))
+            diff = b''.join(p.encode() + b'\0' for p in paths)
+            with patch.dict(os.environ, env), patch('subprocess.check_output', return_value=diff), \
+                    patch('scripts.publish_release.publication_needed', return_value=unpublished), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                runpy.run_path(str(script))
+            flags = dict(line.split('=') for line in (root / 'output').read_text().splitlines())
+            self.assertEqual(set(flags), {'full_ci', 'rss_ci', 'candidate', 'promote',
+                                          'routing', 'sdk_ci', 'modern'})
+            self.assertLessEqual(set(flags.values()), {'true', 'false'})
+            self.assertEqual(flags.pop('modern'), 'true')
+            return {key for key, value in flags.items() if value == 'true'}
+
+    def test_new_version_builds_once(self):
+        for paths in ([PRODUCT], ['docs/Release_1.4.10.md'], [WORKFLOW]):
+            with self.subTest(paths=paths):
+                self.assertEqual(self.scope('pull_request', paths, True),
+                                 {'full_ci', 'rss_ci', 'candidate'})
+                self.assertEqual(self.scope('push', paths, True), {'promote'})
+
+    def test_published_version(self):
+        for event in ('pull_request', 'push'):
+            for paths, expected in [
+                    (['docs/README.md'], set()),
+                    ([WORKFLOW, 'tests/ci_resource_tests.py'], {'routing'}),
+                    (['.github/workflows/qt-sdk.yml'], {'sdk_ci'}),
+                    ([PRODUCT, WORKFLOW], {'full_ci', 'rss_ci'}),
+                    ([], {'full_ci', 'rss_ci'})]:
+                with self.subTest(event=event, paths=paths):
+                    self.assertEqual(self.scope(event, paths), expected)
+
+    def test_expensive_jobs_are_gated(self):
+        for name in ('windows', 'windows-arm64-native', 'macos-arm64', 'quality', 'audit022-linux-gui'):
+            self.assertRegex(JOBS[name], r"(?m)^    if: needs.prepare.outputs.full_ci == 'true'$")
+        self.assertIn("if: needs.prepare.outputs.rss_ci == 'true'", JOBS['rss-measurement'])
+        self.assertIn("needs.prepare.outputs.candidate == 'true'", JOBS['candidate-qualification'])
+        self.assertIn("needs.prepare.outputs.promote == 'true'", JOBS['release-codeql'])
+        self.assertIn("needs.release-codeql.result == 'success'", JOBS['release'])
+        self.assertIn("needs.prepare.outputs.promote == 'true'", JOBS['release'])
+        self.assertIn('run: python3 scripts/promote_candidate.py', JOBS['release'])
+        self.assertNotRegex(JOBS['release'], r'qt_685_native_build|cmake|build_windows|qt_sdk_reuse')
+
+    def test_sdk_lookup_precedes_native_build(self):
+        for name in ('windows', 'macos-arm64'):
+            job = JOBS[name]
+            lookup = job.split('      - name: Require verified Qt SDK\n')[1].split('\n      - ')[0]
+            self.assertNotRegex(lookup, r'\bif:|continue-on-error')
+            self.assertIn('run: python tests/audit022/qt_sdk_reuse.py', lookup)
+            self.assertLess(job.index('qt_sdk_reuse.py'), job.index('qt_685_native_build.py'))
+            self.assertRegex(job, r'qt_685_native_build\.py .* --sdk-only')
+
+
+if __name__ == '__main__':
+    unittest.main()

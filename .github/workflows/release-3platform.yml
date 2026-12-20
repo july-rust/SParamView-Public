@@ -126,7 +126,8 @@ jobs:
                       reason = 'RSS stress-test and targeted CodeQL diagnostics only; focused RSS matrix and CodeQL analysis cover all changed files'
                   non_docs = {p for p in changed if not is_doc(p)}
                   routing_paths = {'.github/workflows/release-3platform.yml', 'scripts/publish_release.py',
-                                   'scripts/promote_candidate.py', 'tests/promote_candidate_tests.py'}
+                                   'scripts/promote_candidate.py', 'tests/promote_candidate_tests.py',
+                                   'tests/ci_resource_tests.py'}
                   routing = bool(non_docs and non_docs <= routing_paths)
                   sdk_paths = {
                       '.github/workflows/qt-sdk.yml', '.github/workflows/release-3platform.yml',
@@ -205,6 +206,9 @@ jobs:
           assert en and en == ko, 'EN/KO display equations differ'
           print(f'{len(paths)} current documents; {count} tracked relative links; {len(en)} paired display equations')
           PY
+
+      - name: Check CI resource and release routing contracts
+        run: python3 tests/ci_resource_tests.py
 
       - name: Exercise publication and promotion safety gates
         if: steps.scope.outputs.routing == 'true' || steps.scope.outputs.promote == 'true' || steps.scope.outputs.full_ci == 'true'
