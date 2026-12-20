@@ -4,6 +4,7 @@
 #include "../../src/gui/analysis/plot_axis.hpp"
 #include "../gui_responsiveness_03213.hpp"
 #include <QApplication>
+#include <QLabel>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QDir>
@@ -122,6 +123,19 @@ QVariantList paintedAxes(QWidget *plot,int panel) {
   check(axes[1].toDouble()>axes[0].toDouble() &&
         axes[3].toDouble()>axes[2].toDouble(),"Degenerate painted axis");
   return axes;
+}
+void checkReadout(QWidget *plot,const QString &expected) {
+  const auto move=[plot](QPoint pos) {
+    QMouseEvent event(QEvent::MouseMove,QPointF(pos),QPointF(plot->mapToGlobal(pos)),
+                      Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+    QCoreApplication::sendEvent(plot,&event);
+  };
+  move(QPoint(90,68));
+  auto *label=plot->findChild<QLabel *>(QStringLiteral("plotReadout"));
+  check(label && !label->isHidden() && label->text().contains(expected),
+        "Missing analysis readout or wrong unit");
+  move(QPoint(1,1));
+  check(label->isHidden(),"Stale readout outside plot area");
 }
 void sendPlotWheel(QWidget *plot,QPoint pixels,QPoint angles) {
   const QPoint center=plot->rect().center();
@@ -562,6 +576,7 @@ int main(int argc, char **argv) {
     auto *ildPlot=ild->findChild<QWidget *>("ildResultGraph");
     check(ildStart && ildStop && ildPlot,"Missing ILD manual scale controls");
     const auto ildFullAxes=paintedAxes(ildPlot,0);
+    checkReadout(ildPlot,QStringLiteral("ILD "));
     checkBand(ildFullAxes,0,16e9);
     ildStart->setValue(4);ildStop->setValue(12);
     ild->runButton()->click();drain(manager.scheduler());
@@ -930,6 +945,7 @@ int main(int argc, char **argv) {
     auto *icnPlot=icn->findChild<QWidget *>("icnResultGraph");
     check(icnStart && icnStop && icnPlot,"Missing ICN manual scale controls");
     const auto icnFull=paintedAxes(icnPlot,2);
+    checkReadout(icnPlot,QStringLiteral("RMS "));
     checkBand(icnFull,0,8e9);
     icnStart->setValue(1);icnStop->setValue(4);
     icn->runButton()->click();drain(manager.scheduler());
@@ -1197,6 +1213,7 @@ int main(int argc, char **argv) {
     check(paintedAxes(eyeGraph,1)==eyeFull,"Eye manual axes restore failed");
     eyeView->setCurrentIndex(0);
     const auto eyeOverlayAxes=paintedAxes(eyeGraph,0);
+    checkReadout(eyeGraph,QStringLiteral("Vth "));
     auto staticRenders=[&]{return eyeGraph->property("eyeStaticRenderCount").toULongLong();};
     auto paintCount=[&]{return eyeGraph->property("eyePaintCount").toULongLong();};
     const auto initialRenderCount=staticRenders();

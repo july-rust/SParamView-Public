@@ -5,6 +5,7 @@
 #include "../../protected_save_file.hpp"
 #include "gui/analysis/analysis_windows.hpp"
 #include "plot_axis.hpp"
+#include "../../plot_readout.hpp"
 #include <algorithm>
 #include <array>
 #include <QFontMetrics>
@@ -181,6 +182,23 @@ double plotZoomSteps(const QWheelEvent &event) {
       ? event.angleDelta().y() : event.pixelDelta().y();
   return std::clamp(delta/120.0,-4.0,4.0);
 }
+size_t nearestFrequency(const std::vector<double> &xs,double x) {
+  auto it=std::lower_bound(xs.begin(),xs.end(),x);
+  if(it==xs.end()) return xs.size()-1;
+  const size_t k=size_t(it-xs.begin());
+  return k && x-xs[k-1]<=xs[k]-x?k-1:k;
+}
+
+QRectF ildArea(QSize size,int panel) {
+  return {70.,double(24+panel*(size.height()-35)/2),
+          double(std::max(50,size.width()-92)),double(std::max(55,(size.height()-35)/2-35))};
+}
+
+QRectF icnArea(QSize size,int slot,int panels) {
+  const double h=double(size.height())/panels;
+  return {80.,25+h*slot,double(std::max(60,size.width()-100)),std::max(28.,h-45)};
+}
+
 class IldPlotWidget final : public QWidget {
 public:
   explicit IldPlotWidget(QWidget *parent = nullptr) : QWidget(parent) {
@@ -188,13 +206,16 @@ public:
     setMinimumHeight(260);
     setMouseTracking(true);
   }
+  void hideReadout() { readout_.hide(); }
   void setDetailYRange(bool enabled) {
     detailYRange_=enabled;
+    readout_.hide();
     clearPaintedAxes(this);
     update();
   }
   void setData(std::shared_ptr<const si::channel::IldData> data) {
     data_ = std::move(data);
+    readout_.hide();
     clearPaintedAxes(this);
     dragging_=false;
     if(data_ && data_->frequencyHz.size()>1) {
@@ -236,16 +257,19 @@ protected:
       viewTo_=viewFrom_+span;
       update();
     } else {
-      const double t=std::clamp((e->position().x()-70.0)/
-                                std::max(1.0,double(width()-92)),0.0,1.0);
-      const double frequency=viewFrom_+t*(viewTo_-viewFrom_);
+      const auto area=ildArea(size(),0);
+      const auto pos=e->position();
       const auto &xs=data_->frequencyHz;
-      auto it=std::lower_bound(xs.begin(),xs.end(),frequency);
-      const size_t i=it==xs.end()?xs.size()-1:size_t(it-xs.begin());
-      setToolTip(sparamview::ui_language::textFor(this,"%1 GHz | IL %2 dB | fit %3 dB | ILD %4 dB")
-        .arg(xs[i]/1e9,0,'g',8).arg(data_->insertionLossDb[i],0,'g',7)
-        .arg(data_->fittedLossDb[i],0,'g',7)
-        .arg(data_->deviationDb[i],0,'g',7));
+      if(xs.size()<2 || (!area.contains(pos) && !ildArea(size(),1).contains(pos))) {
+        readout_.hide();
+        return;
+      }
+      const double t=(pos.x()-area.left())/area.width();
+      const size_t i=nearestFrequency(xs,viewFrom_+t*(viewTo_-viewFrom_));
+      if(xs[i]<viewFrom_ || xs[i]>viewTo_) { readout_.hide(); return; }
+      readout_.display(pos,QStringLiteral("%1 GHz  [#%2]\nIL %3 dB    Fit %4 dB\nILD %5 dB")
+        .arg(xs[i]/1e9,0,'g',9).arg(i+1).arg(data_->insertionLossDb[i],0,'g',7)
+        .arg(data_->fittedLossDb[i],0,'g',7).arg(data_->deviationDb[i],0,'g',7));
     }
     e->accept();
   }
@@ -271,7 +295,7 @@ protected:
     const auto &d = *data_;
     const double f0 = viewFrom_, f1 = viewTo_;
     if (!(f1 > f0)) return;
-    const int padX = 70, right = 22;
+    const int padX = 70;
     // Find the visible band once and share its bracketing samples across panels.
     const auto first=std::lower_bound(d.frequencyHz.begin(),d.frequencyHz.end(),f0);
     const auto last=std::upper_bound(d.frequencyHz.begin(),d.frequencyHz.end(),f1);
@@ -282,9 +306,7 @@ protected:
     if(property("ildVisibleSampleCount").toULongLong()!=visibleSamples)
       setProperty("ildVisibleSampleCount",visibleSamples);
     for (int panel=0;panel<2;++panel) {
-      QRectF area(padX, 24 + panel*(height()-35)/2,
-                  std::max(50,width()-padX-right),
-                  std::max(55,(height()-35)/2-35));
+      const auto area=ildArea(size(),panel);
       const auto &y0 = panel==0 ? d.insertionLossDb : d.deviationDb;
       detail::PlotBounds bounds;
       // ILD deviation needs its zero reference; raw/fitted IL does not.
@@ -386,6 +408,7 @@ protected:
     }
   }
 private:
+  sparamview::PlotReadout readout_{this};
   bool detailYRange_=false;
   std::shared_ptr<const si::channel::IldData> data_;
   double viewFrom_=0,viewTo_=0,lastX_=0;
@@ -396,21 +419,54 @@ class IcnPlotWidget final : public QWidget {
 public:
   explicit IcnPlotWidget(QWidget *parent=nullptr) : QWidget(parent) {
     setObjectName(QStringLiteral("icnResultGraph"));
+    setMouseTracking(true);
     setMinimumHeight(410);
   }
   void setData(std::shared_ptr<const si::channel::IcnData> data) {
     data_=std::move(data);
+    readout_.hide();
     clearPaintedAxes(this);
     update();
   }
   void setPanel(int selection) {
     panel_=std::clamp(selection,0,3);
+    readout_.hide();
     clearPaintedAxes(this);
     setMinimumHeight(panel_==0?410:245);
     updateGeometry();
     update();
   }
+  void hideReadout() { readout_.hide(); }
 protected:
+  void mouseMoveEvent(QMouseEvent *e) override {
+    const int count=panel_==0?3:1;
+    const auto pos=e->position();
+    if(data_ && data_->frequencyHz.size()>1) {
+      const auto &d=*data_;
+      const auto &xs=d.frequencyHz;
+      for(int slot=0;slot<count;++slot) {
+        const auto area=icnArea(size(),slot,count);
+        if(!area.contains(pos)) continue;
+        const int panel=panel_==0?slot:panel_-1;
+        const double t=(pos.x()-area.left())/area.width();
+        const size_t i=nearestFrequency(xs,xs.front()+t*(xs.back()-xs.front()));
+        QString text=QStringLiteral("%1 GHz  [#%2]").arg(xs[i]/1e9,0,'g',9).arg(i+1);
+        if(panel==0)
+          text+=QStringLiteral("\nNEXT %1 dB\nFEXT %2 dB")
+            .arg(d.nextPowerDb[i],0,'g',7).arg(d.fextPowerDb[i],0,'g',7);
+        else if(panel==1)
+          text+=QStringLiteral("\nNEXT %1 mV²/GHz\nFEXT %2 mV²/GHz")
+            .arg(d.nextDensityV2Hz[i]*1e15,0,'g',7).arg(d.fextDensityV2Hz[i]*1e15,0,'g',7);
+        else
+          text+=QStringLiteral("\nNEXT %1 mV\nFEXT %2 mV\nΣ RMS %3 mV")
+            .arg(d.nextCumulativeRmsV[i]*1000,0,'g',7).arg(d.fextCumulativeRmsV[i]*1000,0,'g',7)
+            .arg(d.totalCumulativeRmsV[i]*1000,0,'g',7);
+        readout_.display(pos,text);
+        return;
+      }
+    }
+    readout_.hide();
+  }
   void paintEvent(QPaintEvent *) override {
     QPainter p(this);
     p.fillRect(rect(),palette().base());
@@ -428,9 +484,7 @@ protected:
     const int panels=panel_==0?3:1;
     for(int slot=0;slot<panels;++slot) {
       const int panel=panel_==0?slot:panel_-1;
-      const double heightPer=double(height())/panels;
-      QRectF area(80,25+heightPer*slot,std::max(60,width()-100),
-                  std::max(28.0,heightPer-45));
+      const auto area=icnArea(size(),slot,panels);
       const int pathOffset=panel==2?3:2;
       const int seriesCount=panel==0 ? 2 : pathOffset+int(d.aggressors.size());
       auto sample=[&](size_t i,int which)->double {
@@ -502,6 +556,7 @@ protected:
     }
   }
 private:
+  sparamview::PlotReadout readout_{this};
   std::shared_ptr<const si::channel::IcnData> data_;
   int panel_=0;
 };
@@ -709,10 +764,11 @@ public:
   void setData(std::shared_ptr<const si::channel::EyeData> data, double thresholdV) {
     data_=std::move(data); thresholdV_=thresholdV;
     staticLayer_=QPixmap(); invalidateLive();
+    readout_.hide();
     clearPaintedAxes(this);
     dragging_=false; zoom_=1; shift_=0; cursor_=-1; update();
   }
-  void setView(int view) { view_=std::clamp(view,0,2); staticLayer_=QPixmap(); invalidateLive(); clearPaintedAxes(this); dragging_=false; zoom_=1;shift_=0;cursor_=-1;update(); }
+  void setView(int view) { readout_.hide(); view_=std::clamp(view,0,2); staticLayer_=QPixmap(); invalidateLive(); clearPaintedAxes(this); dragging_=false; zoom_=1;shift_=0;cursor_=-1;update(); }
   void setMulti(bool multi) {
     if(multi_==multi)return;
     multi_=multi; staticLayer_=QPixmap(); invalidateLive();
@@ -751,15 +807,18 @@ protected:
           std::max(1.,double(width()-100))/zoom_,0.,1.-1/zoom_);
       lastX_=e->position().x();
     }
-    cursor_=std::clamp((e->position().x()-75)/std::max(1.,double(width()-100)),0.,1.);
-    if(data_) {
-      const double xFraction=shift_+cursor_/zoom_;
-      const double xValue=view_==0?2*xFraction
-                         :data_->timeSeconds.empty()?0:
-                           xFraction*data_->timeSeconds.back()*1e12;
-      setToolTip(sparamview::ui_language::textFor(this,QStringLiteral("Cursor: %1 %2; simulated only"))
-        .arg(xValue,0,'g',8).arg(view_==0?QStringLiteral("UI"):QStringLiteral("ps")));
-    }
+    const QRectF area(75,48,std::max(50,width()-100),std::max(50,height()-100));
+    cursor_=-1;
+    if(!dragging_ && data_ && area.contains(e->position())) {
+      cursor_=(e->position().x()-area.left())/area.width();
+      const auto &d=*data_;
+      const double fraction=shift_+cursor_/zoom_;
+      const double x=view_==0?2*fraction:
+        (d.timeSeconds.empty()?0:fraction*d.timeSeconds.back()*1e12);
+      const double step=view_==0?(d.overlayPhaseUI.size()>1?
+        d.overlayPhaseUI[1]-d.overlayPhaseUI[0]:0):d.timeStepSeconds*1e12;
+      showSample(e->position(),x,step);
+    } else readout_.hide();
     lastX_=e->position().x();update();e->accept();
   }
   void mouseReleaseEvent(QMouseEvent *e) override {
@@ -825,6 +884,38 @@ protected:
         <<" paint_ms="<<paintClock.nsecsElapsed()/1e6;
   }
 private:
+  void showSample(QPointF pos,double x,double step) {
+    const auto &d=*data_;
+    const size_t count=view_==0?d.overlayPhaseUI.size():view_==1?
+      std::max(d.transmittedV.size(),d.receivedV.size()):
+      std::max(d.impulse.values.size(),d.unitPulse.values.size());
+    if(!(step>0) || !std::isfinite(x/step) || x<0 || std::round(x/step)>=double(count)) {
+      readout_.hide();
+      return;
+    }
+    const size_t k=size_t(std::round(x/step));
+    QString text=QStringLiteral("SIM  %1 %2").arg(double(k)*step,0,'g',9)
+      .arg(view_==0?QStringLiteral("UI"):QStringLiteral("ps"));
+    if(view_==0) {
+      detail::PlotBounds range;
+      for(const auto &trace:d.overlayV)
+        if(k<trace.size()) range.include(trace[k]*1000);
+      if(!range.valid()) { readout_.hide(); return; }
+      text+=QStringLiteral("\nMin %1 mV    Max %2 mV\nVth %3 mV")
+        .arg(range.low,0,'g',7).arg(range.high,0,'g',7).arg(thresholdV_*1000,0,'g',7);
+    } else {
+      const auto &a=view_==1?d.transmittedV:d.impulse.values;
+      const auto &b=view_==1?d.receivedV:d.unitPulse.values;
+      if(k>=a.size() && k>=b.size()) { readout_.hide(); return; }
+      const auto value=[&](const auto &v) {
+        return k<v.size()?QString::number(v[k]*(view_==1?1000:1), 'g',7):QStringLiteral("N/A");
+      };
+      text+=(view_==1?QStringLiteral("\nTX %1 mV\nRX %2 mV"):
+                       QStringLiteral("\nImpulse %1 [1]\nUnit pulse %2 [1]")).arg(value(a),value(b));
+    }
+    readout_.display(pos,text);
+  }
+  sparamview::PlotReadout readout_{this};
   void drawStaticPlot(QPainter &p) {
     drawEyeStaticPlot(p,snapshot(),size(),[this](int panel,double x0,double x1,double y0,double y1){
       recordPaintedAxes(this,panel,x0,x1,y0,y1);
@@ -2169,6 +2260,7 @@ bool AnalysisWindow::startIldPngExport(const QString &name,ExportCompletion comp
   }
   QElapsedTimer capture;
   capture.start();
+  static_cast<IldPlotWidget *>(ildGraph_)->hideReadout();
   auto image=ildGraph_->grab().toImage();
   if(image.isNull()) {
     exportError_=QStringLiteral("ILD PNG capture failed");
@@ -2550,6 +2642,7 @@ bool AnalysisWindow::saveIcnPng(const QString &name) {
       status_!=si::channel::Status::Warning)) return false;
   if (!safeExport(name)) return false;
   ProtectedSaveFile file(name, context_.protectedPaths);
+  static_cast<IcnPlotWidget *>(icnGraph_)->hideReadout();
   auto image=icnGraph_->grab().toImage();
   image.setText(QStringLiteral("AnalysisMode"),QString::fromStdString(icnResult_->analysisMode));
   image.setText(QStringLiteral("ConfigurationReason"),QString::fromStdString(icnResult_->configurationReason));

@@ -26,13 +26,13 @@ void PlotWidget::rememberView() {
                      snapshot.viewBottom, snapshot.viewTop, snapshot.fitAll});
   if (history.size() > 40) history.erase(history.begin());
 }
-void PlotWidget::invalidateGraph() { graphLayer = {}; update(); }
+void PlotWidget::invalidateGraph() { readout.hide(); graphLayer = {}; update(); }
 bool PlotWidget::graphLayerValid() const {
   return !graphLayer.isNull() && cachedSize == size() && si::exactValue(cachedDpr, devicePixelRatioF()) &&
     si::sameViewBound(cachedAxes.left,snapshot.viewStart) && si::sameViewBound(cachedAxes.right,snapshot.viewStop) &&
     si::sameViewBound(cachedAxes.bottom,snapshot.viewBottom) && si::sameViewBound(cachedAxes.top,snapshot.viewTop);
 }
-void PlotWidget::notifyRange() { update(); settleTimer.start(); }
+void PlotWidget::notifyRange() { readout.hide(); update(); settleTimer.start(); }
 void PlotWidget::resetView() {
   settleTimer.stop();
   snapshot.viewStart = snapshot.viewStop = snapshot.viewBottom = snapshot.viewTop = si::NaN;
@@ -123,10 +123,10 @@ void PlotWidget::mouseMoveEvent(QMouseEvent *e) {
       }
     }
   }
-  if (pointerInside && !snapshot.curves.empty()) {
+  if (!dragging && pointerInside && !snapshot.curves.empty()) {
     auto v=currentView(); double x=v.left+(pointer.x()-box.left())/box.width()*(v.right-v.left);
     double scale=snapshot.metric==si::Metric::TDR?1e9:1e-9;
-    QString text=num(x*scale,5)+(snapshot.metric==si::Metric::TDR?" ns":" GHz");
+    QString text=QString::number(x*scale,'g',9)+(snapshot.metric==si::Metric::TDR?" ns":" GHz");
     if (snapshot.heatmap && snapshot.metric!=si::Metric::TDR) {
       size_t row=std::min(snapshot.curves.size()-1,size_t(std::max(0.,(pointer.y()-box.top())/box.height())*snapshot.curves.size()));
       const auto &curve=snapshot.curves[row];
@@ -137,7 +137,8 @@ void PlotWidget::mouseMoveEvent(QMouseEvent *e) {
         text+="  "+num(values[bin],3)+" dB  ("+(snapshot.margin?QString("cell worst margin"):QString("cell worst value"))+")";
       }
       if(cursorChanged)cursorChanged(text);
-      setToolTip(text);update();return;
+      readout.display(pointer,QString(text).replace("  |  ","\n"));
+      update();return;
     }
     const si::Result *nearest=nullptr; double value=0,distance=1e100;
     for (const auto &c:snapshot.curves) {
@@ -150,11 +151,30 @@ void PlotWidget::mouseMoveEvent(QMouseEvent *e) {
       if (std::abs(py-pointer.y())<distance) { nearest=&c;value=y;distance=std::abs(py-pointer.y()); }
     }
     if (nearest) {
-      text += "  |  " + qs(nearest->channel); if(snapshot.bothDirections) text += nearest->reverse ? " F→N" : " N→F"; text += "  " + num(value,3) + (snapshot.metric==si::Metric::TDR?(snapshot.settings.tdrReflection?" ρ":" Ω"):" dB") + "  (displayed trace)";
+      text += "  |  " + qs(nearest->channel); if(snapshot.bothDirections) text += nearest->reverse ? " F→N" : " N→F"; text += "  " + num(value,3) + (snapshot.metric==si::Metric::TDR?(snapshot.settings.tdrReflection?" ρ":" Ω"):" dB") + "  (linear interpolation)";
       if(snapshot.bothDirections&&(snapshot.metric==si::Metric::RL||snapshot.metric==si::Metric::IL)){auto sameLogical=[&](const si::Result &other){return other.reverse!=nearest->reverse&&other.revision==nearest->revision&&other.channelId==nearest->channelId&&other.aggressorId==nearest->aggressorId&&other.termination==nearest->termination;};auto sample=[&](const si::Result &curve)->double{if(curve.plotX.empty()||x<curve.plotX.front()||x>curve.plotX.back())return si::NaN;auto it=std::lower_bound(curve.plotX.begin(),curve.plotX.end(),x);size_t k=size_t(it-curve.plotX.begin());if(k==0||it==curve.plotX.end()||*it==x)return curve.plotY[std::min(k,curve.plotY.size()-1)];return curve.plotY[k-1]+(curve.plotY[k]-curve.plotY[k-1])*(x-curve.plotX[k-1])/(curve.plotX[k]-curve.plotX[k-1]);};auto other=std::find_if(snapshot.curves.begin(),snapshot.curves.end(),sameLogical);if(other!=snapshot.curves.end()){double paired=sample(*other);if(std::isfinite(paired)&&std::isfinite(value))text += "  |  Δ"+QString(snapshot.metric==si::Metric::IL?"IL ":"RL ")+num(std::abs(value-paired),3)+" dB";}}
     }
     if (cursorChanged) cursorChanged(text);
-    setToolTip(text+"\nWheel: X zoom · Ctrl+wheel: Y zoom · Drag: pan · Shift+drag: box zoom\nHome: fit all · Backspace: previous view");
+    QString detail=QString(text).replace("  |  ","\n");
+    if(nearest) {
+      if(snapshot.metric==si::Metric::TDR) {
+        if(!snapshot.settings.tdrReflection && nearest->targetOhm>0)
+          detail+="\nZ₀ "+num(nearest->targetOhm)+" Ω    ΔZ "+num(value-nearest->targetOhm)+" Ω";
+      } else {
+        const auto &limit=snapshot.settings.limit(snapshot.metric);
+        if(limit.enabled && (limit.points.empty() ||
+            (x>=limit.points.front().first && x<=limit.points.back().first))) {
+          const double threshold=limit.at(x);
+          const double margin=snapshot.metric==si::Metric::IL?value-threshold:threshold-value;
+          if(std::isfinite(margin))
+            detail+="\nLimit "+num(threshold)+" dB    Margin "+num(margin)+" dB";
+        }
+      }
+    }
+    readout.display(pointer,detail);
+  } else {
+    readout.hide();
+    if(cursorChanged) cursorChanged({});
   }
   update();
 }
