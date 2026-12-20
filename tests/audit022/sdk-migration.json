@@ -1,0 +1,26 @@
+{
+  "recipe": {
+    "qt_685_additional_trial.py": "e8e591c7402413fd8469822faa341be09ebabcf60419e2240c55e06b6635add0",
+    "qt_685_native_build.py": "35cecdd7a1c446858e0c18f3c0dab6d3d53b198b61409135ad8354c003d35de5",
+    "qt_685_patch_feasibility.py": "1b33a788b82a1c12982498591f9ef780107f9c9768fc35b6f4e06dbf688adfd0",
+    "qt_685_source_build.py": "16dee2bdb2171623a1a24edbf322b4b1bbef673b015e9ef6a20194fefd47e1e2",
+    "qt_685_svg_bundle_review.py": "da476e0ab2e952f3487fbb70c5a4daa88cbdbd92577199a749e90686e7ca53ac",
+    "qt_sdk_reuse.py": "64a40bf2818d6351629588368749bd9f89eb5eb7dae3a5960851da08ea9bbc21",
+    "qt_security_patch_trial.py": "959ae1c46abe4c30251ea9639b4de18fc6cf03f4acef7164645f20a847bce495",
+    "qt_release_runtime.py": "1b0636c7c0c1cabaa9dc3902419ebf12be93750d848a520ff8919c9d51656e61",
+    "verify_pe_machine.py": "28db86aff9a4d172aa4b370280ec207e779fa3d6aefde1e5e12f0cd2f316ec3f",
+    "qt_svg_prerequisite_0fda81b3.diff": "db44cff3744c5607121a9d81403f856fa55da203a91275d651271717c01dbdaa"
+  },
+  "artifacts": {
+    "windows-x64": [
+      "qt685-windows-x64-3ab1767d15cd386406a85f062460443c5abc37c9ef9f01ca8af4bedd9de9e4e2"
+    ],
+    "windows-arm64": [
+      "qt685-windows-arm64-091cfbc1b81b0b9331274d0cae0a7195bb03b1b7000f5c33529904bcec026a45"
+    ],
+    "macos-arm64": [
+      "qt685-macos-arm64-39dd445302bf3e7bee26831413a3f3cc1ea46e983cc0044e489689051b268ba7",
+      "qt685-macos-arm64-845ebe97a0ff173c7b0e257129f8a226b79093094e84d62527095608b0260959"
+    ]
+  }
+}

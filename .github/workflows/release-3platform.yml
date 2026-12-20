@@ -24,9 +24,9 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       full_ci: ${{ steps.scope.outputs.full_ci }}
+      sdk_ci: ${{ steps.scope.outputs.sdk_ci }}
       rss_ci: ${{ steps.scope.outputs.rss_ci }}
       candidate: ${{ steps.scope.outputs.candidate }}
-      sdk_reuse: ${{ steps.scope.outputs.sdk_reuse }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -119,6 +119,19 @@ jobs:
                       full = False
                       reason = 'RSS stress-test and targeted CodeQL diagnostics only; focused RSS matrix and CodeQL analysis cover all changed files'
                   non_docs = {p for p in changed if not is_doc(p)}
+                  sdk_paths = {
+                      '.github/workflows/qt-sdk.yml', '.github/workflows/release-3platform.yml',
+                      'tests/audit022/qt_sdk_reuse.py', 'tests/audit022/qt_685_native_build.py',
+                      'tests/audit022/sdk-migration.json', 'tests/qt_sdk_reuse_tests.py',
+                      'tests/qt_release_runtime_tests.py',
+                  }
+                  if (event.get('pull_request', {}).get('base', {}).get('ref', os.getenv('GITHUB_REF_NAME')) == 'main'
+                          and '.github/workflows/qt-sdk.yml' in non_docs and non_docs <= sdk_paths
+                          and pathlib.Path('.github/workflows/qt-sdk.yml').is_file()
+                          and not publication_needed(os.environ['GITHUB_REPOSITORY'], os.environ['SPARAMVIEW_VERSION'])):
+                      full = False
+                      rss_ci = False
+                      reason = 'published-version SDK maintenance with native checks in qt-sdk.yml'
                   if changed and not non_docs:
                       if not publication_needed(os.environ['GITHUB_REPOSITORY'], os.environ['SPARAMVIEW_VERSION']):
                           full = False
@@ -140,7 +153,7 @@ jobs:
           print('Full CI:', full, '-', reason)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write('full_ci=' + str(full).lower() + '\n')
-              out.write('sdk_reuse=' + str(published).lower() + '\n')
+              out.write('sdk_ci=' + str(reason.startswith('published-version SDK maintenance')).lower() + '\n')
               out.write('candidate=' + str(candidate).lower() + '\n')
               out.write('rss_ci=' + str(rss_ci).lower() + '\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
@@ -178,7 +191,7 @@ jobs:
           PY
 
       - name: Verify Qt package provenance and workflow routing
-        if: steps.scope.outputs.full_ci == 'true'
+        if: steps.scope.outputs.full_ci == 'true' || steps.scope.outputs.sdk_ci == 'true'
         run: |
           python3 tests/qt_release_runtime_tests.py
           python3 tests/qt_sdk_reuse_tests.py
@@ -552,12 +565,11 @@ jobs:
         run: python -m pip install --disable-pip-version-check pefile==2024.8.26
       - name: Verify Windows deployment routing and single-pass script
         run: ./tests/test_windows_deployment_plan.ps1
-      - name: Find verified main Qt SDK for published-version CI
-        if: needs.prepare.outputs.sdk_reuse == 'true'
+      - name: Require verified Qt SDK
         env:
           GH_TOKEN: ${{ github.token }}
         run: python tests/audit022/qt_sdk_reuse.py ${{ matrix.target }}
-      - name: Build pinned Qt SDK and actual native Windows package
+      - name: Restore pinned Qt SDK and actual native Windows package
         env:
           TARGET: ${{ matrix.target }}
           VS_ARCH: ${{ matrix.native_arch }}
@@ -582,16 +594,6 @@ jobs:
           ./scripts/build_windows.ps1 -QtRoot $sdk -Compiler MSVC -Architecture '${{ matrix.arch }}' -NativeNinja
           python scripts/qt_release_runtime.py record $sdk $evidence 'dist/SParamView-Windows-${{ matrix.arch }}' $env:TARGET
           if ($LASTEXITCODE -ne 0) { throw 'Actual Windows runtime identity failed' }
-
-      - name: Retain newly qualified main SDK
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.QT_SDK_UPLOAD == 'true'
-        uses: actions/upload-artifact@v6
-        with:
-          name: ${{ env.QT_SDK_KEY }}
-          path: ${{ runner.temp }}/qt-reuse/sdk.tar
-          retention-days: 14
-          if-no-files-found: error
-          overwrite: true
 
       - name: Record x64 navigation performance evidence
         if: matrix.arch == 'x64'
@@ -871,12 +873,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Find verified main Qt SDK for published-version CI
-        if: needs.prepare.outputs.sdk_reuse == 'true'
+      - name: Require verified Qt SDK
         env:
           GH_TOKEN: ${{ github.token }}
         run: python tests/audit022/qt_sdk_reuse.py macos-arm64
-      - name: Build pinned Qt SDK and exact corresponding source archive
+      - name: Restore pinned Qt SDK and exact corresponding source archive
         shell: bash
         run: |
           set -euo pipefail
@@ -886,16 +887,6 @@ jobs:
           python3 tests/audit022/qt_685_native_build.py macos-arm64 "$RUNNER_TEMP/qt-release-src" "$evidence" "$RUNNER_TEMP/qt-release-build" "$GITHUB_WORKSPACE" --sdk-only
           python3 scripts/qt_release_runtime.py source "$RUNNER_TEMP/qt-release-src" "$evidence" "$GITHUB_WORKSPACE" "$PWD/SParamView_Qt_6.8.5_Corresponding_Source.tar.gz"
           printf 'QT_ROOT=%s\n' "$RUNNER_TEMP/qt-release-build/sdk" >> "$GITHUB_ENV"
-
-      - name: Retain newly qualified main SDK
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.QT_SDK_UPLOAD == 'true'
-        uses: actions/upload-artifact@v6
-        with:
-          name: ${{ env.QT_SDK_KEY }}
-          path: ${{ runner.temp }}/qt-reuse/sdk.tar
-          retention-days: 14
-          if-no-files-found: error
-          overwrite: true
 
       - name: Configure Apple Silicon build
         shell: bash
@@ -1368,7 +1359,7 @@ jobs:
       !cancelled() && (github.ref == 'refs/heads/main' || github.base_ref == 'main') &&
       (github.event_name == 'schedule' ||
        (needs.prepare.result == 'success' &&
-        (needs.prepare.outputs.full_ci == 'true' || needs.prepare.outputs.rss_ci == 'true')))
+        (needs.prepare.outputs.full_ci == 'true' || needs.prepare.outputs.rss_ci == 'true' || needs.prepare.outputs.sdk_ci == 'true')))
     permissions:
       contents: read
       actions: read

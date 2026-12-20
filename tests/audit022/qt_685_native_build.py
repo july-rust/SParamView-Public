@@ -211,7 +211,9 @@ def build(target, src, out, work, app, sdk_only=False):
         args = ["-DCMAKE_OSX_ARCHITECTURES=arm64", "-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"]
         checked(["xcodebuild", "-version"], work, out, "xcode-version", env)
     checked(["cmake", "--version"], work, out, "cmake-version", env)
-    reuse = sdk_only and os.environ.get("QT_SDK_KEY")
+    reuse = sdk_only
+    if sdk_only and not os.environ.get("QT_SDK_KEY"):
+        raise ValueError("SDK resolver required")
     if reuse:
         import qt_sdk_reuse
         compiler_id = qt_sdk_reuse.identity(out, windows)
@@ -226,7 +228,13 @@ def build(target, src, out, work, app, sdk_only=False):
                     macho(root / "lib" / (name + ".framework") / name, (12, 0))
 
         if qt_sdk_reuse.restore(sdk, out, target, compiler_id, check_arch):
+            if qt_sdk_reuse.producer():
+                for name in qt_sdk_reuse.EVIDENCE[1:]:
+                    shutil.copyfile(out / "upstream" / name, out / name)
+                qt_sdk_reuse.stage(sdk, out, target, compiler_id, check_arch)
             return
+        if not qt_sdk_reuse.build_allowed(target):
+            raise ValueError("SDK missing. Run Qt SDK maintenance on main for " + target)
     configure_qt_base(src, base, sdk, args, env, out, windows)
     checked(["cmake", "--build", base, "--parallel", "2"], work, out, "qtbase-build", env)
     checked(["cmake", "--install", base], work, out, "qtbase-install", env)
