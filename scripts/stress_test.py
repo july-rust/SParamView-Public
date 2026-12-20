@@ -69,7 +69,8 @@ def _darwin_child_exiting(pid):
         query.restype = ctypes.c_int
         info = _DarwinShortInfo()
         size = ctypes.sizeof(info)
-        count = query(pid, _PROC_PIDT_SHORTBSDINFO, 0, ctypes.byref(info), size)
+        # Nonzero arg includes unreaped zombies (XNU proc_pidinfo findzomb).
+        count = query(pid, _PROC_PIDT_SHORTBSDINFO, 1, ctypes.byref(info), size)
     except (OSError, AttributeError):
         return False
     return (count == size and info.pid == pid and info.ppid == os.getpid()

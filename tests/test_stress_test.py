@@ -399,7 +399,7 @@ class StressTestRssTests(unittest.TestCase):
             (pid, parent, 4, 63, False), (pid, parent, 4, -1, False),
         ):
             def query(target, flavor, arg, buffer, size):
-                self.assertEqual((target, flavor, arg, size), (pid, 13, 0, 64))
+                self.assertEqual((target, flavor, arg, size), (pid, 13, 1, 64))
                 words = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_uint32))
                 words[0], words[1], words[8] = child, ppid, flags
                 return count
@@ -447,7 +447,11 @@ class StressTestRssTests(unittest.TestCase):
             while not stress_test._darwin_child_exiting(proc.pid):
                 self.assertLess(time.monotonic(), deadline, "no kernel exit flag before reap")
                 time.sleep(0.001)
-            self.assertEqual(proc.wait(timeout=5), 0)
+            # Replay the stale running snapshot against a real unreaped PID.
+            reason, detail = stress_test._terminal_zero_sample(
+                proc, FakeProcess([], pid=proc.pid), SimpleNamespace(rss=0, vms=0), deadline)
+            self.assertEqual((reason, detail), ("terminal_zero_darwin_inexit", ""))
+            self.assertEqual(proc.returncode, 0)
 
     def test_running_zero_needs_kernel_exit_and_reap(self):
         zero = SimpleNamespace(rss=0, vms=0)
