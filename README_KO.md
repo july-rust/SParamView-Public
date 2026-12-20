@@ -1,6 +1,6 @@
-# SParamView v1.4.8
+# SParamView v1.4.9
 
-[v1.4.8 다운로드](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.8) · [v1.4.8 릴리즈 노트](docs/Release_1.4.8.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [전체 문서](docs/README.md)
+[v1.4.9 다운로드](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.9) · [v1.4.9 릴리즈 노트](docs/Release_1.4.9.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [전체 문서](docs/README.md)
 
 SParamView는 Touchstone S-parameter 데이터를 열고 채널 기준으로 분석하는 C++20 / Qt 6 데스크톱 프로그램입니다.
 
@@ -27,6 +27,11 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 - [전체 변경 이력](docs/Revision_History.md)
 - [개발 이력 (COM 보관)](docs/Channel_Analysis_Development_Plan.md) · [COM 보관 내역](archive/com/README.md)
 - [v1.4.0 개발 이력 및 012_62 마무리](docs/Development_Plan_012_v1.4.0.md)
+
+### v1.4.9 변경 사항
+
+- macOS에서 여러 파일을 열거나 새 프로젝트를 만들 때 저장 확인창의 응답성을 개선했습니다. ILD PNG 내보내기 작업을 백그라운드로 옮기고 캐시 접근 검사와 보간 연산의 오버플로 방지를 강화했습니다. COM은 보관 처리하여 빌드와 계산에서 제외했습니다.
+- [릴리즈 노트](docs/Release_1.4.9.md).
 
 ### v1.4.8 변경 사항
 
@@ -81,9 +86,9 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 
 **적용 범위:** 엔지니어링 참고용입니다. COM은 개발 보류되어 메뉴에 없으며 IEEE/SNIA/MIPI 적합성, 측정 BER, 모든 물리 장치/HiDPI 검증을 보증하지 않습니다.
 
-## 이 소스의 배포 버전 — v1.4.8
+## 이 소스의 배포 버전 — v1.4.9
 
-[**v1.4.8 다운로드 및 체크섬**](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.8) · [릴리즈 노트](docs/Release_1.4.8.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest)
+[**v1.4.9 다운로드 및 체크섬**](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.9) · [릴리즈 노트](docs/Release_1.4.9.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest)
 
 - **v1.3.5:** Mapping CSV v3로 스프레드시트 재저장 시 텍스트 손실을 수정하고 가져오기 성공 안내를 갱신합니다. 별도 프로세스의 시작 오류·치명적 종료·캐시 복구 및 네이티브 GUI 시험을 추가했습니다. v1.3.4의 시작·캐시 보호는 유지합니다.
 - **v1.3.3:** PowerSI 포트 인덱스와 Mixed-Mode 포트 번호를 엄격히 정수 검증하고, Touchstone 포트명과 채널 레이블의 정규식 기반 처리를 선형 파싱으로 변경했습니다. 기존 정상 포트명과 차동 매핑 정책을 유지합니다.
@@ -139,7 +144,7 @@ v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 �
 - CMake
 - Qt 6 개발 패키지: Core, Gui, Widgets, Concurrent
 
-v1.4.8 릴리즈 CI는 v1.4.5에서 사용한 보안 Backport 적용 Qt 6.8.5를 유지합니다.
+v1.4.9 릴리즈 CI는 v1.4.5에서 사용한 보안 Backport 적용 Qt 6.8.5를 유지합니다.
 
 일반적인 CMake 빌드 흐름:
 

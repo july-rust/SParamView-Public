@@ -1,13 +1,13 @@
 # SParamView 사용자 설명서
 
-**적용 기준:** SParamView **v1.4.8**
-**릴리즈 안내:** [v1.4.8 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.8) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [릴리즈 노트](Release_1.4.8.md). Eye 결과를 승인하기 전에 원본 및 Fourier 보간 RX 파형의 선형 범위를 모두 검증하고, CSV/PNG 계산 메타데이터를 일치시키며, Width/Height 계산식을 변경하지 않고 Eye CSV 직렬화 및 PNG 렌더링·저장을 비동기 처리하여 저장 중 GUI 응답성을 개선합니다. 기존 Screenshot의 실제 버전은 보존합니다.
+**적용 기준:** SParamView **v1.4.9**
+**릴리즈 안내:** [v1.4.9 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.9) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [릴리즈 노트](Release_1.4.9.md). Eye 결과를 승인하기 전에 원본 및 Fourier 보간 RX 파형의 선형 범위를 모두 검증하고, CSV/PNG 계산 메타데이터를 일치시키며, Width/Height 계산식을 변경하지 않고 Eye CSV 직렬화 및 PNG 렌더링·저장을 비동기 처리하여 저장 중 GUI 응답성을 개선합니다. 기존 Screenshot의 실제 버전은 보존합니다.
 **지원 플랫폼:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
 v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-12 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리즈 검증 결과에 별도로 기록합니다. 기존 v1.4.7 및 이전 배포 파일은 변경하지 않습니다.
 **문서 갱신:** 2026-12-15 (KST). 버전별 출처가 명시된 화면, 상세 사용법, 구현 수식 및 계산 예시·해석 한계 반영.
 
-[English User Guide](USER_GUIDE_EN.md) | [한국어 README](../README_KO.md) | [v1.4.8 Release Notes](Release_1.4.8.md) | [전체 문서 색인](README.md)
+[English User Guide](USER_GUIDE_EN.md) | [한국어 README](../README_KO.md) | [v1.4.9 Release Notes](Release_1.4.9.md) | [전체 문서 색인](README.md)
 
 ---
 
@@ -43,15 +43,15 @@ GitHub Releases에서 사용 중인 시스템에 맞는 패키지를 선택합�
 
 | 시스템 | 권장 패키지 |
 |---|---|
-| Windows x64 | `SParamView_Windows_x64_v1.4.8.zip` |
-| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.8.zip` |
-| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.8.dmg` 또는 `.zip` |
+| Windows x64 | `SParamView_Windows_x64_v1.4.9.zip` |
+| Windows ARM64 | `SParamView_Windows_ARM64_v1.4.9.zip` |
+| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.4.9.dmg` 또는 `.zip` |
 
 릴리스에는 SHA-256 확인용 파일도 함께 제공됩니다. 다운로드 무결성을 확인하려면 Windows PowerShell에서 `Get-FileHash <파일명> -Algorithm SHA256`, macOS Terminal에서 `shasum -a 256 <파일명>`을 실행한 뒤 릴리스의 `.sha256` 값과 비교할 수 있습니다.
 
 ### 2.2 Windows
 
-ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니다. CLI는 `tools/`에 있습니다. v1.4.8 릴리즈의 테스트 EXE와 검증 명령은 별도 전체 QA ZIP에 포함됩니다. 운영체제의 평판 또는 보안 경고가 표시될 수 있으므로, 다운로드 위치와 파일의 SHA-256을 확인한 뒤 조직의 보안 정책에 따라 실행 여부를 결정하십시오.
+ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니다. CLI는 `tools/`에 있습니다. v1.4.9 릴리즈의 테스트 EXE와 검증 명령은 별도 전체 QA ZIP에 포함됩니다. 운영체제의 평판 또는 보안 경고가 표시될 수 있으므로, 다운로드 위치와 파일의 SHA-256을 확인한 뒤 조직의 보안 정책에 따라 실행 여부를 결정하십시오.
 
 ### 2.3 macOS Apple Silicon
 
@@ -85,7 +85,7 @@ ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니
 
 ### 4.1 상단 바로가기
 
-v1.4.8에는 다음 상단 버튼이 유지됩니다. 위 이미지는 후보 QA 캡처이며, OS, DPI 및 창 크기에 따라 배치가 달라질 수 있습니다.
+v1.4.9에는 다음 상단 버튼이 유지됩니다. 위 이미지는 후보 QA 캡처이며, OS, DPI 및 창 크기에 따라 배치가 달라질 수 있습니다.
 
 - **+ Open Touchstone**: Touchstone 파일 열기
 - **Open Project**: `.siproject` 프로젝트 열기
@@ -567,7 +567,7 @@ SParamView 소스는 MIT License로 배포됩니다. Third-party component와 fo
 
 ## 22. 문서 검증 근거
 
-v1.2.1에서 도입된 과거 기능은 [v1.2.1 릴리스 노트](Release_1.2.1.md)와 다음 소스 자료를 참고했습니다. 이 버전은 [v1.4.8 릴리즈 노트](Release_1.4.8.md), [임시 캐시 정리](Temporary_Cache_Cleanup.md), [변경 이력](Revision_History.md) 및 [v1.4.8 소스](https://github.com/july-rust/SParamView-Public/tree/v1.4.8)를 참고하십시오. 이전 v1.2.4a 검증 기록은 [이전 릴리스 노트](Release_1.2.4a.md)에 보존되어 있습니다.
+v1.2.1에서 도입된 과거 기능은 [v1.2.1 릴리스 노트](Release_1.2.1.md)와 다음 소스 자료를 참고했습니다. 이 버전은 [v1.4.9 릴리즈 노트](Release_1.4.9.md), [임시 캐시 정리](Temporary_Cache_Cleanup.md), [변경 이력](Revision_History.md) 및 [v1.4.9 소스](https://github.com/july-rust/SParamView-Public/tree/v1.4.9)를 참고하십시오. 이전 v1.2.4a 검증 기록은 [이전 릴리스 노트](Release_1.2.4a.md)에 보존되어 있습니다.
 
 - [TDR 초기 축 범위 및 자동 스케일](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/plot.cpp)
 - [그래프 조작 및 초기 화면 복귀](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/navigation.cpp)
@@ -890,7 +890,7 @@ v1.2.0의 기능별 소스 분할은 내부 코드 구조 변경입니다. 사�
 - **수치 데이터 형식:** Hz/kHz/MHz/GHz, RI/MA/DB, Full/Lower/Upper 행렬, 포트 기준 임피던스, 2포트 순서 및 Mixed-Mode 순서 중 구현된 S-파라미터 범위를 지원합니다. P/N 및 Near/Far의 물리적 연결은 원본과 비교해 확인해야 합니다.
 - **포트 이름:** `! Port 1 = J1-A1 NET_P` 및 제조사 확장 `! Port1_J1_A1::NET_P` 주석을 읽습니다. `!.DiffChannels`는 공식 Touchstone 키워드가 아닌 제조사 주석으로, `[Mixed-Mode Order]`와 구별합니다. 포트 인덱스·NET·컴포넌트/핀·극성이 불일치하면 자동 확정하지 않고 수동 확인을 요구합니다.
 - **캐시:** v1.3.0에서 캐시 메타데이터 형식을 변경하여 이전 버전의 빈 포트 이름이 재사용되지 않도록 했습니다. 종료 시 임시 캐시를 안전하게 정리하는 v1.2.5 정책은 유지합니다.
-- **Windows 압축 배포본:** 최상위 EXE는 `SParamView.exe` 하나이며 Qt와 필수 MSVC DLL은 실행파일 옆에 둡니다. CLI는 `tools/si_cli.exe`에 유지합니다. 2장에서 설명한 v1.4.8 릴리즈의 테스트 실행파일(`tests/si_*.exe`)과 `Run_Windows_Verification.cmd`는 별도 전체 QA ZIP에 포함하며 일반 사용자 ZIP에는 포함하지 않습니다.
+- **Windows 압축 배포본:** 최상위 EXE는 `SParamView.exe` 하나이며 Qt와 필수 MSVC DLL은 실행파일 옆에 둡니다. CLI는 `tools/si_cli.exe`에 유지합니다. 2장에서 설명한 v1.4.9 릴리즈의 테스트 실행파일(`tests/si_*.exe`)과 `Run_Windows_Verification.cmd`는 별도 전체 QA ZIP에 포함하며 일반 사용자 ZIP에는 포함하지 않습니다.
 
 규격 출처: [IBIS Touchstone v2.1 공식 문서](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). [v1.3.0 CI 검증](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
 
@@ -928,7 +928,7 @@ Eye CSV 직렬화와 PNG 렌더링·인코딩은 내보낼 수 있는 결과를 
 
 Eye CSV 및 PNG Export는 Core의 `EyeData` 계산 결과를 메타데이터의 기준으로 사용합니다. 두 형식은 Application Version, Algorithm Name/Version, FFT 길이, 원본 Samples/UI와 샘플 간격, Core가 실제 사용한 Fourier 보간 배수, 보간 Samples/UI, 원본/보간 격자 간격, Width 및 교차점 계산 방법, 위상 인지 보간 적용 여부와 지연, 복소 선형 Fallback, 분석 주파수 상한, 원본/보간 RX 최대·최소값, RX 범위 검증 상태 및 기존 Source/Mapping/Revision/Settings Identity를 동일한 공통 키로 기록합니다. 기존 CSV의 `width_resolution_ui`는 이제 **Fourier 보간 격자 간격**을 나타냅니다. 원본 \(1/M\) 격자 간격은 `original_grid_interval_ui`에 별도로 기록하며 기존 `samples_per_ui` 키도 유지합니다.
 
-v1.4.8의 Application Version은 `1.4.8`, Algorithm Name은 `Phase-preserving deterministic NRZ Eye`, Algorithm Version은 `031_02-sub-sample-phase-aware-v1`입니다. Algorithm Version은 수치 Eye 계산 경로를 식별하며 Application Version과는 별개입니다.
+v1.4.9의 Application Version은 `1.4.9`, Algorithm Name은 `Phase-preserving deterministic NRZ Eye`, Algorithm Version은 `031_02-sub-sample-phase-aware-v1`입니다. Algorithm Version은 수치 Eye 계산 경로를 식별하며 Application Version과는 별개입니다.
 
 원본 Samples/UI를 \(M\), Core에서 실제 사용한 보간 배수를 \(K\), Bit Rate를 \(R_b\)라고 하면 다음과 같습니다.
 
@@ -944,3 +944,7 @@ Core는 FFT 길이 32768 이하에서 \(K=32\), FFT 길이 65536에서 \(K=16\)�
 **보간 격자 간격은 최종 Eye Width의 오차 또는 정확도 한계가 아닙니다.** 인접한 세밀 격자에서 계산된 부호 있는 임계값 여유 사이에 선형 보간을 적용해 각 교차점을 추가 보정하므로, 최종 Width가 격자 간격의 정수배로만 제한되지 않습니다. Export에는 실제 계산 경로를 식별할 수 있는 알고리즘 식별자를 기록합니다.
 
 `actual_interpolation_delay_ps`는 위상 인지 보간이 실제 적용된 경우에만 숫자로 기록합니다. 적용된 지연이 0인 경우 숫자 0이며, 적용되지 않은 경우에는 `NOT_APPLIED`로 구분합니다. 검증된 위상 기울기 추정값이 없으면 `phase_slope_delay_ps`는 `NOT_AVAILABLE`입니다. `complex_linear_fallback_used`는 복소 선형 Fallback 사용 여부를 명시합니다. `rx_linear_range_validation_status=PASS`는 원본 RX 파형과 Fourier 보간 RX 파형이 모두 Core 범위 검증을 통과한 경우에만 기록합니다. 이번 메타데이터 추가는 기존 Project 파일 형식이나 기존 수치 데이터 행을 변경하지 않습니다.
+
+## 29. v1.4.9
+
+macOS에서 여러 파일을 열거나 새 프로젝트를 만들 때 저장 확인창의 응답성을 개선했습니다. ILD PNG 내보내기 작업을 백그라운드로 옮기고 캐시 접근 검사와 보간 연산의 오버플로 방지를 강화했습니다. COM은 보관 처리하여 빌드와 계산에서 제외했습니다.

@@ -7,10 +7,10 @@ import subprocess
 import tempfile
 import zipfile
 
-# Exact release gates retained for v1.4.8 package publication.
-ORIGINAL_019_REPLAY_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7', '1.4.8'})
-QT_SOURCE_VERIFIED_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7', '1.4.8'})
-NATIVE_STARTUP_VERIFIED_RELEASES = frozenset({'1.4.6', '1.4.7', '1.4.8'})
+# Exact release gates retained for v1.4.8 and v1.4.9 package publication.
+ORIGINAL_019_REPLAY_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7', '1.4.8', '1.4.9'})
+QT_SOURCE_VERIFIED_RELEASES = frozenset({'1.4.5', '1.4.6', '1.4.7', '1.4.8', '1.4.9'})
+NATIVE_STARTUP_VERIFIED_RELEASES = frozenset({'1.4.6', '1.4.7', '1.4.8', '1.4.9'})
 
 
 def sha(path):
@@ -379,7 +379,7 @@ def require_022_release_qualification(version, receipt_path=None):
     except (KeyError,TypeError,ValueError,OSError) as error:
         raise RuntimeError('022 final qualification incomplete; v1.4.5 publication blocked: '+str(error)) from error
 
-RSS_REQUIRED_RELEASES = frozenset(("1.4.8",))
+RSS_REQUIRED_RELEASES = frozenset(("1.4.8", "1.4.9"))
 RSS_REQUIRED_JOBS = tuple("Stress-test RSS regression (" + runner + ")" for runner in
                           ("ubuntu-latest", "windows-latest", "macos-latest"))
 
