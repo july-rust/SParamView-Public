@@ -1,0 +1,64 @@
+name: Prepare native LibreOffice Calc
+description: Reuse a working installation or install with the native package manager
+runs:
+  using: composite
+  steps:
+    - name: Check installed LibreOffice
+      id: installed
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ "$RUNNER_OS" == macOS ]]; then
+          office=/Applications/LibreOffice.app/Contents/MacOS/soffice
+        else
+          office='/c/Program Files/LibreOffice/program/soffice.exe'
+        fi
+        if [[ -x "$office" ]] && "$office" --version; then
+          echo 'reuse=true' >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Install Windows Calc
+      if: runner.os == 'Windows' && steps.installed.outputs.reuse != 'true'
+      shell: pwsh
+      run: choco install libreoffice-fresh --yes --no-progress --limit-output
+
+    - name: Identify Homebrew installer
+      if: runner.os == 'macOS' && steps.installed.outputs.reuse != 'true'
+      id: cask
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+      run: |
+        set -euo pipefail
+        file=$(brew --cache --cask libreoffice)
+        digest=$(brew info --json=v2 --cask libreoffice | python3 -c 'import json,sys; print(json.load(sys.stdin)["casks"][0]["sha256"])')
+        [[ "$digest" =~ ^[a-f0-9]{64}$ && "$file" == "$(brew --cache)/downloads/"* ]]
+        echo "file=$file" >> "$GITHUB_OUTPUT"
+        echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+    - name: Cache only the macOS installer
+      if: steps.cask.outputs.digest != ''
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.cask.outputs.file }}
+        key: calc-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.cask.outputs.digest }}
+
+    - name: Verify cached installer and install macOS Calc
+      if: steps.cask.outputs.digest != ''
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+        HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        FILE_PATH: ${{ steps.cask.outputs.file }}
+        EXPECTED: ${{ steps.cask.outputs.digest }}
+      run: |
+        set -euo pipefail
+        if [[ -f "$FILE_PATH" ]]; then
+          if [[ "$(shasum -a 256 "$FILE_PATH" | cut -d ' ' -f1)" == "$EXPECTED" ]]; then
+            echo "Verified cached LibreOffice installer"
+          else
+            echo "::warning::Discarding mismatched LibreOffice installer"
+            rm -f -- "$FILE_PATH"
+          fi
+        fi
+        brew install --cask libreoffice

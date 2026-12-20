@@ -28,6 +28,7 @@ jobs:
       rss_ci: ${{ steps.scope.outputs.rss_ci }}
       candidate: ${{ steps.scope.outputs.candidate }}
       promote: ${{ steps.scope.outputs.promote }}
+      calc_ci: ${{ steps.scope.outputs.calc_ci }}
       routing: ${{ steps.scope.outputs.routing }}
       modern: ${{ steps.scope.outputs.modern }}
     steps:
@@ -106,6 +107,8 @@ jobs:
           base = event.get('pull_request', {}).get('base', {}).get('sha') if event_name == 'pull_request' else event.get('before')
           modern = modern_release(os.environ['SPARAMVIEW_VERSION'])
           routing = False
+          calc_paths = {'.github/actions/setup-calc/action.yml', 'tests/run_calc_qualification.py'}
+          changed = set()
           full = True
           reason = 'manual, unknown, product, dependency or CI change'
           rss_paths = {
@@ -128,7 +131,7 @@ jobs:
                   routing_paths = {'.github/workflows/release-3platform.yml', 'scripts/publish_release.py',
                                    'scripts/promote_candidate.py', 'tests/promote_candidate_tests.py',
                                    'tests/ci_resource_tests.py'}
-                  routing = bool(non_docs and non_docs <= routing_paths)
+                  routing = bool(non_docs and non_docs <= (routing_paths | calc_paths))
                   sdk_paths = {
                       '.github/workflows/qt-sdk.yml', '.github/workflows/release-3platform.yml',
                       'tests/audit022/qt_sdk_reuse.py', 'tests/audit022/qt_685_native_build.py',
@@ -167,7 +170,7 @@ jobs:
           print('Candidate verification required:', candidate)
           print('Full CI:', full, '-', reason)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-              for key, flag in [('promote', promote), ('routing', routing), ('modern', modern)]:
+              for key, flag in [('calc_ci', routing and bool(changed & calc_paths)), ('promote', promote), ('routing', routing), ('modern', modern)]:
                   out.write(key + '=' + str(flag).lower() + '\n')
               out.write('full_ci=' + str(full).lower() + '\n')
               out.write('sdk_ci=' + str(reason.startswith('published-version SDK maintenance')).lower() + '\n')
@@ -237,6 +240,48 @@ jobs:
 
       - name: Summary
         run: echo "SParamView v${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
+
+  calc-check:
+    name: Focused Calc qualification (${{ matrix.runner }})
+    needs: prepare
+    if: needs.prepare.outputs.calc_ci == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(github.event_name == 'pull_request' && '["macos-15","windows-2022"]' || '["macos-15"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Prepare LibreOffice
+        timeout-minutes: 8
+        uses: ./.github/actions/setup-calc
+      - name: Build only the Qt-free spreadsheet probe
+        if: github.event_name == 'pull_request'
+        run: |
+          cmake -S . -B probe -DSI_BUILD_GUI=OFF
+          cmake --build probe --config Release --target si_spreadsheet_probe --parallel 3
+      - name: Check native round trip
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          probe=probe/si_spreadsheet_probe
+          if [[ "$RUNNER_OS" == Windows ]]; then probe=probe/Release/si_spreadsheet_probe.exe; fi
+          python tests/run_calc_qualification.py "$probe" calc
+      - uses: actions/upload-artifact@v6
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: calc-${{ runner.os }}
+          path: |
+            calc/results.json
+            calc/*.log
+            calc/*.png
+          retention-days: 7
 
   quality:
     name: Core quality gates
@@ -642,8 +687,8 @@ jobs:
 
       - name: Install LibreOffice for native Windows spreadsheet qualification
         if: matrix.arch == 'x64'
-        continue-on-error: true
-        run: choco install libreoffice-fresh --yes --no-progress --limit-output
+        timeout-minutes: 8
+        uses: ./.github/actions/setup-calc
 
       - name: Inspect native Windows Calc and Excel availability
         if: matrix.arch == 'x64'
@@ -1086,8 +1131,8 @@ jobs:
         run: python3 tests/run_failure_qualification.py build-macos/si_failure_probe build-macos/failure-qualification --platform cocoa
 
       - name: Install LibreOffice for native macOS spreadsheet qualification
-        continue-on-error: true
-        run: brew install --cask libreoffice
+        timeout-minutes: 8
+        uses: ./.github/actions/setup-calc
 
       - name: Inspect native macOS Calc and Excel availability
         run: |

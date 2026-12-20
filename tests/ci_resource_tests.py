@@ -42,7 +42,7 @@ class ResourceContracts(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()):
                 runpy.run_path(str(script))
             flags = dict(line.split('=') for line in (root / 'output').read_text().splitlines())
-            self.assertEqual(set(flags), {'full_ci', 'rss_ci', 'candidate', 'promote',
+            self.assertEqual(set(flags), {'full_ci', 'rss_ci', 'candidate', 'promote', 'calc_ci',
                                           'routing', 'sdk_ci', 'modern'})
             self.assertLessEqual(set(flags.values()), {'true', 'false'})
             self.assertEqual(flags.pop('modern'), 'true')
@@ -65,6 +65,33 @@ class ResourceContracts(unittest.TestCase):
                     ([], {'full_ci', 'rss_ci'})]:
                 with self.subTest(event=event, paths=paths):
                     self.assertEqual(self.scope(event, paths), expected)
+
+    def test_missing_calc_is_unverified_and_blocks_ci(self):
+        script = ROOT / 'tests/run_calc_qualification.py'
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, GITHUB_ACTIONS='true'), \
+                patch('shutil.which', return_value=None), patch.object(Path, 'exists', return_value=False), \
+                patch.object(sys, 'argv', [str(script), str(script), directory]), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as result:
+            runpy.run_path(str(script))
+        self.assertEqual(result.exception.code, 2)
+
+    def test_calc_scope(self):
+        for path in ('.github/actions/setup-calc/action.yml', 'tests/run_calc_qualification.py'):
+            for event in ('pull_request', 'push'):
+                self.assertEqual(self.scope(event, [path, WORKFLOW]), {'routing', 'calc_ci'})
+                self.assertEqual(self.scope(event, [path, PRODUCT]), {'full_ci', 'rss_ci'})
+            self.assertEqual(self.scope('pull_request', [path], True),
+                             {'full_ci', 'rss_ci', 'candidate'})
+        focused = JOBS['calc-check']
+        self.assertIn("if: needs.prepare.outputs.calc_ci == 'true'", focused)
+        self.assertIn('-DSI_BUILD_GUI=OFF', focused)
+        self.assertIn('--target si_spreadsheet_probe', focused)
+        for job in ('windows', 'macos-arm64', 'calc-check'):
+            self.assertEqual(JOBS[job].count('uses: ./.github/actions/setup-calc'), 1)
+            self.assertEqual(JOBS[job].count('tests/run_calc_qualification.py'), 1)
+            self.assertIn('timeout-minutes: 8\n        uses: ./.github/actions/setup-calc', JOBS[job])
+        self.assertNotIn('setup-calc', JOBS['windows-arm64-native'])
+        self.assertNotIn('setup-calc', JOBS['release'])
 
     def test_expensive_jobs_are_gated(self):
         for name in ('windows', 'windows-arm64-native', 'macos-arm64', 'quality', 'audit022-linux-gui'):

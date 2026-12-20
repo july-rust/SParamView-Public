@@ -12,9 +12,20 @@ record={'os':platform.platform(),'source_commit':os.getenv('GITHUB_SHA','local-w
 paths=[a.office,shutil.which('libreoffice'),shutil.which('soffice'),
        r'C:\Program Files\LibreOffice\program\soffice.exe','/Applications/LibreOffice.app/Contents/MacOS/soffice']
 office=next((str(x) for x in paths if x and pathlib.Path(x).exists()),None)
+def finish():
+    report = json.dumps(record, indent=2, ensure_ascii=False)
+    (a.output/'results.json').write_text(report, encoding='utf-8')
+    print(report)
+    if record['status'] == 'FAIL':
+        raise SystemExit(1)
+    if record['status'] != 'PASS' and os.getenv('GITHUB_ACTIONS') == 'true':
+        raise SystemExit(2)
+    raise SystemExit(0)
+
+
 if not office:
     record.update(status='UNVERIFIED',reason='LibreOffice executable unavailable')
-    (a.output/'results.json').write_text(json.dumps(record,indent=2),encoding='utf-8');raise SystemExit(0)
+    finish()
 record['office']=office
 try: record['version']=subprocess.check_output([office,'--version'],timeout=30,text=True).strip()
 except Exception as e: record['version_error']=str(e)
@@ -132,6 +143,4 @@ else:
     record.update(text_cells=len(types),string_cells=types.count(2),formula_cells=types.count(3),control=control_result,comparison_exit=comparison.returncode)
     ok=comparison.returncode==0 and len(types)==128 and all(t==2 for t in types) and 'control_type=3' in control_result and 'control_value=3' in control_result
     record.update(status='PASS' if ok else 'FAIL')
-(a.output/'results.json').write_text(json.dumps(record,indent=2,ensure_ascii=False),encoding='utf-8')
-print(json.dumps(record,indent=2,ensure_ascii=False))
-raise SystemExit(1 if record['status']=='FAIL' else 0)
+finish()
