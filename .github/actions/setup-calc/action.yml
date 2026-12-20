@@ -11,7 +11,7 @@ runs:
         if [[ "$RUNNER_OS" == macOS ]]; then
           office=/Applications/LibreOffice.app/Contents/MacOS/soffice
         else
-          office='/c/Program Files/LibreOffice/program/soffice.exe'
+          office='/c/Program Files/LibreOffice/program/soffice.com'
         fi
         if [[ -x "$office" ]] && "$office" --version; then
           echo 'reuse=true' >> "$GITHUB_OUTPUT"

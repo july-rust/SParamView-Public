@@ -27,7 +27,12 @@ if not office:
     record.update(status='UNVERIFIED',reason='LibreOffice executable unavailable')
     finish()
 record['office']=office
-try: record['version']=subprocess.check_output([office,'--version'],timeout=30,text=True).strip()
+# The Windows GUI launcher can open a modal version dialog. Query its
+# console sibling without changing the executable used for visible Calc.
+version_tool = pathlib.Path(office)
+if platform.system() == 'Windows' and version_tool.name.lower() == 'soffice.exe':
+    version_tool = version_tool.with_suffix('.com')
+try: record['version']=subprocess.check_output([str(version_tool),'--version'],timeout=10,text=True).strip()
 except Exception as e: record['version_error']=str(e)
 profile=a.output/'profile'
 # First-run initialization installs Standard/Module1; do it BEFORE our macro.
