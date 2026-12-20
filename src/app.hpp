@@ -1,4 +1,5 @@
 #pragma once
+#include "plot_readout.hpp"
 #include "si/core.hpp"
 #include "protected_save_file.hpp"
 #include "workers.hpp"
@@ -96,6 +97,7 @@ protected:
 
 private:
   struct View { double left, right, bottom, top; bool fitAll = false; };
+  sparamview::PlotReadout readout{this};
   QPixmap graphLayer;
   View cachedAxes{}, cachedView{};
   QSize cachedSize;

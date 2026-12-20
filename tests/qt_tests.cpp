@@ -590,7 +590,11 @@ int main(int argc, char **argv) {
     QApplication::sendEvent(&navigation,&cellMove);
     expect(cellText.contains("row-two") && cellText.contains("-32.000") && cellText.contains("cell worst"),
            "Heatmap cursor reports the pointed row and bucket value");
+    auto *readout=navigation.findChild<QLabel *>(QStringLiteral("plotReadout"));
+    expect(readout && !readout->isHidden() && readout->text().contains("-32.000"),
+           "Heatmap value appears immediately over the graph");
     wheel(Qt::ControlModifier);
+    expect(readout->isHidden(),"Zoom cleared the previous cursor value");
     expect(std::isnan(navigation.snapshot.viewBottom),"Heatmap wheel preserves categorical Y rows");
 
     std::cout << "PASS " << checks
