@@ -121,6 +121,28 @@ def _missing_child_exit(proc, exc, deadline):
     return None
 
 
+def _darwin_disappeared_task(process, pid, deadline):
+    """One adjacent task lookup for a running, identity-checked empty snapshot.
+
+    Both 033_18 failures showed memory_info disappearance on the next
+    scheduler turn. Do not poll/reap here or use a later return code as
+    evidence. A readable task, even another zero, is inconclusive.
+    """
+    if deadline is not None and time.monotonic() >= deadline:
+        return None
+    time.sleep(0)  # Same yield as the dense sampler, independent of its interval.
+    if deadline is not None and time.monotonic() >= deadline:
+        return None
+    try:
+        process.memory_info()
+    except psutil.NoSuchProcess as exc:
+        if exc.pid == pid and _kernel_exit_witness(pid) == "darwin_esrch":
+            return "darwin_task_gone_esrch"
+    except psutil.Error:
+        return None  # The caller records the unresolved zero as a failure.
+    return None
+
+
 def _terminal_zero_sample(proc, process, memory, deadline):
     """Never count zero bytes. Require both terminal evidence and child reap."""
     vms = getattr(memory, "vms", None)
@@ -144,6 +166,8 @@ def _terminal_zero_sample(proc, process, memory, deadline):
             witness = "darwin_inexit"
         else:
             witness = _kernel_exit_witness(proc.pid)
+        if not witness and sys.platform == "darwin" and status == psutil.STATUS_RUNNING:
+            witness = _darwin_disappeared_task(process, proc.pid, deadline)
         if not witness:
             return None, "VMS=0; nonterminal status=" + str(status)
         reason += "_" + witness
