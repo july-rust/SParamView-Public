@@ -162,7 +162,7 @@ def smoke_windows_candidate(folder, version, arch, evidence):
         for name in ('LOCALAPPDATA','APPDATA','USERPROFILE'):
             Path(env[name]).mkdir()
         startup = None
-        if version in NATIVE_STARTUP_VERIFIED_RELEASES:
+        if (version in NATIVE_STARTUP_VERIFIED_RELEASES or modern_release(version)):
             from startup_windows import qualify
             startup = qualify(root/'SParamView.exe', env, evidence, version, 5 if arch == 'x64' else 2)
         command = [str(root/'SParamView.exe'), '--selftest', str(root/'examples'), str(evidence/'selftest')]
@@ -415,7 +415,12 @@ def rss_workflow_head(commit, verify_candidate):
         raise RuntimeError("Cannot establish RSS candidate head identity") from error
 
 
-def main(*, verify_candidate=False):
+def modern_release(version):
+    """Keep all gates enabled from v1.4.8 onward, including letter suffixes."""
+    return tuple(map(int, version.rstrip('abcdefghijklmnopqrstuvwxyz').split('.'))) >= (1, 4, 8)
+
+
+def main(*, verify_candidate=False, promotion=None):
     version, commit, repo = (os.environ[k] for k in
                              ('SPARAMVIEW_VERSION', 'GITHUB_SHA', 'GITHUB_REPOSITORY'))
     if verify_candidate:
@@ -451,27 +456,38 @@ def main(*, verify_candidate=False):
     if existing and not ref:
         raise RuntimeError('Existing draft has no pinned tag; manual inspection required')
 
-    jobs = api(f'{endpoint}/actions/runs/{os.environ["GITHUB_RUN_ID"]}/jobs?per_page=100')['jobs']
+    build = promotion['build_commit'] if promotion else commit
+    build_run = str(promotion['run_id']) if promotion else os.environ['GITHUB_RUN_ID']
+    jobs = api(f'{endpoint}/actions/runs/{build_run}/jobs?per_page=100')['jobs']
     required = ['Version and release consistency', 'Core quality gates', 'Windows x64',
                 'Windows ARM64', 'Native Windows ARM64 packaged-binary gate', 'macOS Apple Silicon arm64']
-    if version in ORIGINAL_019_REPLAY_RELEASES:
+    if (version in ORIGINAL_019_REPLAY_RELEASES or modern_release(version)):
         required.append('Original 019 Linux GUI and export replay')
     gates = {}
+    if promotion:
+        required.extend(['Release CodeQL / CodeQL (' + lang + ')' for lang in ('actions', 'python', 'c-cpp')])
+        required.append(f'v{version} read-only candidate package qualification')
     for name in required:
         matching = [job for job in jobs if job['name'] == name]
         if len(matching) != 1 or matching[0]['conclusion'] != 'success':
             raise RuntimeError('Required gate did not succeed: ' + name)
+        if promotion and (matching[0]['status'] != 'completed'
+                          or matching[0]['run_attempt'] != promotion['attempt']
+                          or matching[0]['run_id'] != promotion['run_id']
+                          or matching[0]['head_sha'] != promotion['head_sha']):
+            raise RuntimeError('Candidate job identity mismatch: ' + name)
         gates[name] = dict(conclusion='success', url=matching[0]['html_url'])
 
-    if version in RSS_REQUIRED_RELEASES and not ci_only_maintenance:
+    if (version in RSS_REQUIRED_RELEASES or modern_release(version)) and not ci_only_maintenance:
         try:
-            run_id = int(os.environ["GITHUB_RUN_ID"])
-            run_attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+            run_id = int(build_run)
+            run_attempt = promotion["attempt"] if promotion else int(os.environ["GITHUB_RUN_ATTEMPT"])
             if run_id <= 0 or run_attempt <= 0:
                 raise ValueError("invalid run identity")
         except (KeyError, ValueError) as error:
             raise RuntimeError("Cannot establish RSS workflow run identity") from error
-        gates.update(require_rss_gates(jobs, run_id, rss_workflow_head(commit, verify_candidate),
+        head = promotion["head_sha"] if promotion else rss_workflow_head(commit, verify_candidate)
+        gates.update(require_rss_gates(jobs, run_id, head,
                                       run_attempt))
 
     if ci_only_maintenance:
@@ -480,14 +496,14 @@ def main(*, verify_candidate=False):
         return
 
     output = Path('release-assets')
-    output.mkdir(exist_ok=True)
-    if version in QT_SOURCE_VERIFIED_RELEASES:
+    output.mkdir(exist_ok=False)
+    if (version in QT_SOURCE_VERIFIED_RELEASES or modern_release(version)):
         from qt_release_runtime import DIFFS, SOURCE_NAME, verify_zip
         source = Path('package/macos') / SOURCE_NAME
         source_receipt = json.loads(source.with_name(SOURCE_NAME+'.json').read_text(encoding='utf-8'))
         if (source_receipt.get('source_diff_sha256_normalized') != DIFFS
-                or source_receipt.get('commit') != commit
-                or source_receipt.get('run_id') != os.environ['GITHUB_RUN_ID']
+                or source_receipt.get('commit') != build
+                or source_receipt.get('run_id') != build_run
                 or source_receipt.get('name') != SOURCE_NAME
                 or source_receipt.get('sha256') != sha(source)
                 or source_receipt.get('bytes') != source.stat().st_size):
@@ -497,16 +513,16 @@ def main(*, verify_candidate=False):
         shutil.copyfile(source.with_name(SOURCE_NAME+'.json'), output/(SOURCE_NAME+'.json'))
     for arch in ('x64', 'ARM64'):
         folder = Path('package/windows-' + arch.lower())
-        user, qa = verify_windows_candidate(folder, version, commit, arch)
-        if version in QT_SOURCE_VERIFIED_RELEASES:
+        user, qa = verify_windows_candidate(folder, version, build, arch)
+        if (version in QT_SOURCE_VERIFIED_RELEASES or modern_release(version)):
             for package in (user, qa):
-                verify_zip(package, 'windows-'+arch.lower(), commit, os.environ['GITHUB_RUN_ID'])
+                verify_zip(package, 'windows-'+arch.lower(), build, build_run)
         evidence_root = Path('package/evidence')
         receipts = [json.loads(p.read_text(encoding='utf-8')) for p in evidence_root.rglob('user-package-smoke.json')]
         matching = [r for r in receipts if r.get('platform') == arch]
-        if len(matching) != 1 or matching[0].get('commit') != commit or matching[0].get('version') != version or matching[0].get('sha256') != sha(user) or matching[0].get('exit') != 0:
+        if len(matching) != 1 or matching[0].get('commit') != build or matching[0].get('version') != version or matching[0].get('sha256') != sha(user) or matching[0].get('exit') != 0:
             raise RuntimeError('Missing exact user ZIP native execution receipt: '+arch)
-        if version in NATIVE_STARTUP_VERIFIED_RELEASES:
+        if (version in NATIVE_STARTUP_VERIFIED_RELEASES or modern_release(version)):
             trials = matching[0].get('interactive_startup', [])
             expected_trials = 5 if arch == 'x64' else 2
             if len(trials) != expected_trials or any(r.get('visible_responsive') is not True or r.get('exit') != 0 for r in trials):
@@ -519,7 +535,7 @@ def main(*, verify_candidate=False):
     if len(mac_receipts) != 1:
         raise RuntimeError('Missing unique macOS ZIP/DMG native execution receipt')
     mac = json.loads(mac_receipts[0].read_text(encoding='utf-8'))
-    check_provenance(mac, version, commit)
+    check_provenance(mac, version, build)
     if mac.get('machine') != 'arm64' or mac.get('zip_exit') != 0 or mac.get('dmg_exit') != 0:
         raise RuntimeError('macOS ZIP/DMG native execution failed')
     for extension in ('zip', 'dmg'):
@@ -530,9 +546,9 @@ def main(*, verify_candidate=False):
             raise RuntimeError('macOS package receipt mismatch: '+name)
         shutil.copyfile(source, output/name)
     with zipfile.ZipFile(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip') as archive:
-        check_provenance(json.loads(archive.read('SParamView.app/Contents/Resources/build-provenance.json')), version, commit)
-    if version in QT_SOURCE_VERIFIED_RELEASES:
-        verify_zip(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip', 'macos-arm64', commit, os.environ['GITHUB_RUN_ID'])
+        check_provenance(json.loads(archive.read('SParamView.app/Contents/Resources/build-provenance.json')), version, build)
+    if (version in QT_SOURCE_VERIFIED_RELEASES or modern_release(version)):
+        verify_zip(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip', 'macos-arm64', build, build_run)
     for language in ('EN', 'KO'):
         shutil.copyfile(f'docs/USER_GUIDE_{language}.md', output/f'SParamView_User_Guide_{language}_v{version}.md')
     shutil.copyfile('README_FIRST.txt', output/f'README_FIRST_v{version}.txt')
@@ -550,6 +566,14 @@ def main(*, verify_candidate=False):
                                'Automated GUI tests do not establish physical display or instrument acceptance',
                                'COM archived and excluded from calculation. Generic ILD/ICN and simulated NRZ Eye are engineering references, not compliance or measured BER',
                                'Private S36P final-package workflows, exhaustive HiDPI, long-duration memory and runtime localization inventory not certified'])
+    if verify_candidate:
+        event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text(encoding='utf-8'))
+        status.update(pull_request=event['pull_request']['number'], head_sha=head,
+                      run_attempt=int(os.environ['GITHUB_RUN_ATTEMPT']))
+    if promotion:
+        if hashes != promotion['asset_sha256']:
+            raise RuntimeError('Release files differ from qualified candidate')
+        status['candidate'] = {k: v for k, v in promotion.items() if k != 'asset_sha256'}
     status_path = output/f'SParamView_v{version}_Release_Status_FINAL.json'
     status_path.write_text(json.dumps(status, indent=2)+'\n', encoding='utf-8')
     for path in list(output.iterdir()):
