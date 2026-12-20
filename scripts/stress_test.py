@@ -1,6 +1,7 @@
 """Generate actual S-parameter ASCII bytes, import/cache-read, and record RSS."""
 
 import argparse
+import ctypes
 import json
 import math
 import os
@@ -42,6 +43,38 @@ def _linux_exiting_child(stat, pid):
         return False
     return (fields[1] == str(os.getpid()).encode() and fields[17] == b"1"
             and bool(int(fields[6]) & 0x00000004))  # linux/sched.h PF_EXITING
+
+
+# Darwin <sys/proc_info.h>, proc_bsdshortinfo. XNU proc_pidshortbsdinfo
+# reports P_LEXIT independently of p_stat, which can still be SRUN.
+_PROC_PIDT_SHORTBSDINFO = 13
+_PROC_FLAG_INEXIT = 0x4
+
+
+class _DarwinShortInfo(ctypes.Structure):
+    _fields_ = [
+        ("pid", ctypes.c_uint32), ("ppid", ctypes.c_uint32),
+        ("pgid", ctypes.c_uint32), ("status", ctypes.c_uint32),
+        ("comm", ctypes.c_char * 16), ("flags", ctypes.c_uint32),
+        ("credentials_and_reserved", ctypes.c_uint32 * 7),
+    ]
+
+
+def _darwin_child_exiting(pid):
+    """Take one snapshot before reap. A missing or short record proves nothing."""
+    try:
+        query = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidinfo
+        query.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.c_uint64,
+                          ctypes.c_void_p, ctypes.c_int)
+        query.restype = ctypes.c_int
+        info = _DarwinShortInfo()
+        size = ctypes.sizeof(info)
+        # Nonzero arg includes unreaped zombies (XNU proc_pidinfo findzomb).
+        count = query(pid, _PROC_PIDT_SHORTBSDINFO, 1, ctypes.byref(info), size)
+    except (OSError, AttributeError):
+        return False
+    return (count == size and info.pid == pid and info.ppid == os.getpid()
+            and bool(info.flags & _PROC_FLAG_INEXIT))
 
 
 def _kernel_exit_witness(pid):
@@ -104,7 +137,13 @@ def _terminal_zero_sample(proc, process, memory, deadline):
         return None, "VMS=0; zombie identity not established"
     reason = "terminal_zero"
     if status != psutil.STATUS_ZOMBIE:
-        witness = _kernel_exit_witness(proc.pid)
+        # 033_18: an empty task can still have a process group. Check the
+        # exit flag first, then the existing disappearance witness. Never
+        # wait for a live zero to become explainable by a later normal exit.
+        if sys.platform == "darwin" and _darwin_child_exiting(proc.pid):
+            witness = "darwin_inexit"
+        else:
+            witness = _kernel_exit_witness(proc.pid)
         if not witness:
             return None, "VMS=0; nonterminal status=" + str(status)
         reason += "_" + witness

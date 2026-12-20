@@ -1,5 +1,6 @@
 """Regression tests for stress_test.py RSS measurement integrity."""
 
+import ctypes
 import hashlib
 import json
 import os
@@ -90,12 +91,13 @@ class FakeProcess:
 
 class StressTestRssTests(unittest.TestCase):
     def run_fake(self, proc, ps_process=None, process_side_effect=None, system="Darwin",
-                 witness=None):
+                 witness=None, darwin_exiting=False):
         process_factory = mock.Mock(return_value=ps_process)
         if process_side_effect is not None:
             process_factory.side_effect = process_side_effect
         with (
             mock.patch.object(stress_test, "_kernel_exit_witness", return_value=witness),
+            mock.patch.object(stress_test, "_darwin_child_exiting", return_value=darwin_exiting),
             mock.patch.object(stress_test.platform, "system", return_value=system),
             mock.patch.object(stress_test.subprocess, "Popen", return_value=proc),
             mock.patch.object(stress_test.psutil, "Process", process_factory),
@@ -388,6 +390,68 @@ class StressTestRssTests(unittest.TestCase):
             lookup.side_effect = ProcessLookupError()
             self.assertEqual(stress_test._kernel_exit_witness(12345), "darwin_esrch")
             lookup.assert_called_with(12345)
+
+    def test_darwin_short_info_requires_complete_exiting_direct_child(self):
+        pid, parent = 12345, os.getpid()
+        for child, ppid, flags, count, expected in (
+            (pid, parent, 0x14, 64, True), (pid, parent, 0x10, 64, False),
+            (pid + 1, parent, 4, 64, False), (pid, parent + 1, 4, 64, False),
+            (pid, parent, 4, 63, False), (pid, parent, 4, -1, False),
+        ):
+            def query(target, flavor, arg, buffer, size):
+                self.assertEqual((target, flavor, arg, size), (pid, 13, 1, 64))
+                words = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_uint32))
+                words[0], words[1], words[8] = child, ppid, flags
+                return count
+
+            with self.subTest(child=child, ppid=ppid, flags=flags, count=count), \
+                 mock.patch.object(ctypes, "CDLL") as lib:
+                lib.return_value.proc_pidinfo.side_effect = query
+                self.assertEqual(stress_test._darwin_child_exiting(pid), expected)
+        with mock.patch.object(ctypes, "CDLL", side_effect=OSError()):
+            self.assertFalse(stress_test._darwin_child_exiting(pid))
+
+    def test_darwin_running_empty_task_before_esrch(self):
+        zero = SimpleNamespace(rss=0, vms=0)
+        for exiting, reaped, prior, expected in (
+            (True, True, [250], "success"), (False, True, [250], "partial"),
+            (True, False, [250], "partial"), (True, True, [], "unavailable"),
+            (True, True, [250, -1], "partial"),
+        ):
+            with (
+                self.subTest(exiting=exiting, reaped=reaped, prior=prior),
+                mock.patch.object(sys, "platform", "darwin"),
+            ):
+                proc = FakePopen([None] * (len(prior) + 3) + [0])
+                process = FakeProcess(prior + [zero, psutil.NoSuchProcess(proc.pid)])
+                if not reaped:
+                    proc.wait = mock.Mock(side_effect=subprocess.TimeoutExpired("child", 0.25))
+                result, _ = self.run_fake(proc, process, darwin_exiting=exiting)
+                self.assertEqual(result["rss_measurement_status"], expected)
+                self.assertEqual(result["overall_success"], expected == "success")
+                self.assertEqual(result["rss_valid_sample_count"], int(bool(prior)))
+                self.assertEqual(result["peak_rss_bytes"], 250 if prior else None)
+                if exiting and reaped:
+                    self.assertEqual(result["rss_exit_race_reasons"], {"terminal_zero_darwin_inexit": 1})
+                else:
+                    self.assertGreater(result["rss_failed_sample_count"], 0)
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires Darwin libproc")
+    def test_darwin_native_exit_flag_before_reap(self):
+        with subprocess.Popen([sys.executable, "-S", "-c", "import sys; sys.stdin.readline()"],
+                              stdin=subprocess.PIPE) as proc:
+            self.assertFalse(stress_test._darwin_child_exiting(proc.pid))
+            proc.stdin.write(b"\n")
+            proc.stdin.flush()
+            deadline = time.monotonic() + 5
+            while not stress_test._darwin_child_exiting(proc.pid):
+                self.assertLess(time.monotonic(), deadline, "no kernel exit flag before reap")
+                time.sleep(0.001)
+            # Replay the stale running snapshot against a real unreaped PID.
+            reason, detail = stress_test._terminal_zero_sample(
+                proc, FakeProcess([], pid=proc.pid), SimpleNamespace(rss=0, vms=0), deadline)
+            self.assertEqual((reason, detail), ("terminal_zero_darwin_inexit", ""))
+            self.assertEqual(proc.returncode, 0)
 
     def test_running_zero_needs_kernel_exit_and_reap(self):
         zero = SimpleNamespace(rss=0, vms=0)
