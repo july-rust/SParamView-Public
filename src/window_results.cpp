@@ -1,3 +1,5 @@
+#include "window_internal.hpp"
+
 namespace {
 // Construct presentation data before inserting items into the table model.
 QString resultPresentationTooltip(const si::Result &r,sparamview::ui_language::Language language) {

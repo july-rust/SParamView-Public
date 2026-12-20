@@ -9,8 +9,12 @@ set(SPARAMVIEW_CORE_PARTITIONS
     src/core_common.cpp src/touchstone.cpp src/cache.cpp src/mapping.cpp
     src/termination.cpp src/trace.cpp src/tdr.cpp src/analysis.cpp
     src/jobs.cpp src/export.cpp)
-set_source_files_properties(${SPARAMVIEW_CORE_PARTITIONS} PROPERTIES HEADER_FILE_ONLY TRUE)
 add_library(si_core src/core.cpp ${SPARAMVIEW_CORE_PARTITIONS})
+# Keep direct compiler replays and the analyzer on the same source list.
+get_target_property(core_sources si_core SOURCES)
+list(JOIN core_sources "\n" core_source_lines)
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/core-sources.txt"
+     CONTENT "@core_source_lines@\n" @ONLY)
 target_include_directories(si_core PUBLIC include)
 if(MSVC)
   target_compile_options(si_core PUBLIC /utf-8 /W4)
@@ -26,6 +30,8 @@ target_link_libraries(si_core PUBLIC Threads::Threads)
 add_executable(si_cli src/cli.cpp)
 target_link_libraries(si_cli PRIVATE si_core)
 enable_testing()
+add_test(NAME independent_translation_units
+         COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckIncludes.cmake")
 # 012_03: independent, Qt-free v1.4.0 shared channel-analysis Core.
 add_library(si_channel_analysis src/channel_analysis/common.cpp
                                 src/channel_analysis/ild.cpp
@@ -167,15 +173,21 @@ if(SI_BUILD_GUI)
       src/window_ui.cpp src/window_workspace.cpp src/window_mapping.cpp
       src/window_analysis.cpp src/window_results.cpp src/window_plot_controller.cpp
       src/window_project.cpp src/window_export.cpp src/window_validation.cpp)
-  set_source_files_properties(${SPARAMVIEW_WINDOW_PARTITIONS} PROPERTIES HEADER_FILE_ONLY TRUE)
+  # Compile MainWindow once for the application, probe and five GUI tests.
+  # Qualification-only hooks stay in main.cpp on the probe target.
+  add_library(si_window OBJECT src/window.cpp ${SPARAMVIEW_WINDOW_PARTITIONS})
+  target_link_libraries(si_window PRIVATE si_core si_qt_workers si_analysis_gui Qt6::Widgets)
+  if(MINGW)
+    target_compile_options(si_window PRIVATE -fstack-protector-strong)
+  endif()
   set(SPARAMVIEW_SOURCES
-      src/main.cpp src/window.cpp ${SPARAMVIEW_WINDOW_PARTITIONS}
+      src/main.cpp
       src/plot.cpp src/report.cpp src/theme.cpp assets/checkbox.qrc src/navigation.cpp assets/SParamView.qrc)
   if(WIN32)
     list(APPEND SPARAMVIEW_SOURCES assets/SParamView.rc)
   endif()
   qt_add_executable(SParamView ${SPARAMVIEW_SOURCES})
-  target_link_libraries(SParamView PRIVATE si_core si_qt_workers si_analysis_gui Qt6::Widgets)
+  target_link_libraries(SParamView PRIVATE si_window si_core si_qt_workers si_analysis_gui Qt6::Widgets)
   add_custom_command(TARGET SParamView POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:SParamView>/fonts"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SPARAMVIEW_JP_FONT}" "$<TARGET_FILE_DIR:SParamView>/fonts/")
@@ -183,7 +195,7 @@ if(SI_BUILD_GUI)
   qt_add_executable(si_failure_probe ${SPARAMVIEW_SOURCES})
   set_target_properties(si_failure_probe PROPERTIES WIN32_EXECUTABLE FALSE)
   target_compile_definitions(si_failure_probe PRIVATE SPARAMVIEW_QUALIFICATION_BUILD=1)
-  target_link_libraries(si_failure_probe PRIVATE si_core si_qt_workers si_analysis_gui Qt6::Widgets)
+  target_link_libraries(si_failure_probe PRIVATE si_window si_core si_qt_workers si_analysis_gui Qt6::Widgets)
   install(TARGETS si_failure_probe RUNTIME DESTINATION tests)
 
   # Compile standalone historical qualification probes for CodeQL. Keep them
@@ -207,7 +219,7 @@ if(SI_BUILD_GUI)
   # Compile the Windows-only short-write fallback path on Linux for CodeQL.
   # This static-only target exercises the test macro without running the probe.
   add_library(si_codeql_windows_short_write_sources OBJECT EXCLUDE_FROM_ALL
-    src/core.cpp
+    src/mapping.cpp
     tests/file_preservation_020_short_write.cpp)
   target_include_directories(si_codeql_windows_short_write_sources PRIVATE src include tests)
   target_compile_definitions(si_codeql_windows_short_write_sources PRIVATE SI_020_MAPPING_SHORT_WRITE_TEST=1)
@@ -255,13 +267,13 @@ target_link_libraries(si_mapping_policy_tests PRIVATE si_core)
 add_test(NAME mapping_confirmation_policy COMMAND si_mapping_policy_tests)
 install(TARGETS si_mapping_policy_tests RUNTIME DESTINATION tests)
 if(SI_BUILD_GUI)
-  add_executable(si_header_ui_tests tests/header_ui_tests.cpp src/window.cpp src/report.cpp src/plot.cpp src/navigation.cpp src/theme.cpp assets/checkbox.qrc)
-  target_link_libraries(si_header_ui_tests PRIVATE si_core si_qt_workers si_analysis_gui Qt6::Widgets)
+  add_executable(si_header_ui_tests tests/header_ui_tests.cpp src/report.cpp src/plot.cpp src/navigation.cpp src/theme.cpp assets/checkbox.qrc)
+  target_link_libraries(si_header_ui_tests PRIVATE si_window si_core si_qt_workers si_analysis_gui Qt6::Widgets)
   add_test(NAME header_project_buttons COMMAND si_header_ui_tests)
   set_tests_properties(header_project_buttons PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
   install(TARGETS si_header_ui_tests RUNTIME DESTINATION tests)
-  add_executable(si_workspace_tests tests/workspace_tests.cpp src/window.cpp src/report.cpp src/plot.cpp src/navigation.cpp src/theme.cpp assets/checkbox.qrc)
-  target_link_libraries(si_workspace_tests PRIVATE si_core si_qt_workers si_analysis_gui Qt6::Widgets)
+  add_executable(si_workspace_tests tests/workspace_tests.cpp src/report.cpp src/plot.cpp src/navigation.cpp src/theme.cpp assets/checkbox.qrc)
+  target_link_libraries(si_workspace_tests PRIVATE si_window si_core si_qt_workers si_analysis_gui Qt6::Widgets)
   add_custom_command(TARGET si_workspace_tests POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_SOURCE_DIR}/assets/fonts"
@@ -271,14 +283,14 @@ if(SI_BUILD_GUI)
   add_test(NAME workspace_layout COMMAND si_workspace_tests "${CMAKE_SOURCE_DIR}/examples/demo.siproject" "${CMAKE_BINARY_DIR}/workspace-test")
   set_tests_properties(workspace_layout PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 180)
   install(TARGETS si_workspace_tests RUNTIME DESTINATION tests)
-  add_executable(si_navigation_tests tests/navigation_tests.cpp src/window.cpp src/report.cpp src/plot.cpp src/navigation.cpp src/theme.cpp assets/checkbox.qrc)
-  target_link_libraries(si_navigation_tests PRIVATE si_core si_qt_workers si_analysis_gui Qt6::Widgets)
+  add_executable(si_navigation_tests tests/navigation_tests.cpp src/report.cpp src/plot.cpp src/navigation.cpp src/theme.cpp assets/checkbox.qrc)
+  target_link_libraries(si_navigation_tests PRIVATE si_window si_core si_qt_workers si_analysis_gui Qt6::Widgets)
   target_compile_definitions(si_navigation_tests PRIVATE SI_NEW_NAVIGATION)
   add_test(NAME navigation_responsiveness COMMAND si_navigation_tests "${CMAKE_BINARY_DIR}/navigation-test")
   set_tests_properties(navigation_responsiveness PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
   install(TARGETS si_navigation_tests RUNTIME DESTINATION tests)
-  add_executable(si_open_tests tests/open_tests.cpp src/window.cpp src/report.cpp src/plot.cpp src/navigation.cpp src/theme.cpp assets/checkbox.qrc)
-  target_link_libraries(si_open_tests PRIVATE si_core si_qt_workers si_analysis_gui Qt6::Widgets)
+  add_executable(si_open_tests tests/open_tests.cpp src/report.cpp src/plot.cpp src/navigation.cpp src/theme.cpp assets/checkbox.qrc)
+  target_link_libraries(si_open_tests PRIVATE si_window si_core si_qt_workers si_analysis_gui Qt6::Widgets)
   add_test(NAME mapping_fallback_gui COMMAND si_open_tests "${CMAKE_BINARY_DIR}/open-test" fallback)
   set_tests_properties(mapping_fallback_gui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
   add_test(NAME signal_type_detection_gui COMMAND si_open_tests "${CMAKE_BINARY_DIR}/signal-type-test" signaltype)
@@ -294,8 +306,8 @@ endforeach()
 install(TARGETS si_v124_regression_tests RUNTIME DESTINATION tests)
 
 if(SI_BUILD_GUI)
-  add_executable(si_v124_gui_tests tests/v124_gui_tests.cpp src/window.cpp src/report.cpp src/plot.cpp src/navigation.cpp src/theme.cpp assets/checkbox.qrc)
-  target_link_libraries(si_v124_gui_tests PRIVATE si_core si_qt_workers si_analysis_gui Qt6::Widgets)
+  add_executable(si_v124_gui_tests tests/v124_gui_tests.cpp src/report.cpp src/plot.cpp src/navigation.cpp src/theme.cpp assets/checkbox.qrc)
+  target_link_libraries(si_v124_gui_tests PRIVATE si_window si_core si_qt_workers si_analysis_gui Qt6::Widgets)
   foreach(case reuse dirty project_changed single_review mixed transition roundtrip workspace_switch cleanup bounded_json)
     add_test(NAME v124_gui_${case} COMMAND si_v124_gui_tests ${case} "${CMAKE_BINARY_DIR}/v124-${case}")
     set_tests_properties(v124_gui_${case} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
@@ -317,7 +329,7 @@ install(TARGETS si_file_preservation_020 RUNTIME DESTINATION tests)
 # Separate fault-only object code; the production library has no fault switch.
 # Windows cannot portably reproduce disk-full via POSIX RLIMIT_FSIZE.
 if(WIN32)
-  add_library(si_core_020_short_write STATIC src/core.cpp)
+  add_library(si_core_020_short_write STATIC src/core.cpp ${SPARAMVIEW_CORE_PARTITIONS})
   target_include_directories(si_core_020_short_write PUBLIC include)
   target_compile_definitions(si_core_020_short_write PRIVATE SI_020_MAPPING_SHORT_WRITE_TEST=1)
   target_link_libraries(si_core_020_short_write PUBLIC Threads::Threads)

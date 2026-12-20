@@ -1,3 +1,7 @@
+#include "core_internal.hpp"
+#include "source_digest.hpp"
+
+namespace si {
 static void fft(std::vector<Complex> &a, Control *c) {
   size_t n = a.size();
   for (size_t i = 1, j = 0; i < n; ++i) {
@@ -461,3 +465,4 @@ Tdr transformTdr(const Trace &t, const Settings &set, Control *c) {
   }
   return result;
 }
+} // namespace si

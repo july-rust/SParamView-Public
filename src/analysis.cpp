@@ -1,3 +1,6 @@
+#include "core_internal.hpp"
+
+namespace si {
 std::vector<size_t> envelope(const std::vector<double> &x,
                              const std::vector<double> &y, size_t buckets,
                              double lo, double hi) {
@@ -60,7 +63,7 @@ std::vector<size_t> envelope(const std::vector<double> &x,
   out.erase(std::unique(out.begin(), out.end()), out.end());
   return out;
 }
-static double severity(Metric metric, double value, double target) {
+double severity(Metric metric, double value, double target) {
   return metric == Metric::IL    ? -value
          : metric == Metric::TDR ? std::abs(value - target)
                                  : value;
@@ -529,3 +532,4 @@ std::string overall(const std::vector<std::string> &statuses) {
     return "N/A";
   return "OK";
 }
+} // namespace si

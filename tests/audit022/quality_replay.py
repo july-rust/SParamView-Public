@@ -3,6 +3,9 @@ import json,os,pathlib,shutil,subprocess,sys,tempfile
 repo,build,out=(pathlib.Path(x).resolve() for x in sys.argv[1:4])
 out.mkdir(parents=True,exist_ok=True)
 cc=['g++','-std=c++20','-O0','-g1','-pthread','-I'+str(repo/'include')]
+def core_sources(root):
+    paths = (build/'core-sources.txt').read_text(encoding='utf-8').splitlines()
+    return [root/path for path in paths]
 results={}
 def run(name,cmd,expected=None):
     p=subprocess.run([str(x) for x in cmd],capture_output=True,text=True,timeout=240)
@@ -22,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix='022-quality-') as d:
     run('M2-original',[build/'si_ild_tests'])
     shutil.copytree(repo/'src',tmp/'src')
     mutate(tmp/'src/trace.cpp',': 20 * std::log10(a)',': 10 * std::log10(a)')
-    run('M1-build',cc+[tmp/'src/core.cpp',repo/'tests/golden_tests.cpp','-o',tmp/'mutant-golden'])
+    run('M1-build',cc+[*core_sources(tmp),repo/'tests/golden_tests.cpp','-o',tmp/'mutant-golden'])
     run('M1-mutant',[tmp/'mutant-golden',tmp/'mutant-fixtures'],'GOLDEN TEST FAILED: S11 golden return loss')
     results['Q15-02']='PASS'
     mutate(tmp/'src/channel_analysis/ild.cpp','const double residual=value.insertionLossDb[i]-fitted',
@@ -32,7 +35,7 @@ with tempfile.TemporaryDirectory(prefix='022-quality-') as d:
     run('M2-mutant',[tmp/'mutant-ild'],'ILD FAIL: irregular signed residual')
     results['Q15-03']='PASS'
     (out/'quality-results.json').write_text(json.dumps(results,indent=2)+'\n')
-    run('tsan-build',cc+['-fsanitize=thread',repo/'src/core.cpp',repo/'tests/performance_tests.cpp','-o',tmp/'performance-tsan'])
+    run('tsan-build',cc+['-fsanitize=thread',*core_sources(repo),repo/'tests/performance_tests.cpp','-o',tmp/'performance-tsan'])
     p=subprocess.run([str(tmp/'performance-tsan')],capture_output=True,text=True,timeout=180,
                      env=dict(os.environ,TSAN_OPTIONS='halt_on_error=1',TMPDIR=str(tmp)))
     log=p.stdout+p.stderr

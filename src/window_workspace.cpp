@@ -1,3 +1,5 @@
+#include "window_internal.hpp"
+
 void MainWindow::showWithSavedWindowState() {
   using namespace sparamview::preferences;
   persistStartupWindow = true;

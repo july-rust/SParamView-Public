@@ -1,3 +1,6 @@
+#include "window_internal.hpp"
+#include "gui/window_geometry.hpp"
+
 void MainWindow::exportXlsx() {
   if (busy || results.empty()) {
     error("Run analysis first.");

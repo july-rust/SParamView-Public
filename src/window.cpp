@@ -1,23 +1,4 @@
-#include "si/exact_value.hpp"
-#include "app.hpp"
-#include "gui/mapping_timing_03217a.hpp"
-#include <cmath>
-#include <map>
-#include <set>
-#include <regex>
-#include "si/mapping_policy.hpp"
-#include "si/direction_policy.hpp"
-#include <QCryptographicHash>
-#include "ui_language.hpp"
-#include "window_ui.cpp"
-#include "window_workspace.cpp"
-#include "window_mapping.cpp"
-#include "window_analysis.cpp"
-#include "window_results.cpp"
-#include "window_plot_controller.cpp"
-#include "window_project.cpp"
-#include "window_export.cpp"
-#include "window_validation.cpp"
+#include "window_internal.hpp"
 
 // v1.2.2 keeps the proven analysis-settings geometry intact and applies only
 // a compact visual grouping pass. This avoids reducing the plot area while

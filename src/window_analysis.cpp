@@ -1,3 +1,5 @@
+#include "window_internal.hpp"
+
 std::vector<si::Job> MainWindow::requestedJobs(const std::vector<si::Metric> &metrics) const {
     auto selected = selectedChannels();
     if (selected.empty())

@@ -1,3 +1,70 @@
+#include "core_internal.hpp"
+#include "export_transaction.hpp"
+
+namespace si {
+void atomicReplace(const fs::path &tmp, const fs::path &dest,
+                          [[maybe_unused]] bool preserveOpenCache,
+                          [[maybe_unused]] bool retryExportSharing) {
+#ifdef _WIN32
+  // Exporters may temporarily contend for delete sharing. Retry boundedly
+  // without ever deleting the original or falling back to direct writing.
+  DWORD moveError = ERROR_SUCCESS;
+  for (int attempt = 0; ; ++attempt) {
+    if (MoveFileExW(tmp.c_str(), dest.c_str(),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+      return;
+    moveError = GetLastError();
+    if (!retryExportSharing || attempt == 19 ||
+        (moveError != ERROR_SHARING_VIOLATION &&
+         moveError != ERROR_LOCK_VIOLATION &&
+         moveError != ERROR_ACCESS_DENIED))
+      break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+  }
+  {
+    // Preserve the actual error from the final attempt.
+    DWORD error = moveError;
+    const char *operation = "MoveFileExW";
+    // An open CacheFile denies MoveFileExW replacement on Windows. ReplaceFileW
+    // preserves that handle's old data while publishing the new cache at dest.
+    if (preserveOpenCache && moveError == ERROR_ACCESS_DENIED) {
+      if (ReplaceFileW(dest.c_str(), tmp.c_str(), nullptr, 0, nullptr, nullptr))
+        return;
+      error = GetLastError();
+      operation = "ReplaceFileW";
+    }
+    wchar_t buffer[2048]{};
+    const DWORD chars = FormatMessageW(
+        FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+        nullptr, error, 0, buffer, DWORD(std::size(buffer)), nullptr);
+    std::string message = "Windows error message unavailable";
+    if (chars) {
+      const int bytes = WideCharToMultiByte(
+          CP_UTF8, 0, buffer, int(chars), nullptr, 0, nullptr, nullptr);
+      if (bytes > 0) {
+        message.resize(size_t(bytes));
+        if (!WideCharToMultiByte(CP_UTF8, 0, buffer, int(chars),
+                                 message.data(), bytes, nullptr, nullptr))
+          message = "Windows error message unavailable";
+        while (!message.empty() &&
+               (message.back() == '\r' || message.back() == '\n'))
+          message.pop_back();
+      }
+    }
+    std::ostringstream detail;
+    detail << "Cannot commit file\nOperation: " << operation;
+    if (preserveOpenCache && moveError == ERROR_ACCESS_DENIED)
+      detail << "\nInitial MoveFileExW Error: " << moveError;
+    detail << "\nWin32 Error: " << error
+           << "\nMessage: " << message
+           << "\nSource: " << utf8(tmp)
+           << "\nDestination: " << utf8(dest);
+    throw Error(detail.str());
+  }
+#else
+  fs::rename(tmp, dest);
+#endif
+}
 void exportRawCsv(const fs::path &p, const Trace &t, Metric m,
                   const Settings &settings, Control *c,
                   const ProtectedPaths &protectedPaths) {
@@ -59,3 +126,4 @@ void detail::writeAtomicOutput(const fs::path &destination, const ProtectedPaths
   stream.close();
   transaction.commit();
 }
+} // namespace si

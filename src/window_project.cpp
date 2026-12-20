@@ -1,3 +1,5 @@
+#include "window_internal.hpp"
+
 #include "project_json.hpp"
 
 void MainWindow::newWorkspace() {
