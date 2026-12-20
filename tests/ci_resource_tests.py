@@ -100,10 +100,10 @@ class ResourceContracts(unittest.TestCase):
                        '-DSI_BUILD_GUI=ON', 'workers=$(nproc)', 'if (( workers > 4 )); then workers=4; fi'):
             self.assertIn(option, build)
         commands = [line.strip() for line in build.splitlines() if line.strip().startswith('cmake --build')]
+        extra_targets = 'si_audit022_physical si_codeql_qualification_sources si_codeql_windows_short_write_sources'
         self.assertEqual(commands, [
             'cmake --build build-codeql --parallel "$workers"',
-            'cmake --build build-codeql --target si_audit022_physical si_codeql_qualification_sources '
-            'si_codeql_windows_short_write_sources --parallel "$workers"',
+            f'cmake --build build-codeql --target {extra_targets} --parallel "$workers"',
         ])
         for guard in ("'manual'", 'queries: security-and-quality', 'if missing:', 'if failures:'):
             self.assertIn(guard, scan)
