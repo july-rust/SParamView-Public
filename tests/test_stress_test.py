@@ -98,6 +98,7 @@ class StressTestRssTests(unittest.TestCase):
         with (
             mock.patch.object(stress_test, "_kernel_exit_witness", return_value=witness),
             mock.patch.object(stress_test, "_darwin_child_exiting", return_value=darwin_exiting),
+            mock.patch.object(stress_test, "_darwin_disappeared_task", return_value=None),
             mock.patch.object(stress_test.platform, "system", return_value=system),
             mock.patch.object(stress_test.subprocess, "Popen", return_value=proc),
             mock.patch.object(stress_test.psutil, "Process", process_factory),
@@ -436,6 +437,31 @@ class StressTestRssTests(unittest.TestCase):
                 else:
                     self.assertGreater(result["rss_failed_sample_count"], 0)
 
+    def test_darwin_adjacent_disappearance_requires_both_witnesses(self):
+        pid = 12345
+        zero = SimpleNamespace(rss=0, vms=0)
+        for adjacent, kernel, accepted in (
+            (psutil.NoSuchProcess(pid), "darwin_esrch", True),
+            (psutil.NoSuchProcess(pid + 1), "darwin_esrch", False),
+            (psutil.NoSuchProcess(pid), None, False),
+            (psutil.AccessDenied(pid), "darwin_esrch", False),
+            (zero, "darwin_esrch", False), (512, "darwin_esrch", False),
+        ):
+            with (
+                self.subTest(adjacent=adjacent, kernel=kernel),
+                mock.patch.object(sys, "platform", "darwin"),
+                mock.patch.object(stress_test, "_darwin_child_exiting", return_value=False),
+                mock.patch.object(stress_test, "_kernel_exit_witness", side_effect=[None, kernel]),
+            ):
+                proc = FakePopen([None, 0])
+                reason, _ = stress_test._terminal_zero_sample(
+                    proc, FakeProcess([adjacent]), zero, None)
+                self.assertEqual(reason, "terminal_zero_darwin_task_gone_esrch" if accepted else None)
+                self.assertEqual(proc.waited, accepted)
+        with mock.patch.object(stress_test.time, "sleep") as sleep:
+            self.assertIsNone(stress_test._darwin_disappeared_task(FakeProcess([]), pid, 0))
+            sleep.assert_not_called()
+
     @unittest.skipUnless(sys.platform == "darwin", "requires Darwin libproc")
     def test_darwin_native_exit_flag_before_reap(self):
         with subprocess.Popen([sys.executable, "-S", "-c", "import sys; sys.stdin.readline()"],
@@ -521,7 +547,8 @@ class StressTestRssTests(unittest.TestCase):
         races = {}
         stages = {}
         valid = 0
-        for trial in range(24):
+        trials = 240 if sys.platform == "darwin" else 24
+        for trial in range(trials):
             with self.subTest(trial=trial):
                 result = stress_test._measure_with_psutil(
                     [sys.executable, "-S", "-c",
@@ -538,7 +565,7 @@ class StressTestRssTests(unittest.TestCase):
                     stages[stage] = stages.get(stage, 0) + 1
                 for key, count in result["rss_exit_race_reasons"].items():
                     races[key] = races.get(key, 0) + count
-        print("RSS_EXIT_BOUNDARY " + json.dumps({"trials": 24, "valid": valid,
+        print("RSS_EXIT_BOUNDARY " + json.dumps({"trials": trials, "valid": valid,
                                                 "exit_races": races, "stages": stages}), flush=True)
 
     @unittest.skipUnless(sys.platform.startswith("linux") and hasattr(os, "WNOWAIT"),
