@@ -577,6 +577,16 @@ int main(int argc, char **argv) {
     QMouseEvent dbl(QEvent::MouseButtonDblClick,center,center,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
     QApplication::sendEvent(&navigation,&dbl);
     expect(std::abs(marker-2e9)<1e-5,"Frequency double click retains exact marker insertion");
+    navigation.snapshot.settings.rl={true,-10,{}};
+    const auto rlArea=graphArea(navigation.rect(),navigation.snapshot);
+    const QPointF mid(rlArea.left()+rlArea.width()*.25,rlArea.center().y());
+    QMouseEvent traceMove(QEvent::MouseMove,mid,mid,Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+    QApplication::sendEvent(&navigation,&traceMove);
+    auto *traceLabel=navigation.findChild<QLabel *>(QStringLiteral("plotReadout"));
+    expect(traceLabel && !traceLabel->isHidden() &&
+           traceLabel->text().contains("-15.000 dB") &&
+           traceLabel->text().contains("Margin 5.000 dB"),
+           "RL at 1.5 GHz interpolates to -15 dB with +5 dB margin");
     navigation.snapshot.heatmap=true;
     navigation.snapshot.curves[0].channel="row-one";
     navigation.snapshot.curves[0].heatRaw={-15,-12};

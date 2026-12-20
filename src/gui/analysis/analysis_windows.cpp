@@ -886,7 +886,10 @@ protected:
 private:
   void showSample(QPointF pos,double x,double step) {
     const auto &d=*data_;
-    if(!(step>0) || !std::isfinite(x/step) || x<0 || x/step>1e9) {
+    const size_t count=view_==0?d.overlayPhaseUI.size():view_==1?
+      std::max(d.transmittedV.size(),d.receivedV.size()):
+      std::max(d.impulse.values.size(),d.unitPulse.values.size());
+    if(!(step>0) || !std::isfinite(x/step) || x<0 || std::round(x/step)>=double(count)) {
       readout_.hide();
       return;
     }
