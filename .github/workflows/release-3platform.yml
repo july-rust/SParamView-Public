@@ -128,7 +128,8 @@ jobs:
                       full = False
                       reason = 'RSS stress-test and targeted CodeQL diagnostics only; focused RSS matrix and CodeQL analysis cover all changed files'
                   non_docs = {p for p in changed if not is_doc(p)}
-                  routing_paths = {'.github/workflows/release-3platform.yml', 'scripts/publish_release.py',
+                  routing_paths = {'.github/workflows/release-3platform.yml', '.github/workflows/codeql-cpp.yml',
+                                   'scripts/publish_release.py',
                                    'scripts/promote_candidate.py', 'tests/promote_candidate_tests.py',
                                    'tests/ci_resource_tests.py'}
                   routing = bool(non_docs and non_docs <= (routing_paths | calc_paths))
@@ -1437,6 +1438,13 @@ jobs:
       actions: read
       security-events: write
     uses: ./.github/workflows/codeql-cpp.yml
+    with:
+      # Only published-version automation PRs with a known diff qualify.
+      automation_pr: >-
+        ${{ github.event_name == 'pull_request' && github.base_ref == 'main' &&
+            needs.prepare.outputs.full_ci == 'false' && needs.prepare.outputs.rss_ci == 'false' &&
+            needs.prepare.outputs.candidate == 'false' && needs.prepare.outputs.promote == 'false' &&
+            (needs.prepare.outputs.routing == 'true' || needs.prepare.outputs.sdk_ci == 'true') }}
 
   candidate-qualification:
     name: v${{ needs.prepare.outputs.version }} read-only candidate package qualification

@@ -93,6 +93,38 @@ class ResourceContracts(unittest.TestCase):
         self.assertNotIn('setup-calc', JOBS['windows-arm64-native'])
         self.assertNotIn('setup-calc', JOBS['release'])
 
+    def test_codeql_automation_scope(self):
+        workflow = '.github/workflows/codeql-cpp.yml'
+        for path, flag in [(workflow, 'routing'), ('scripts/promote_candidate.py', 'routing'),
+                           ('tests/run_calc_qualification.py', 'routing'),
+                           ('.github/workflows/qt-sdk.yml', 'sdk_ci')]:
+            with self.subTest(path=path):
+                focused = self.scope('pull_request', [path, WORKFLOW, 'docs/CI.md'])
+                self.assertIn(flag, focused)
+                self.assertFalse(focused & {'full_ci', 'rss_ci', 'candidate', 'promote'})
+                for extra in (PRODUCT, 'include/si/core.hpp', 'CMakeLists.txt', 'unknown'):
+                    self.assertEqual(self.scope('pull_request', [path, extra]), {'full_ci', 'rss_ci'})
+                self.assertEqual(self.scope('pull_request', [path], True),
+                                 {'full_ci', 'rss_ci', 'candidate'})
+        self.assertEqual(self.scope('pull_request', ['scripts/stress_test.py']), {'rss_ci'})
+        self.assertEqual(self.scope('workflow_dispatch', []), {'full_ci', 'rss_ci'})
+
+        caller = ' '.join(JOBS['release-codeql'].split())
+        self.assertIn("github.event_name == 'schedule'", caller)
+        self.assertIn("automation_pr: >- ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && "
+                      "needs.prepare.outputs.full_ci == 'false' && needs.prepare.outputs.rss_ci == 'false' && "
+                      "needs.prepare.outputs.candidate == 'false' && needs.prepare.outputs.promote == 'false' && "
+                      "(needs.prepare.outputs.routing == 'true' || needs.prepare.outputs.sdk_ci == 'true') }}", caller)
+        scan = ' '.join((ROOT / workflow).read_text(encoding='utf-8').split())
+        self.assertIn('automation_pr: type: boolean default: false', scan)
+        self.assertIn("""fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && """
+                      """inputs.automation_pr == true && '["python","actions"]' || '["c-cpp","python","actions"]')""", scan)
+        self.assertIn("build-mode: ${{ matrix.language == 'c-cpp' && 'manual' || 'none' }}", scan)
+        for required in ('queries: security-and-quality', 'category: /language:${{ matrix.language }}',
+                         'wait-for-processing: true', 'set(latest) != {(key, category) for category in expected}',
+                         '("actions", "python", "c-cpp")', 'if missing:', 'if failures:'):
+            self.assertIn(required, scan)
+
     def test_expensive_jobs_are_gated(self):
         for name in ('windows', 'windows-arm64-native', 'macos-arm64', 'quality', 'audit022-linux-gui'):
             self.assertRegex(JOBS[name], r"(?m)^    if: needs.prepare.outputs.full_ci == 'true'$")

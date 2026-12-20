@@ -4,6 +4,10 @@ name: CodeQL security and quality
 
 on:
   workflow_call:
+    inputs:
+      automation_pr:
+        type: boolean
+        default: false
   push:
     branches:
       - integration/v1.4.0
@@ -28,13 +32,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - language: c-cpp
-            build-mode: manual
-          - language: python
-            build-mode: none
-          - language: actions
-            build-mode: none
+        language: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && inputs.automation_pr == true
+              && '["python","actions"]' || '["c-cpp","python","actions"]') }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
@@ -51,7 +51,7 @@ jobs:
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.build-mode }}
+          build-mode: ${{ matrix.language == 'c-cpp' && 'manual' || 'none' }}
           queries: security-and-quality
 
       - name: Build all C++ targets for CodeQL extraction
