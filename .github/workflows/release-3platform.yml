@@ -27,6 +27,9 @@ jobs:
       sdk_ci: ${{ steps.scope.outputs.sdk_ci }}
       rss_ci: ${{ steps.scope.outputs.rss_ci }}
       candidate: ${{ steps.scope.outputs.candidate }}
+      promote: ${{ steps.scope.outputs.promote }}
+      routing: ${{ steps.scope.outputs.routing }}
+      modern: ${{ steps.scope.outputs.modern }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -55,7 +58,8 @@ jobs:
           cmake_v = match(r'project\(SParamView VERSION ([0-9]+\.[0-9]+\.[0-9]+)', cmake, 'CMake')
           rc_v = match(r'VALUE "ProductVersion", "([0-9]+\.[0-9]+\.[0-9]+[a-z]?)\\0"', rc, 'Windows resource')
           # Check both numeric Windows VERSIONINFO fields, not only the string.
-          if core_v in ('1.4.8', '1.4.9'):
+          from scripts.publish_release import modern_release
+          if modern_release(core_v):
               expected = tuple(map(int, cmake_v.split('.'))) + (0,)
               for field in ('FILEVERSION', 'PRODUCTVERSION'):
                   value = match(r'(?m)^\s*' + field + r'\s+(\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*\d+)', rc, field)
@@ -81,7 +85,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, pathlib, subprocess
-          from scripts.publish_release import publication_needed
+          from scripts.publish_release import modern_release, publication_needed
 
           def git(*args):
               return subprocess.check_output(['git', *args])
@@ -100,6 +104,8 @@ jobs:
           event = json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text())
           event_name = os.environ['GITHUB_EVENT_NAME']
           base = event.get('pull_request', {}).get('base', {}).get('sha') if event_name == 'pull_request' else event.get('before')
+          modern = modern_release(os.environ['SPARAMVIEW_VERSION'])
+          routing = False
           full = True
           reason = 'manual, unknown, product, dependency or CI change'
           rss_paths = {
@@ -107,11 +113,11 @@ jobs:
               'tests/test_stress_test.py',
               '.github/workflows/release-3platform.yml',
           }
-          rss_ci = event_name not in ('push', 'pull_request') or os.environ['SPARAMVIEW_VERSION'] in ('1.4.8', '1.4.9')
+          rss_ci = event_name not in ('push', 'pull_request') or modern
           try:
               if event_name in ('push', 'pull_request') and base and set(base) != {'0'}:
                   changed = {p.decode('utf-8') for p in git('diff', '--name-only', '--no-renames', '-z', base, 'HEAD').split(b'\0') if p}
-                  rss_ci = bool(changed & rss_paths) or os.environ['SPARAMVIEW_VERSION'] in ('1.4.8', '1.4.9')
+                  rss_ci = bool(changed & rss_paths) or modern
                   rss_only_paths = rss_paths | {'.github/workflows/codeql-cpp.yml'}
                   if changed and changed <= rss_only_paths and bool(
                       changed & {'scripts/stress_test.py', 'tests/test_stress_test.py'}
@@ -119,6 +125,9 @@ jobs:
                       full = False
                       reason = 'RSS stress-test and targeted CodeQL diagnostics only; focused RSS matrix and CodeQL analysis cover all changed files'
                   non_docs = {p for p in changed if not is_doc(p)}
+                  routing_paths = {'.github/workflows/release-3platform.yml', 'scripts/publish_release.py',
+                                   'scripts/promote_candidate.py', 'tests/promote_candidate_tests.py'}
+                  routing = bool(non_docs and non_docs <= routing_paths)
                   sdk_paths = {
                       '.github/workflows/qt-sdk.yml', '.github/workflows/release-3platform.yml',
                       'tests/audit022/qt_sdk_reuse.py', 'tests/audit022/qt_685_native_build.py',
@@ -147,11 +156,18 @@ jobs:
           # identity before skipping candidate-only checks. API errors must fail.
           published = (full and event_name in ('pull_request', 'push')
                        and not publication_needed(os.environ['GITHUB_REPOSITORY'], os.environ['SPARAMVIEW_VERSION']))
-          candidate = (full and event_name == 'pull_request'
-                       and os.environ['SPARAMVIEW_VERSION'] in ('1.4.8', '1.4.9') and not published)
+          promote = (event_name == 'push' and os.environ['GITHUB_REF'] == 'refs/heads/main'
+                     and modern and full and not published)
+          routing = routing and full and published
+          if promote or routing:
+              full = rss_ci = False
+              reason = ('promote verified PR artifacts' if promote else 'published-version release automation tests')
+          candidate = full and event_name == 'pull_request' and modern and not published
           print('Candidate verification required:', candidate)
           print('Full CI:', full, '-', reason)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              for key, flag in [('promote', promote), ('routing', routing), ('modern', modern)]:
+                  out.write(key + '=' + str(flag).lower() + '\n')
               out.write('full_ci=' + str(full).lower() + '\n')
               out.write('sdk_ci=' + str(reason.startswith('published-version SDK maintenance')).lower() + '\n')
               out.write('candidate=' + str(candidate).lower() + '\n')
@@ -190,8 +206,14 @@ jobs:
           print(f'{len(paths)} current documents; {count} tracked relative links; {len(en)} paired display equations')
           PY
 
+      - name: Exercise publication and promotion safety gates
+        if: steps.scope.outputs.routing == 'true' || steps.scope.outputs.promote == 'true' || steps.scope.outputs.full_ci == 'true'
+        run: |
+          python3 tests/publish_release_tests.py
+          python3 tests/promote_candidate_tests.py
+
       - name: Verify Qt package provenance and workflow routing
-        if: steps.scope.outputs.full_ci == 'true' || steps.scope.outputs.sdk_ci == 'true'
+        if: steps.scope.outputs.full_ci == 'true' || steps.scope.outputs.sdk_ci == 'true' || steps.scope.outputs.routing == 'true'
         run: |
           python3 tests/qt_release_runtime_tests.py
           python3 tests/qt_sdk_reuse_tests.py
@@ -204,7 +226,7 @@ jobs:
         run: python3 scripts/verify_release_143_preservation.py
 
       - name: Verify all 022 predecessor releases and actual publication skip decision
-        if: steps.scope.outputs.full_ci == 'true'
+        if: steps.scope.outputs.full_ci == 'true' || steps.scope.outputs.promote == 'true' || steps.scope.outputs.routing == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/verify_release_predecessors.py
@@ -665,7 +687,7 @@ jobs:
           compression-level: 0
 
       - name: Qualify Eye CSV and PNG responsiveness on exact x64 QA binaries
-        if: matrix.arch == 'x64' && (needs.prepare.outputs.version == '1.4.8' || needs.prepare.outputs.version == '1.4.9')
+        if: matrix.arch == 'x64' && needs.prepare.outputs.modern == 'true'
         run: |
           ./tests/qualify_eye_export_03216a.ps1 -Bundle 'dist/SParamView-Windows-x64' -Evidence 'validation-windows-x64/03216a-export' -Platforms @('offscreen','windows')
 
@@ -831,7 +853,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Native paired ARM64 benchmark failed' }
 
       - name: Qualify Eye CSV and PNG responsiveness on exact native ARM64 QA binaries
-        if: always() && (needs.prepare.outputs.version == '1.4.8' || needs.prepare.outputs.version == '1.4.9')
+        if: always() && needs.prepare.outputs.modern == 'true'
         run: |
           ./tests/qualify_eye_export_03216a.ps1 -Bundle 'bundle' -Evidence "$env:RUNNER_TEMP/native-arm64-v${{ needs.prepare.outputs.version }}/03216a-export" -Platforms @('offscreen')
 
@@ -943,7 +965,7 @@ jobs:
       # Original three-trial baseline retained in run 49747146868, artifact
       # 16976822533. Do not rebuild that historical candidate on each release run.
       - name: Repeat native Cocoa mapping qualification on the same build
-        if: ${{ !cancelled() && (needs.prepare.outputs.version == '1.4.8' || needs.prepare.outputs.version == '1.4.9') }}
+        if: ${{ !cancelled() && needs.prepare.outputs.modern == 'true' }}
         timeout-minutes: 15
         shell: bash
         run: |
@@ -1359,7 +1381,8 @@ jobs:
       !cancelled() && (github.ref == 'refs/heads/main' || github.base_ref == 'main') &&
       (github.event_name == 'schedule' ||
        (needs.prepare.result == 'success' &&
-        (needs.prepare.outputs.full_ci == 'true' || needs.prepare.outputs.rss_ci == 'true' || needs.prepare.outputs.sdk_ci == 'true')))
+        (needs.prepare.outputs.full_ci == 'true' || needs.prepare.outputs.rss_ci == 'true' || needs.prepare.outputs.sdk_ci == 'true' ||
+         needs.prepare.outputs.promote == 'true' || needs.prepare.outputs.routing == 'true')))
     permissions:
       contents: read
       actions: read
@@ -1368,7 +1391,7 @@ jobs:
 
   candidate-qualification:
     name: v${{ needs.prepare.outputs.version }} read-only candidate package qualification
-    if: needs.prepare.outputs.candidate == 'true' && needs.prepare.outputs.full_ci == 'true' && (needs.prepare.outputs.version == '1.4.8' || needs.prepare.outputs.version == '1.4.9') && github.event_name == 'pull_request' && github.base_ref == 'main'
+    if: needs.prepare.outputs.candidate == 'true' && needs.prepare.outputs.full_ci == 'true' && needs.prepare.outputs.modern == 'true' && github.event_name == 'pull_request' && github.base_ref == 'main'
     needs: [prepare, quality, windows, windows-arm64-native, macos-arm64, release-codeql, audit022-linux-gui, rss-measurement]
     runs-on: ubuntu-latest
     permissions:
@@ -1409,6 +1432,7 @@ jobs:
       - name: Retain candidate-only release asset manifest
         uses: actions/upload-artifact@v6
         with:
+          retention-days: 14
           name: SParamView-v${{ needs.prepare.outputs.version }}-candidate-release-manifest
           path: |
             release-assets/*_Release_Status_FINAL.json
@@ -1417,22 +1441,16 @@ jobs:
 
   release:
     name: Publish three-platform release
-    # Preserve older maintenance routing while requiring the entire RSS matrix
-    # for v1.4.8 and v1.4.9. An explicit status function prevents a legacy skipped RSS
-    # job from implicitly skipping a valid older release.
+    needs: [prepare, release-codeql]
     if: >-
-      ${{ !cancelled() && needs.prepare.outputs.full_ci == 'true' &&
-          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          needs.prepare.result == 'success' && needs.quality.result == 'success' &&
-          needs.windows.result == 'success' && needs.windows-arm64-native.result == 'success' &&
-          needs.macos-arm64.result == 'success' && needs.release-codeql.result == 'success' &&
-          needs.audit022-linux-gui.result == 'success' &&
-          ((needs.prepare.outputs.version != '1.4.8' && needs.prepare.outputs.version != '1.4.9') || needs.rss-measurement.result == 'success') }}
-    needs: [prepare, quality, windows, windows-arm64-native, macos-arm64, release-codeql, audit022-linux-gui, rss-measurement]
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.prepare.outputs.promote == 'true' && needs.prepare.result == 'success' &&
+      needs.release-codeql.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
       actions: read
+      pull-requests: read
     env:
       SPARAMVIEW_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
@@ -1440,59 +1458,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check whether a new official release is needed
-        id: publication
+      - name: Verify merged candidate and publish exact packages
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import os
-          from scripts.publish_release import publication_needed
-          needed = publication_needed(os.environ['GITHUB_REPOSITORY'], os.environ['SPARAMVIEW_VERSION'])
-          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
-              out.write('needed=' + str(needed).lower() + '\n')
-          if not needed:
-              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
-                  summary.write('CI-only: official release already exists; tag and assets left untouched.\n')
-          PY
+        run: python3 scripts/promote_candidate.py
 
-      # The official GitHub CLI uses the Actions artifact REST API without
-      # the Node.js Buffer() deprecation reported by download-artifact@v7.
-      # The publication script independently checks package provenance, jobs
-      # and SHA-256 digests before any remote release write.
-      - name: Download validated bundles and validation evidence
-        if: steps.publication.outputs.needed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh --version
-          run_id="$GITHUB_RUN_ID"
-          repo="$GITHUB_REPOSITORY"
-          version="$SPARAMVIEW_VERSION"
-          gh run download "$run_id" --repo "$repo" --name "SParamView-v${version}-Windows-x64-candidate" --dir package/windows-x64
-          gh run download "$run_id" --repo "$repo" --name "SParamView-v${version}-Windows-ARM64-candidate" --dir package/windows-arm64
-          gh run download "$run_id" --repo "$repo" --name "SParamView-v${version}-macOS-AppleSilicon-arm64" --dir package/macos
-          gh run download "$run_id" --repo "$repo" --pattern "SParamView-v${version}-*-validation" --dir package/evidence
-          test -f package/windows-x64/inventory.json
-          test -f package/windows-arm64/inventory.json
-          test -f "package/macos/SParamView_macOS_AppleSilicon_arm64_v${version}.zip"
-          test -d package/evidence
-
-      - name: Package and publish verified new release
-        if: steps.publication.outputs.needed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/publish_release.py
-
-      - name: Verify immutable v1.4.3 release after publication
-        if: env.SPARAMVIEW_VERSION == '1.4.4' || env.SPARAMVIEW_VERSION == '1.4.5'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/verify_release_143_preservation.py
-
-      - name: Verify all predecessor releases after publication or CI-only skip
+      - name: Verify all predecessor releases after promotion
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
