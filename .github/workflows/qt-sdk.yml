@@ -1,0 +1,96 @@
+name: Qt SDK maintenance
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/qt-sdk.yml']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/qt-sdk.yml']
+  schedule:
+    - cron: '17 3 1 */2 *'
+  workflow_dispatch:
+    inputs:
+      build_target:
+        description: Refresh existing SDKs or explicitly rebuild one missing/incompatible SDK
+        type: choice
+        options: [refresh, windows-x64, windows-arm64, macos-arm64]
+        default: refresh
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qt-sdk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  maintain:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.build_target && inputs.build_target != 'refresh' && format('["{0}"]', inputs.build_target) || '["windows-x64","windows-arm64","macos-arm64"]') }}
+    runs-on: ${{ matrix.target == 'windows-x64' && 'windows-2022' || matrix.target == 'windows-arm64' && 'windows-11-vs2026-arm' || 'macos-15' }}
+    timeout-minutes: 180
+    env:
+      SDK_BUILD_TARGET: ${{ inputs.build_target }}
+    steps:
+      - name: Preserve exact source line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.target == 'windows-x64' && 'x64' || 'arm64' }}
+      - if: runner.os == 'Windows'
+        run: python -m pip install --disable-pip-version-check pefile==2024.8.26
+      - if: runner.os == 'macOS'
+        run: echo 'MACOS_DEPLOYMENT_TARGET=15.0' >> "$GITHUB_ENV"
+      - name: Resolve SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tests/audit022/qt_sdk_reuse.py ${{ matrix.target }}
+      - name: Qualify Windows SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+          VS_ARCH: ${{ matrix.target == 'windows-x64' && 'x64' || 'arm64' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $component = if ($env:VS_ARCH -eq 'arm64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+          $vs = & $vswhere -latest -products '*' -requires $component -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Native MSVC installation missing' }
+          Import-Module (Join-Path $vs 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=$env:VS_ARCH -host_arch=$env:VS_ARCH"
+          $source = "$env:RUNNER_TEMP/qt-release-src"
+          $work = "$env:RUNNER_TEMP/qt-release-build"
+          $evidence = Join-Path $PWD '${{ matrix.target }}/qt-security'
+          New-Item -ItemType Directory -Force (Split-Path $evidence) | Out-Null
+          python tests/audit022/qt_685_patch_feasibility.py $evidence --source-root $source
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Qt source trial failed' }
+          python tests/audit022/qt_685_native_build.py $env:TARGET $source $evidence $work "$env:GITHUB_WORKSPACE" --sdk-only
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Qt SDK qualification failed' }
+      - name: Qualify Apple Silicon SDK
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build-macos/package-qualification
+          evidence="$PWD/build-macos/package-qualification/qt-security"
+          python3 tests/audit022/qt_685_patch_feasibility.py "$evidence" --source-root "$RUNNER_TEMP/qt-release-src"
+          python3 tests/audit022/qt_685_native_build.py macos-arm64 "$RUNNER_TEMP/qt-release-src" "$evidence" "$RUNNER_TEMP/qt-release-build" "$GITHUB_WORKSPACE" --sdk-only
+      - name: Store verified SDK
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.QT_SDK_KEY }}
+          path: ${{ runner.temp }}/qt-reuse/sdk.tar
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true

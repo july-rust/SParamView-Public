@@ -1,4 +1,4 @@
-"""Reuse only digest-verified SDKs from successful main push builds."""
+"""Reuse only digest-verified SDKs from successful main SDK maintenance runs."""
 import hashlib
 import json
 import os
@@ -21,12 +21,32 @@ EVIDENCE = [RECEIPT, "svg-deeply-nested-qt-test.txt"] + [
     ("qtbase", "additional-public", "additional-private", "qtsvg")]
 
 
-def key(target):
+WORKFLOW = ".github/workflows/qt-sdk.yml"
+
+
+def producer():
+    return (os.getenv("GITHUB_WORKFLOW_REF", "").split("@")[0] ==
+            os.environ["GITHUB_REPOSITORY"] + "/" + WORKFLOW
+            and os.getenv("GITHUB_REF") == "refs/heads/main"
+            and os.getenv("GITHUB_EVENT_NAME") in ("push", "workflow_dispatch", "schedule"))
+
+
+def build_allowed(target):
+    return (producer() and os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and os.getenv("SDK_BUILD_TARGET") == target)
+
+
+def recipe():
     inputs = sorted((ROOT / "tests/audit022").glob("qt_*.py"))
     inputs += [ROOT / "scripts" / name for name in
                ("qt_release_runtime.py", "verify_pe_machine.py")]
-    values = {p.name: sha(p) for p in inputs}
-    for name in ("ImageOS", "ImageVersion", "RUNNER_ARCH"):
+    inputs += sorted((ROOT / "tests/audit022").glob("qt_*.diff"))
+    return {p.name: sha(p) for p in inputs}
+
+
+def key(target):
+    values = recipe()
+    for name in ("ImageOS", "RUNNER_ARCH"):
         if not os.environ.get(name):
             raise ValueError("Missing runner identity: " + name)
         values[name] = os.environ[name]
@@ -36,10 +56,13 @@ def key(target):
         json.dumps(values, sort_keys=True).encode()).hexdigest()
 
 
-def trusted(run, repo, artifact):
+def trusted(run, repo, artifact, legacy=False):
+    source = ((run["path"] == ".github/workflows/release-3platform.yml"
+               and run["event"] == "push" and run["id"] == 50288255606)
+              if legacy else (run["path"] == WORKFLOW
+                              and run["event"] in ("push", "workflow_dispatch", "schedule")))
     return (run["repository"]["full_name"] == repo == run["head_repository"]["full_name"]
-            and run["path"] == ".github/workflows/release-3platform.yml"
-            and run["event"] == "push" and run["head_branch"] == "main"
+            and source and run["head_branch"] == "main"
             and run["status"] == "completed" and run["conclusion"] == "success"
             and run["id"] == artifact["workflow_run"]["id"]
             and run["head_sha"] == artifact["workflow_run"]["head_sha"]
@@ -47,7 +70,7 @@ def trusted(run, repo, artifact):
             and re.fullmatch("sha256:[0-9a-f]{64}", artifact["digest"]) is not None)
 
 
-def download(name, folder):
+def download(name, folder, legacy=False):
     repo = os.environ["GITHUB_REPOSITORY"]
     api = ["gh", "api", "repos/" + repo + "/actions/"]
 
@@ -59,7 +82,7 @@ def download(name, folder):
         if item["expired"] or item["name"] != name:
             continue
         run = get("runs/" + str(int(item["workflow_run"]["id"])))
-        if not trusted(run, repo, item):
+        if not trusted(run, repo, item, legacy):
             continue
         archive = folder / "producer.zip"
         with archive.open("wb") as f:
@@ -76,21 +99,34 @@ def download(name, folder):
     return None
 
 
+def legacy_names(target):
+    # One-time migration. Lock both the reviewed recipe and the original SDKs.
+    lock = ROOT / "tests/audit022/sdk-migration.json"
+    data = json.loads(lock.read_text(encoding="utf-8"))
+    if data["recipe"] == recipe():
+        return data["artifacts"][target]
+    return []
+
+
 def prepare(target):
     folder = Path(os.environ["RUNNER_TEMP"]) / "qt-reuse"
     folder.mkdir()
-    try:
-        name = key(target)
-        with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
-            print("QT_SDK_KEY=" + name, file=f)
-        origin = download(name, folder)
-        if origin:
-            (folder / "origin.json").write_text(json.dumps(origin), encoding="utf-8")
-        else:
-            print("No matching successful main SDK")
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError,
-            zipfile.BadZipFile) as exc:
-        print("Qt SDK lookup failed, rebuilding:", exc)
+    name = key(target)
+    with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+        print("QT_SDK_KEY=" + name, file=f)
+    if build_allowed(target):
+        report(target, "Explicit single-target SDK build")
+        return
+    origin = download(name, folder)
+    if not origin:
+        for old in legacy_names(target):
+            origin = download(old, folder, legacy=True)
+            if origin:
+                origin["legacy_key"] = old
+                break
+    if not origin:
+        raise ValueError("No verified SDK for " + name + ". Run Qt SDK maintenance on main.")
+    (folder / "origin.json").write_text(json.dumps(origin), encoding="utf-8")
 
 
 def identity(out, windows):
@@ -114,7 +150,12 @@ def unpack(path, dest, target, compiler, origin, check_arch):
     with tarfile.open(path) as tar:
         tar.extractall(dest, filter="data")
     meta = json.loads((dest / "metadata.json").read_text())
-    if meta != dict(key=key(target), compiler=compiler):
+    expected = key(target)
+    if "legacy_key" in origin:
+        if origin["run_id"] != "50288255606" or origin["legacy_key"] not in legacy_names(target):
+            raise ValueError("Invalid migration origin")
+        expected = origin["legacy_key"]
+    if meta != dict(key=expected, compiler=compiler):
         raise ValueError("SDK build inputs changed")
     for name in EVIDENCE:
         if not (dest / "upstream" / name).stat().st_size:
@@ -138,21 +179,18 @@ def report(target, message):
 def restore(sdk, out, target, compiler, check_arch):
     folder = Path(os.environ["RUNNER_TEMP"]) / "qt-reuse"
     if not (folder / "origin.json").is_file():
-        report(target, "Qt SDK cold build")
+        if not build_allowed(target):
+            raise ValueError("SDK origin missing")
         return False
     with tempfile.TemporaryDirectory(dir=sdk.parent) as tmp:
         dest = Path(tmp)
-        try:
-            origin = json.loads((folder / "origin.json").read_text())
-            data = unpack(folder / "sdk.tar", dest, target, compiler, origin, check_arch)
-        except (OSError, ValueError, TypeError, KeyError, tarfile.TarError,
-                subprocess.SubprocessError) as exc:
-            print("Rejected Qt SDK:", exc)
-            report(target, "Qt SDK rejected, rebuilding")
-            return False
+        origin = json.loads((folder / "origin.json").read_text())
+        data = unpack(folder / "sdk.tar", dest, target, compiler, origin, check_arch)
         (dest / "sdk").rename(sdk)
         (dest / "upstream").rename(out / "upstream")
     # Preserve original receipt. Consumer coordinates bind this deployment only.
+    if "sdk_origin" in data:
+        data.setdefault("sdk_build_origin", data["sdk_origin"])
     data.update(commit=os.environ["GITHUB_SHA"], run_id=os.environ["GITHUB_RUN_ID"],
                 sdk_origin=origin, sdk_key=key(target))
     (out / RECEIPT).write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -169,7 +207,7 @@ def stage(sdk, out, target, compiler, check_arch):
                dict(commit=os.environ["GITHUB_SHA"], run_id=os.environ["GITHUB_RUN_ID"]),
                check_arch)
     report(target, "Qt SDK archive round trip passed")
-    if os.environ["GITHUB_EVENT_NAME"] == "push" and os.environ["GITHUB_REF"] == "refs/heads/main":
+    if producer():
         path.replace(folder / "sdk.tar")
         with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
             print("QT_SDK_UPLOAD=true", file=f)

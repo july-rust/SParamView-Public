@@ -97,7 +97,7 @@ class QtReleaseRuntime(unittest.TestCase):
         self.assertEqual(text.count('printf \'QT_ROOT=%s\\n\' "$RUNNER_TEMP/qt-release-build/sdk" >> "$GITHUB_ENV"'),1)
         self.assertEqual(text.count('--sdk-only'),2)
         self.assertNotIn('aqt install-qt',text)
-        self.assertLess(text.index('>> "$GITHUB_ENV"',text.index('Build pinned Qt SDK and exact corresponding source archive')),
+        self.assertLess(text.index('>> "$GITHUB_ENV"',text.index('Restore pinned Qt SDK and exact corresponding source archive')),
                         text.index('Configure Apple Silicon build'))
 
 
