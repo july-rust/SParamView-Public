@@ -1,3 +1,5 @@
+#include "window_internal.hpp"
+
 #include "gui/window_geometry.hpp"
 #include <exception>
 
@@ -33,7 +35,7 @@ static int unmappedPorts(const Revision &r) {
   for(const auto &c:mapped)for(int p:{c.nearP,c.nearN,c.farP,c.farN})if(p>=0)used.insert(p);
   return int(r.cache->meta().ports)-int(used.size());
 }
-static void detectRevision(Revision &r) {
+void detectRevision(Revision &r) {
           try {
             // Start from a loaded cache. Signal type, physical pairing and Near/Far
             // direction are separate decisions even when the file declares differential data.

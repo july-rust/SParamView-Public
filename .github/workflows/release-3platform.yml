@@ -408,7 +408,9 @@ jobs:
         run: cmake -S . -B build-tidy -DSI_BUILD_GUI=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Debug
 
       - name: Run clang analyzer checks
-        run: clang-tidy src/core.cpp -p build-tidy --checks='-*,clang-analyzer-*' --warnings-as-errors='clang-analyzer-*'
+        run: |
+          mapfile -t sources < build-tidy/core-sources.txt
+          clang-tidy "${sources[@]}" -p build-tidy --checks='-*,clang-analyzer-*' --warnings-as-errors='clang-analyzer-*'
 
       - name: Upload core test evidence
         if: always()

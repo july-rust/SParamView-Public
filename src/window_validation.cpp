@@ -1,3 +1,5 @@
+#include "window_internal.hpp"
+
 bool MainWindow::selftest(const QString &examples, const QString &output) {
   QDir().mkpath(output);
   if (examples == "@packaged")

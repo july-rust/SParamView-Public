@@ -1,3 +1,6 @@
+#include "core_internal.hpp"
+
+namespace si {
 std::string name(Metric m) {
   switch (m) {
   case Metric::RL:
@@ -57,7 +60,7 @@ double Limit::at(double f) const {
   return std::lerp(a.second, b.second,
                    (f - a.first) / (b.first - a.first));
 }
-static std::vector<std::pair<int, double>> endpoint(const Channel &c,
+std::vector<std::pair<int, double>> endpoint(const Channel &c,
                                                     bool far) {
   int p = far ? c.farP : c.nearP, n = far ? c.farN : c.nearN;
   if (p < 0)
@@ -138,7 +141,7 @@ static Complex loadFeedback(int n,Complex a[2][2],const Complex b[2],const Compl
   if(!std::isfinite(out.real())||!std::isfinite(out.imag()))throw Error("Non-finite loaded response");
   return out;
 }
-static void terminateTrace(Trace &t,const Cache &cache,const Channel &ch,const Settings &set,Termination term,Control *control) {
+void terminateTrace(Trace &t,const Cache &cache,const Channel &ch,const Settings &set,Termination term,Control *control) {
   (void)name(term,ch.differential());t.termination=term;
   if(term==Termination::Reference)return;
   auto driven=endpoint(ch,set.reverse),loaded=endpoint(ch,!set.reverse);
@@ -176,3 +179,4 @@ static void terminateTrace(Trace &t,const Cache &cache,const Channel &ch,const S
   }
   t.parameter+=" (loaded)";
 }
+} // namespace si

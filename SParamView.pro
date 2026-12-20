@@ -6,9 +6,28 @@ TARGET = SParamView
 INCLUDEPATH += include src
 SOURCES += \
     src/core.cpp \
+    src/core_common.cpp \
+    src/touchstone.cpp \
+    src/cache.cpp \
+    src/mapping.cpp \
+    src/termination.cpp \
+    src/trace.cpp \
+    src/tdr.cpp \
+    src/analysis.cpp \
+    src/jobs.cpp \
+    src/export.cpp \
     src/workers.cpp \
     src/main.cpp \
     src/window.cpp \
+    src/window_ui.cpp \
+    src/window_workspace.cpp \
+    src/window_mapping.cpp \
+    src/window_analysis.cpp \
+    src/window_results.cpp \
+    src/window_plot_controller.cpp \
+    src/window_project.cpp \
+    src/window_export.cpp \
+    src/window_validation.cpp \
     src/plot.cpp \
     src/report.cpp \
     src/theme.cpp \

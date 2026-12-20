@@ -1,3 +1,8 @@
+#include "core_internal.hpp"
+#include "cache_format.hpp"
+#include "export_transaction.hpp"
+
+namespace si {
 // Pin the OS file object so a pathname replacement cannot mutate an open Revision.
 class CacheFile {
 public:
@@ -335,3 +340,4 @@ Cache::trace(const std::vector<std::pair<int, double>> &response,
   }
   return result;
 }
+} // namespace si

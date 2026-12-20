@@ -1,3 +1,7 @@
+#include "core_internal.hpp"
+#include "export_transaction.hpp"
+
+namespace si {
 void validateMapping(const std::vector<Channel> &channels, const Metadata &m) {
   if (m.reference.size() != m.ports)
     throw Error("Invalid mapping reference metadata");
@@ -668,3 +672,4 @@ std::vector<int> matchChannels(const std::vector<Channel> &a,
   }
   return out;
 }
+} // namespace si

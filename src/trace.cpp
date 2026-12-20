@@ -1,3 +1,7 @@
+#include "core_internal.hpp"
+#include "source_digest.hpp"
+
+namespace si {
 static Trace computeTrace(const Cache &cache, const Channel &victim, Metric metric,
                 const Settings &set, const Channel *aggressor,
                 Control *control, Termination termination) {
@@ -146,7 +150,7 @@ double logMagnitude(Complex z) {
   double a = std::abs(z);
   return a == 0 ? -std::numeric_limits<double>::infinity() : 20 * std::log10(a);
 }
-static void validateTraceInput(const std::vector<double> &x,
+void validateTraceInput(const std::vector<double> &x,
                                const std::vector<Complex> &s) {
   if (x.empty() || x.size() != s.size())
     throw Error("Empty/invalid trace");
@@ -184,3 +188,4 @@ Trace crop(const Trace &t, double start, double stop) {
   }
   return out;
 }
+} // namespace si

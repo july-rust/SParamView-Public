@@ -1,155 +1,52 @@
-struct Header {
-  char magic[8];
-  uint64_t version, n, f, tile, block, metaOffset, metaBytes, size;
-  int64_t mtime;
-  uint64_t fingerprint, metaChecksum;
-  uint64_t dataChecksum, headerChecksum;
-  char reserved[400];
-};
-static_assert(sizeof(Header) == 512);
-// Bump independently of payload layout whenever previously accepted input
-// becomes invalid. Old caches must not bypass the revised parser.
-static constexpr char parserGrammarRevision = 1;
+#include "core_internal.hpp"
+#include "cache_format.hpp"
+#include "source_digest.hpp"
+
+namespace si {
+// Platform-specific parsing preserves the same finite decimal grammar.
+static double number(std::string s) {
+  for (char &c : s)
+    if (c == 'D' || c == 'd')
+      c = 'e';
+  // Reject repeated/mixed leading signs before normalizing a single '+'.
+  // strtod_l accepts a leading '+', unlike floating-point from_chars.
+  if (s.size() > 1 && (s[0] == '+' || s[0] == '-') &&
+      (s[1] == '+' || s[1] == '-'))
+    throw Error("Invalid finite number: " + s);
+  if (!s.empty() && s[0] == '+')
+    s.erase(0, 1);
+#ifdef __APPLE__
+  static const locale_t locale = newlocale(LC_NUMERIC_MASK, "C", nullptr);
+  if (!locale) throw Error("Cannot initialize C numeric locale");
+  if (s.empty() || s.find_first_of("xXpP \t\r\n") != std::string::npos)
+    throw Error("Invalid finite number: " + s);
+  errno = 0;
+  char *end = nullptr;
+  const double v = strtod_l(s.c_str(), &end, locale);
+  if (errno == ERANGE || end == s.c_str() || end != s.c_str()+s.size() || !std::isfinite(v))
+    throw Error("Invalid finite number: " + s);
+#else
+  double v;
+  auto r = std::from_chars(s.data(), s.data() + s.size(), v);
+  if (r.ec != std::errc() || r.ptr != s.data() + s.size() || !std::isfinite(v))
+    throw Error("Invalid finite number: " + s);
+#endif
+  return v;
+}
 // v8 checksums detect accidental corruption, not authenticated tampering.
 // Include the byte offset to detect a swapped frequency/trace slice.
-static uint64_t sliceChecksum(uint64_t offset, const void *p, size_t bytes) {
+uint64_t sliceChecksum(uint64_t offset, const void *p, size_t bytes) {
   return hashBytes(p, bytes, hashBytes(&offset, sizeof(offset)));
 }
-static uint64_t cacheHeaderChecksum(Header h) {
+uint64_t cacheHeaderChecksum(Header h) {
   h.headerChecksum = 0;
   return hashBytes(&h, sizeof(h));
-}
-static void atomicReplace(const fs::path &tmp, const fs::path &dest,
-                          [[maybe_unused]] bool preserveOpenCache = false,
-                          [[maybe_unused]] bool retryExportSharing = false) {
-#ifdef _WIN32
-  // Exporters may temporarily contend for delete sharing. Retry boundedly
-  // without ever deleting the original or falling back to direct writing.
-  DWORD moveError = ERROR_SUCCESS;
-  for (int attempt = 0; ; ++attempt) {
-    if (MoveFileExW(tmp.c_str(), dest.c_str(),
-                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-      return;
-    moveError = GetLastError();
-    if (!retryExportSharing || attempt == 19 ||
-        (moveError != ERROR_SHARING_VIOLATION &&
-         moveError != ERROR_LOCK_VIOLATION &&
-         moveError != ERROR_ACCESS_DENIED))
-      break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(25));
-  }
-  {
-    // Preserve the actual error from the final attempt.
-    DWORD error = moveError;
-    const char *operation = "MoveFileExW";
-    // An open CacheFile denies MoveFileExW replacement on Windows. ReplaceFileW
-    // preserves that handle's old data while publishing the new cache at dest.
-    if (preserveOpenCache && moveError == ERROR_ACCESS_DENIED) {
-      if (ReplaceFileW(dest.c_str(), tmp.c_str(), nullptr, 0, nullptr, nullptr))
-        return;
-      error = GetLastError();
-      operation = "ReplaceFileW";
-    }
-    wchar_t buffer[2048]{};
-    const DWORD chars = FormatMessageW(
-        FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-        nullptr, error, 0, buffer, DWORD(std::size(buffer)), nullptr);
-    std::string message = "Windows error message unavailable";
-    if (chars) {
-      const int bytes = WideCharToMultiByte(
-          CP_UTF8, 0, buffer, int(chars), nullptr, 0, nullptr, nullptr);
-      if (bytes > 0) {
-        message.resize(size_t(bytes));
-        if (!WideCharToMultiByte(CP_UTF8, 0, buffer, int(chars),
-                                 message.data(), bytes, nullptr, nullptr))
-          message = "Windows error message unavailable";
-        while (!message.empty() &&
-               (message.back() == '\r' || message.back() == '\n'))
-          message.pop_back();
-      }
-    }
-    std::ostringstream detail;
-    detail << "Cannot commit file\nOperation: " << operation;
-    if (preserveOpenCache && moveError == ERROR_ACCESS_DENIED)
-      detail << "\nInitial MoveFileExW Error: " << moveError;
-    detail << "\nWin32 Error: " << error
-           << "\nMessage: " << message
-           << "\nSource: " << utf8(tmp)
-           << "\nDestination: " << utf8(dest);
-    throw Error(detail.str());
-  }
-#else
-  fs::rename(tmp, dest);
-#endif
 }
 struct Temporary {
   fs::path path;
   ~Temporary() {
     std::error_code ec;
     fs::remove(path, ec);
-  }
-};
-// A private, exclusively created staging directory on the destination
-// filesystem. Never use a caller-owned fixed <destination>.tmp pathname.
-class ExportTransaction {
-  fs::path directory_, staged_, destination_;
-  ProtectedPaths protected_;
-public:
-  explicit ExportTransaction(const fs::path &destination,
-                             const ProtectedPaths &protectedPaths = {})
-      : destination_(fs::absolute(destination)), protected_(protectedPaths) {
-    requireSafeOutput(destination_, protected_);
-    const auto parent = destination_.parent_path().empty()
-                            ? fs::path(".") : destination_.parent_path();
-    const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
-    for (int i = 0; i < 128; ++i) {
-      const auto candidate = parent / (".sparamview-export-" +
-          std::to_string(nonce) + "-" + std::to_string(i));
-#ifdef _WIN32
-      std::error_code ec;
-      const bool created = fs::create_directory(candidate, ec);
-      if (!created && ec && ec != std::errc::file_exists)
-        throw Error("Cannot create private CSV staging directory: " + ec.message());
-#else
-      const bool created = ::mkdir(candidate.c_str(), 0700) == 0;
-      if (!created && errno != EEXIST)
-        throw Error("Cannot create private CSV staging directory");
-#endif
-      if (created) {
-        directory_ = candidate;
-        try {
-          staged_ = directory_ / "data.csv";
-        } catch (...) {
-          std::error_code ec;
-          fs::remove(directory_, ec);
-          throw;
-        }
-        return;
-      }
-    }
-    throw Error("Cannot allocate unique CSV staging directory");
-  }
-  ExportTransaction(const ExportTransaction &) = delete;
-  ExportTransaction &operator=(const ExportTransaction &) = delete;
-  ~ExportTransaction() {
-    std::error_code ec;
-    fs::remove(staged_, ec);
-    fs::remove(directory_, ec);
-  }
-  const fs::path &path() const { return staged_; }
-  void commit() {
-    requireSafeOutput(destination_, protected_);
-    [[maybe_unused]] const auto status = fs::symlink_status(destination_);
-#ifndef _WIN32
-    // Retain access permissions when replacing an existing regular CSV.
-    if (fs::is_regular_file(status)) {
-      constexpr auto access = fs::perms::owner_all | fs::perms::group_all |
-                              fs::perms::others_all;
-      fs::permissions(staged_, status.permissions() & access);
-    }
-#endif
-    // No remove/truncate of destination and no non-atomic copy fallback.
-    atomicReplace(staged_, destination_, false, true);
   }
 };
 static std::string encodeMeta(const Metadata &m) {
@@ -172,7 +69,7 @@ static std::string encodeMeta(const Metadata &m) {
   }
   return out.str();
 }
-static Metadata decodeMeta(const std::string &s, const Header &h) {
+Metadata decodeMeta(const std::string &s, const Header &h) {
   Metadata m;
   std::istringstream in(s);
   in >> std::quoted(m.source) >> std::quoted(m.version) >>
@@ -317,10 +214,6 @@ public:
   }
   std::string digest() { return sha.finish(); }
 };
-struct Basis {
-  char kind;
-  int p, q;
-};
 // The descriptor grammar is ASCII S<N>, D<N>,<N>, C<N>,<N>.
 static std::optional<std::pair<uint64_t, std::string>>
 parsePortComment(std::string_view comment) {
@@ -376,7 +269,7 @@ parsePortComment(std::string_view comment) {
   return std::pair{number, trim(std::string(comment.substr(i)))};
 }
 
-static std::vector<Basis> parseBasis(const Metadata &m) {
+std::vector<Basis> parseBasis(const Metadata &m) {
   std::vector<Basis> out;
   std::vector<int> used(m.ports);
   std::map<std::pair<int, int>, int> pairs;
@@ -436,7 +329,7 @@ static std::vector<Basis> parseBasis(const Metadata &m) {
   }
   return out;
 }
-static Header importFile(const fs::path &source, const fs::path &temporary,
+Header importFile(const fs::path &source, const fs::path &temporary,
                          Metadata &m, Control *control) {
   // Stream one source into a caller-supplied temporary cache. Metadata
   // is populated in place and is usable only after a successful return.
@@ -969,3 +862,4 @@ static Header importFile(const fs::path &source, const fs::path &temporary,
                 std::to_string(lastFrequency) + " Hz: " + e.what());
   }
 }
+} // namespace si

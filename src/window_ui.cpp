@@ -1,25 +1,13 @@
-// Compiler target macros describe this executable, not the host OS.
-static constexpr const char *architectureName() {
-#if defined(_M_ARM64) || defined(__aarch64__)
-  return "ARM64";
-#elif defined(_M_X64) || defined(__x86_64__)
-  return "x64";
-#elif defined(_M_IX86) || defined(__i386__)
-  return "x86";
-#elif defined(_M_ARM) || defined(__arm__)
-  return "ARM";
-#else
-  return "Unknown";
-#endif
-}
-static bool differentialTdrResult(const si::Result &r) {
+#include "window_internal.hpp"
+
+bool differentialTdrResult(const si::Result &r) {
   return r.metric == si::Metric::TDR && r.parameter.starts_with("Sdd");
 }
-static bool hasDifferentialChannels(const std::vector<si::Channel> &channels) {
+bool hasDifferentialChannels(const std::vector<si::Channel> &channels) {
   return std::any_of(channels.begin(), channels.end(),
                      [](const auto &c) { return c.differential(); });
 }
-static QString signalTypeForChannels(const std::vector<si::Channel> &channels) {
+QString signalTypeForChannels(const std::vector<si::Channel> &channels) {
   bool differential = false, singleEnded = false;
   for (const auto &c : channels)
     (c.differential() ? differential : singleEnded) = true;
@@ -28,7 +16,7 @@ static QString signalTypeForChannels(const std::vector<si::Channel> &channels) {
   if (singleEnded) return "Single-ended";
   return "Unknown";
 }
-static std::vector<std::string>
+std::vector<std::string>
 tdrViewIdentity(const std::vector<si::Result> &results) {
   std::vector<std::string> keys;
   for (const auto &r : results) {
@@ -42,7 +30,7 @@ tdrViewIdentity(const std::vector<si::Result> &results) {
   std::sort(keys.begin(), keys.end());
   return keys;
 }
-static bool mixedModeConfirmsDifferentialPairs(
+bool mixedModeConfirmsDifferentialPairs(
     const si::Metadata &m, const std::vector<si::Channel> &channels) {
   std::set<std::pair<int, int>> declared, mapped;
   const std::regex differential(R"(^[dD]([0-9]+),([0-9]+)$)");
@@ -122,7 +110,7 @@ QJsonObject settingsJson(const si::Settings &s) {
   o["limits"] = limits;
   return o;
 }
-static bool sameAnalysisContext(const si::Settings &a, const si::Settings &b) {
+bool sameAnalysisContext(const si::Settings &a, const si::Settings &b) {
   auto left = settingsJson(a), right = settingsJson(b);
   // Direction is a display choice because valid forward/reverse jobs are calculated
   // together. Quick checkboxes only choose which metrics to request.
@@ -220,7 +208,7 @@ si::Settings settingsFromJson(const QJsonObject &o) {
   }
   return s;
 }
-static QPushButton *button(QString text, QLayout *l, std::function<void()> fn) {
+QPushButton *button(QString text, QLayout *l, std::function<void()> fn) {
   auto b = new QPushButton(text);
   l->addWidget(b);
   QObject::connect(b, &QPushButton::clicked, b, std::move(fn));
@@ -233,7 +221,7 @@ static QDoubleSpinBox *spin(double min, double max, int decimals = 3) {
   v->setButtonSymbols(QAbstractSpinBox::NoButtons);
   return v;
 }
-static QString withExtension(QString path, QString ext) {
+QString withExtension(QString path, QString ext) {
   if (!path.isEmpty() && !path.endsWith(ext, Qt::CaseInsensitive))
     path += ext;
   return path;

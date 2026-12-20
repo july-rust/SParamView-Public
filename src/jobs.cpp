@@ -1,3 +1,6 @@
+#include "core_internal.hpp"
+
+namespace si {
 size_t workerLimit(int performance, size_t jobs, unsigned hardwareThreads) {
   if (performance < 0 || performance > 2)
     throw Error("Performance setting must be 0, 1, or 2");
@@ -40,3 +43,4 @@ void rankResults(std::vector<Result> &r, const std::string &by) {
     return va > vb;
   });
 }
+} // namespace si
