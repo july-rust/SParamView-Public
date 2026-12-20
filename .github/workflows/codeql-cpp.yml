@@ -44,7 +44,7 @@ jobs:
         if: matrix.language == 'c-cpp'
         run: |
           sudo apt-get update
-          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev fonts-nanum fonts-noto-cjk
+          sudo apt-get install -y qt6-base-dev libgl1-mesa-dev
 
       - name: Initialize CodeQL
         id: init
@@ -57,12 +57,18 @@ jobs:
       - name: Build all C++ targets for CodeQL extraction
         if: matrix.language == 'c-cpp'
         run: |
+          # Extraction needs Release definitions and optimized preprocessing,
+          # but no distribution binary. Bound concurrent compiler/extractor pairs.
+          workers=$(nproc)
+          if (( workers > 4 )); then workers=4; fi
+          echo "CodeQL C++ workers: $workers"
           cmake -S . -B build-codeql \
             -DCMAKE_BUILD_TYPE=Release \
+            '-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG' \
             -DSI_BUILD_GUI=ON \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-          cmake --build build-codeql --parallel 2
-          cmake --build build-codeql --target si_audit022_physical si_codeql_qualification_sources si_codeql_windows_short_write_sources --parallel 2
+          cmake --build build-codeql --parallel "$workers"
+          cmake --build build-codeql --target si_audit022_physical si_codeql_qualification_sources si_codeql_windows_short_write_sources --parallel "$workers"
 
       # CodeQL 2.27.6's C++ pre-finalize hook scans this directory even
       # when trap-cache writes are disabled; create the empty directory up front.

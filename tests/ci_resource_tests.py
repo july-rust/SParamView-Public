@@ -93,6 +93,21 @@ class ResourceContracts(unittest.TestCase):
         self.assertNotIn('setup-calc', JOBS['windows-arm64-native'])
         self.assertNotIn('setup-calc', JOBS['release'])
 
+    def test_codeql_cpp_extraction(self):
+        scan = (ROOT / '.github/workflows/codeql-cpp.yml').read_text(encoding='utf-8')
+        build = scan.split('Build all C++ targets for CodeQL extraction', 1)[1].split('\n      - name:', 1)[0]
+        for option in ('-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG',
+                       '-DSI_BUILD_GUI=ON', 'workers=$(nproc)', 'if (( workers > 4 )); then workers=4; fi'):
+            self.assertIn(option, build)
+        commands = [line.strip() for line in build.splitlines() if line.strip().startswith('cmake --build')]
+        self.assertEqual(commands, [
+            'cmake --build build-codeql --parallel "$workers"',
+            'cmake --build build-codeql --target si_audit022_physical si_codeql_qualification_sources '
+            'si_codeql_windows_short_write_sources --parallel "$workers"',
+        ])
+        for guard in ("'manual'", 'queries: security-and-quality', 'if missing:', 'if failures:'):
+            self.assertIn(guard, scan)
+
     def test_codeql_automation_scope(self):
         workflow = '.github/workflows/codeql-cpp.yml'
         for path, flag in [(workflow, 'routing'), ('scripts/promote_candidate.py', 'routing'),
