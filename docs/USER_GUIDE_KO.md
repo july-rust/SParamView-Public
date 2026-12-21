@@ -1,11 +1,14 @@
 # SParamView 사용자 설명서
 
 **적용 기준:** SParamView **v1.4.10**
-**릴리즈 안내:** [v1.4.10 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [릴리즈 노트](Release_1.4.10.md). Eye 결과를 승인하기 전에 원본 및 Fourier 보간 RX 파형의 선형 범위를 모두 검증하고, CSV/PNG 계산 메타데이터를 일치시키며, Width/Height 계산식을 변경하지 않고 Eye CSV 직렬화 및 PNG 렌더링·저장을 비동기 처리하여 저장 중 GUI 응답성을 개선합니다. 기존 Screenshot의 실제 버전은 보존합니다.
+**릴리즈 안내:** [v1.4.10 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [릴리즈 노트](Release_1.4.10.md)
+
+**v1.4.10 새 기능** — 그래프에 마우스를 올리면 해당 위치의 수치를 확인할 수 있습니다. [그래프별 표시값과 마진 계산 예시](037_graph_readout.md)를 참고하세요.
+
 **지원 플랫폼:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
 v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-12 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리즈 검증 결과에 별도로 기록합니다. 기존 v1.4.7 및 이전 배포 파일은 변경하지 않습니다.
-**문서 갱신:** 2026-12-15 (KST). 버전별 출처가 명시된 화면, 상세 사용법, 구현 수식 및 계산 예시·해석 한계 반영.
+**문서 갱신:** 2026-12-21 (KST). 버전별 출처가 명시된 화면, 상세 사용법, 구현 수식 및 계산 예시·해석 한계 반영.
 
 [English User Guide](USER_GUIDE_EN.md) | [한국어 README](../README_KO.md) | [v1.4.10 Release Notes](Release_1.4.10.md) | [전체 문서 색인](README.md)
 
@@ -20,6 +23,7 @@ SParamView는 Touchstone S-parameter 데이터를 열어 채널 단위로 분석
 - NEXT (Near-End Crosstalk)
 - FEXT (Far-End Crosstalk)
 - Quick TDR
+- 히트맵, ILD, ICN, NRZ Eye 시뮬레이션 및 그래프 커서 정보
 - Single-ended / Differential 채널 매핑
 - 사용자 Limit에 따른 OK / NG / N/A 판정
 - Revision 비교
@@ -953,4 +957,4 @@ macOS에서 여러 파일을 열거나 새 프로젝트를 만들 때 저장 확
 
 그래프 위로 마우스를 옮기면 클릭 없이 수치를 확인할 수 있습니다. RL·IL·NEXT·FEXT는 가장 가까운 표시 곡선의 값과 제한선이 있는 구간의 마진을 보여 줍니다. TDR은 시간과 임피던스 또는 반사계수를 표시합니다. 히트맵·ILD·ICN·Eye에서도 각 그래프에 맞는 수치를 확인할 수 있습니다.
 
-표시점 사이에서 선형 보간한 마진과 전체 데이터 판정은 다를 수 있습니다. 히트맵은 셀의 최악값 또는 최악 마진을 표시합니다. Eye SIM의 위상별 최댓값과 최솟값의 차이는 Eye Height가 아닙니다. 드래그하거나 그래프를 벗어나면 정보창이 사라지며 PNG에는 포함되지 않습니다. [그래프별 상세 설명](037_graph_readout.md)
+RL·IL·NEXT·FEXT와 TDR은 표시점 사이를 선형 보간합니다. ILD와 ICN은 가장 가까운 주파수 샘플을 표시합니다. 커서에서 읽은 마진은 전체 데이터로 계산한 최종 판정과 다를 수 있습니다. 히트맵은 셀의 최악값 또는 최악 마진을 표시합니다. Eye SIM의 위상별 최댓값과 최솟값의 차이는 Eye Height가 아닙니다. 드래그하거나 그래프를 벗어나면 정보창이 사라지며 PNG에는 포함되지 않습니다. [그래프별 상세 설명](037_graph_readout.md)

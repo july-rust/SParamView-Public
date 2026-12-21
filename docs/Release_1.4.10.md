@@ -9,7 +9,7 @@
 
 Move the pointer over a graph to read values without clicking. RL, IL, NEXT and FEXT show the nearest visible trace and its margin where a limit applies. TDR shows time and impedance or reflection coefficient. Heatmap, ILD, ICN and Eye panels show values specific to each plot.
 
-Frequency traces use linear interpolation between displayed points. Positive margin means headroom. A heatmap cell reports its worst value or margin. Eye SIM extrema at the nearest phase do not measure Eye Height. Use the full analysis for pass/fail decisions. Dragging or leaving the plot hides the readout. PNG exports omit it.
+RL, IL, NEXT, FEXT and TDR use linear interpolation between displayed points. ILD and ICN show the nearest frequency sample. See [plot readouts and margin examples](037_graph_readout.md#live-graph-readouts). Positive margin means headroom. A heatmap cell reports its worst value or margin. Eye SIM extrema at the nearest phase do not measure Eye Height. Use the full analysis for pass/fail decisions. Dragging or leaving the plot hides the readout. PNG exports omit it.
 
 ## Qualification
 

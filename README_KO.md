@@ -15,6 +15,7 @@ SParamView는 Touchstone S-parameter 데이터를 열고 채널 기준으로 분
 - Insertion Loss (IL / S21 / Sdd21)
 - NEXT / FEXT 분석
 - Quick TDR 표시
+- 히트맵, ILD, ICN 및 NRZ Eye 시뮬레이션
 - 결과표 확인 및 내보내기 워크플로
 
 Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 TDR 측정을 대체하는 값으로 해석하면 안 됩니다.
@@ -32,6 +33,11 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 
 - 그래프 위로 마우스를 옮기면 클릭 없이 수치를 확인할 수 있습니다. RL·IL·NEXT·FEXT는 가장 가까운 표시 곡선의 값과 제한선이 있는 구간의 마진을 보여 줍니다. TDR은 시간과 임피던스 또는 반사계수를 표시합니다. 히트맵·ILD·ICN·Eye에서도 각 그래프에 맞는 수치를 확인할 수 있습니다.
 - [릴리즈 노트](docs/Release_1.4.10.md).
+
+### v1.4.9 변경 사항
+
+- macOS에서 여러 파일을 열거나 새 프로젝트를 만들 때 저장 확인창의 응답성을 개선했습니다. ILD PNG 내보내기를 백그라운드로 옮기고 캐시 접근 검사와 보간 연산의 오버플로 방지를 강화했습니다. COM은 보관 처리하여 빌드와 계산에서 제외했습니다.
+- [릴리즈 노트](docs/Release_1.4.9.md).
 
 ### v1.4.8 변경 사항
 
@@ -84,11 +90,13 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 - 기본 Limit: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR ±10%; 기본 체크 해제. 규격이 아닌 변경 가능한 예시입니다.
 - Windows 사용자 ZIP과 검증용 전체 QA ZIP을 분리했습니다.
 
-**적용 범위:** 엔지니어링 참고용입니다. COM은 개발 보류되어 메뉴에 없으며 IEEE/SNIA/MIPI 적합성, 측정 BER, 모든 물리 장치/HiDPI 검증을 보증하지 않습니다.
+**적용 범위:** 엔지니어링 참고용입니다. [COM은 보관 처리](archive/com/README.md)되어 빌드와 계산에서 제외되며 IEEE/SNIA/MIPI 적합성, 측정 BER, 모든 물리 장치/HiDPI 검증을 보증하지 않습니다.
 
 ## 이 소스의 배포 버전 — v1.4.10
 
 [**v1.4.10 다운로드 및 체크섬**](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10) · [릴리즈 노트](docs/Release_1.4.10.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest)
+
+### 이전 버전의 주요 변경 사항
 
 - **v1.3.5:** Mapping CSV v3로 스프레드시트 재저장 시 텍스트 손실을 수정하고 가져오기 성공 안내를 갱신합니다. 별도 프로세스의 시작 오류·치명적 종료·캐시 복구 및 네이티브 GUI 시험을 추가했습니다. v1.3.4의 시작·캐시 보호는 유지합니다.
 - **v1.3.3:** PowerSI 포트 인덱스와 Mixed-Mode 포트 번호를 엄격히 정수 검증하고, Touchstone 포트명과 채널 레이블의 정규식 기반 처리를 선형 파싱으로 변경했습니다. 기존 정상 포트명과 차동 매핑 정책을 유지합니다.

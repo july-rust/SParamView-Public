@@ -5,7 +5,7 @@ SParamView is a desktop tool for Touchstone-based S-parameter analysis and visua
 > **Important Notice**
 > SParamView calculates and visualizes the provided Touchstone data as a reference tool. Depending on the input data, frequency range, port/channel mapping, interpolation or approximation, and other analysis conditions, displayed graphs and calculated results may differ from the actual system or measurement results. Do not treat the output as 100% accurate or authoritative. Use it as a reference for engineering review, and independently verify important decisions against the original data and trusted measurement or analysis results.
 
-Release for this source: **[v1.4.10](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10)**. [Release notes](docs/Release_1.4.10.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest). COM remains deferred.
+Release for this source: **[v1.4.10](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10)**. [Release notes](docs/Release_1.4.10.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest). [COM is archived](archive/com/README.md) and excluded from builds and calculations.
 
 The release-specific links refer to this source version; the latest published release link reflects actual publication status. Previous tagged binaries and original assets remain unchanged.
 
@@ -32,6 +32,11 @@ Documentation:
 
 - Move the pointer over a graph to read values without clicking. RL, IL, NEXT and FEXT show the nearest visible trace and its margin where a limit applies. TDR shows time and impedance or reflection coefficient. Heatmap, ILD, ICN and Eye panels show values specific to each plot.
 - [Release notes](docs/Release_1.4.10.md).
+
+### What's new in v1.4.9
+
+- On macOS, batch opening and New/Save dialogs respond more quickly. ILD PNG export runs in the background. Cache access checks and interpolation overflow protection have been strengthened. COM is archived and excluded from builds and calculations.
+- [Release notes](docs/Release_1.4.9.md).
 
 ### What's new in v1.4.8
 
