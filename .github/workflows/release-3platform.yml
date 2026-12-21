@@ -131,7 +131,9 @@ jobs:
                   routing_paths = {'.github/workflows/release-3platform.yml', '.github/workflows/codeql-cpp.yml',
                                    'scripts/publish_release.py',
                                    'scripts/promote_candidate.py', 'tests/promote_candidate_tests.py',
-                                   'tests/ci_resource_tests.py'}
+                                   'tests/ci_resource_tests.py',
+                                   '.github/workflows/qt6121.yml', 'scripts/qt6121.py',
+                                   'tests/qt6121_tests.py'}
                   routing = bool(non_docs and non_docs <= (routing_paths | calc_paths))
                   sdk_paths = {
                       '.github/workflows/qt-sdk.yml', '.github/workflows/release-3platform.yml',
