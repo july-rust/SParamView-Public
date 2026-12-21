@@ -2,8 +2,6 @@
 
 **Release for this source: [v1.4.10](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10)**. [Release notes](Release_1.4.10.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest).
 
-v1.4.5 was published 2026-12-09 10:48:58 KST (01:48:58 UTC); tagged commit `50d21443f5c4b52b04e3662f5761fd7eec6f9afc`. Post-publication documentation correction preserves the tagged release and original assets.
-
 The sections below record the state at each historical development stage. Earlier labels such as unreleased, pending and previous release are historical, not the current product status. See the [documentation index](README.md) for the current scope.
 
 ## v1.4.10 — Live graph readouts
@@ -37,6 +35,8 @@ The sections below record the state at each historical development stage. Earlie
 - [Release notes](Release_1.4.6.md) · [PR #147](https://github.com/july-rust/SParamView-Public/pull/147).
 
 ## v1.4.5 — Official Release
+
+v1.4.5 was published 2026-12-09 10:48:58 KST (01:48:58 UTC); tagged commit `50d21443f5c4b52b04e3662f5761fd7eec6f9afc`. Post-publication documentation correction preserves the tagged release and original assets.
 
 - Protected file/export writes, bounded project/preset reads, cache ownership/integrity and scoped Touchstone/mapping, ICN/Eye remediation.
 - Patched Qt 6.8.5; Windows x64/ARM64 and Apple Silicon macOS 15+; COM deferred.

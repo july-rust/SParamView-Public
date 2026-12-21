@@ -20,6 +20,7 @@ For v1.4.10, macOS support targets major versions first generally released withi
 - NEXT
 - FEXT
 - Quick TDR
+- Heatmaps, ILD, ICN and simulated NRZ Eye
 - Project load/save (`.siproject`)
 
 Quick TDR is a band-limited estimate affected by frequency span, spacing, extrapolation, windowing, and termination. It should not be interpreted as an instrument-equivalent measurement.
@@ -28,6 +29,11 @@ Quick TDR is a band-limited estimate affected by frequency span, spacing, extrap
 
 - Move the pointer over a graph to read values without clicking. RL, IL, NEXT and FEXT show the nearest visible trace and its margin where a limit applies. TDR shows time and impedance or reflection coefficient. Heatmap, ILD, ICN and Eye panels show values specific to each plot.
 - [Release notes](docs/Release_1.4.10.md).
+
+### What's new in v1.4.9
+
+- On macOS, batch opening and New/Save dialogs respond more quickly. ILD PNG export runs in the background. Cache access checks and interpolation overflow protection have been strengthened. COM is archived and excluded from builds and calculations.
+- [Release notes](docs/Release_1.4.9.md).
 
 ### What's new in v1.4.8
 
@@ -91,6 +97,8 @@ Quick TDR is a band-limited estimate affected by frequency span, spacing, extrap
 ## Packages for this source — v1.4.10
 
 **[v1.4.10 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10)** · [v1.4.10 release notes](docs/Release_1.4.10.md) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest)
+
+### Selected earlier changes
 
 - **v1.3.5:** Mapping CSV v3 preserves text through the qualified spreadsheet round trips; successful import refreshes guidance. Adds isolated crash/recovery and native GUI tests. v1.3.4 introduced the retained startup/cache guards.
 - **v1.3.3:** Strict integer parsing for PowerSI hints and mixed-mode port descriptors; linear-time Touchstone comment/label parsing without regular-expression recursion. Existing valid labels and differential pairing rules are retained.

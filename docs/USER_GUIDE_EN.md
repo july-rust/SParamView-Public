@@ -1,11 +1,14 @@
 # SParamView User Guide
 
 **Applies to:** SParamView **v1.4.10**
-**Release notes:** [v1.4.10 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) · [Release notes](Release_1.4.10.md). Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves Eye CSV and PNG export responsiveness through background serialization/rendering and protected saving without changing the Width/Height formulas. Historical screenshots retain their actual capture identities.
+**Release notes:** [v1.4.10 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) · [Release notes](Release_1.4.10.md)
+
+**New in v1.4.10** — Move the pointer over a graph to inspect values without clicking. See [plot readouts and margin examples](037_graph_readout.md#live-graph-readouts).
+
 **Supported platforms:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
 For v1.4.10, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
-**Documentation updated:** 2026-12-15 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
+**Documentation updated:** 2026-12-21 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
 
 [한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.4.10 Release Notes](Release_1.4.10.md) | [Documentation index](README.md)
 
@@ -20,6 +23,7 @@ SParamView is a desktop tool for opening, analyzing, and visualizing Touchstone 
 - NEXT (Near-End Crosstalk)
 - FEXT (Far-End Crosstalk)
 - Quick TDR
+- Heatmaps, ILD, ICN, simulated NRZ Eye and live graph readouts
 - Single-ended / Differential channel mapping
 - User-defined limit evaluation with OK / NG / N/A results
 - Revision comparison
@@ -951,4 +955,4 @@ Improves macOS batch opening and New/Save responsiveness, moves ILD PNG export w
 
 Move the pointer over a graph to read values without clicking. RL, IL, NEXT and FEXT show the nearest visible trace and its margin where a limit applies. TDR shows time and impedance or reflection coefficient. Heatmap, ILD, ICN and Eye panels show values specific to each plot.
 
-Frequency traces use linear interpolation between displayed points. Positive margin means headroom. A heatmap cell reports its worst value or margin. Eye SIM extrema at the nearest phase do not measure Eye Height. Use the full analysis for pass/fail decisions. Dragging or leaving the plot hides the readout. PNG exports omit it.
+RL, IL, NEXT, FEXT and TDR use linear interpolation between displayed points. ILD and ICN show the nearest frequency sample. Positive margin means headroom. A heatmap cell reports its worst value or margin. Eye SIM extrema at the nearest phase do not measure Eye Height. Use the full analysis for pass/fail decisions. Dragging or leaving the plot hides the readout. PNG exports omit it. See [plot readouts and margin examples](037_graph_readout.md#live-graph-readouts).

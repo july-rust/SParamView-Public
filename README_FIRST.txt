@@ -22,6 +22,8 @@ continues to append revisions for comparison.
 
 New in v1.4.10: Move the pointer over a graph to read values without clicking. RL, IL, NEXT and FEXT show the nearest visible trace and its margin where a limit applies. TDR shows time and impedance or reflection coefficient. Heatmap, ILD, ICN and Eye panels show values specific to each plot.
 
+New in v1.4.9: On macOS, batch opening and New/Save dialogs respond more quickly. ILD PNG export runs in the background. Cache access checks and interpolation overflow protection have been strengthened. COM is archived and excluded from builds and calculations.
+
 New in v1.4.8: Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves Eye CSV and PNG export responsiveness through background serialization/rendering and protected saving without changing the Width/Height formulas.
 
 New in v1.4.7: Improves simulated NRZ Eye Width with bounded Fourier sub-sample interpolation and guarded phase-aware interpolation; clarifies Eye diagnostics and fixes hidden TDR widget ownership. No measured BER or PHY compliance is claimed.

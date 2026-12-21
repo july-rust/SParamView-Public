@@ -7,6 +7,7 @@
 ## Current user documentation / 현재 사용자 문서
 
 - [English User Guide](USER_GUIDE_EN.md) · [한국어 사용자 설명서](USER_GUIDE_KO.md)
+- [그래프 커서 정보와 마진 계산 예시](037_graph_readout.md) · [Live graph readouts and margin examples](037_graph_readout.md#live-graph-readouts)
 - [English README](../README_EN.md) · [한국어 README](../README_KO.md)
 - [v1.4.10 release notes](Release_1.4.10.md) · [v1.4.9 release notes](Release_1.4.9.md) · [v1.4.8 release notes](Release_1.4.8.md) · [v1.4.7 release notes](Release_1.4.7.md) · [v1.4.6 release notes](Release_1.4.6.md) · [v1.4.5 release notes](Release_1.4.5.md) · [v1.4.4 historical notes](Release_1.4.4.md) · [021 qualification](021_Source_Cache_Integrity.md) · [Revision History](Revision_History.md)
 - [v1.4.3 final record](Final_Release_1.4.3.md) (historical)
@@ -38,5 +39,8 @@ These records establish the scope and evidence of their stated development stage
 Numbered development plans, prior release notes, COM research, raw qualification logs and historical screenshots are preserved for reproducibility. They do not constitute active work orders, current validation evidence or new release claims. [COM is archived](../archive/com/README.md) and excluded from builds and tests. The program is an engineering-reference tool, not a standards compliance or measured BER instrument.
 
 ## Repository maintenance / 저장소 관리
+
+- [CI 자원 효율화 통합 감사](CI_Audit_035_08.md) · [Qt SDK](Qt_SDK_035_02.md) · [Release promotion](Release_Promotion_035_03.md)
+- [CI regression checks](CI_Resources_035_04.md) · [LibreOffice](CI_Calc_035_05.md) · [CodeQL](CI_CodeQL_035_06.md) · [C++ extraction](CI_CodeQL_035_07.md)
 
 Keep source, tests, fixtures, licensing and reproducibility evidence. Remove only demonstrably redundant working references or temporary CI outputs after checking their status and dependencies. Do not delete official release tags or assets, rewrite history or remove research evidence merely because it is old. The retired v1.2.1 document refresh tooling was removed via [PR #133](https://github.com/july-rust/SParamView-Public/pull/133).
