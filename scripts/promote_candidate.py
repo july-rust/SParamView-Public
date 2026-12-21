@@ -40,10 +40,16 @@ def resolve(repo, commit, version, before):
     matches = [r for r in result['workflow_runs']
                if r['event'] == 'pull_request' and r['path'] == WORKFLOW
                and r['head_sha'] == head and r['head_repository']['full_name'] == repo
-               and any(p['number'] == pr['number'] and p['head']['sha'] == head
-                       and p['base']['ref'] == 'main' for p in r['pull_requests'])]
+               and r['head_branch'] == pr['head']['ref']]
+    # After merge GitHub can return an empty pull_requests list (#203).
+    # The digest-checked manifest must still bind the run to this PR,
+    # and the checkout must have both exact parents and the merged tree.
     require(matches, 'No matching candidate run')
     run = max(matches, key=lambda r: r['id'])
+    links = run['pull_requests']
+    require(links == [] or any(p['number'] == pr['number'] and p['head']['sha'] == head
+                               and p['base']['ref'] == 'main' for p in links),
+            'Conflicting candidate PR association')
     require(run['status'] == 'completed' and run['conclusion'] == 'success',
             'Latest candidate did not succeed')
     run_id = run['id']
