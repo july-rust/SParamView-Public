@@ -25,10 +25,10 @@ class Promotion(unittest.TestCase):
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(folder.name)
         self.pr = dict(merged_at='today', merge_commit_sha=MAIN, number=11,
-                       head=dict(sha=HEAD, repo=dict(full_name=REPO)),
+                       head=dict(sha=HEAD, ref='candidate', repo=dict(full_name=REPO)),
                        base=dict(ref='main', repo=dict(full_name=REPO)))
         self.run = dict(id=20, run_attempt=2, path=promotion.WORKFLOW, event='pull_request',
-                        head_repository=dict(full_name=REPO), head_sha=HEAD,
+                        head_repository=dict(full_name=REPO), head_sha=HEAD, head_branch='candidate',
                         pull_requests=[self.pr], status='completed', conclusion='success')
         self.jobs = [dict(name=n, status='completed', conclusion='success', run_attempt=2,
                           run_id=20, head_sha=HEAD) for n in promotion.CODEQL +
@@ -56,6 +56,17 @@ class Promotion(unittest.TestCase):
         result = self.resolve()
         self.assertTrue(pub.modern_release(VERSION))
         self.assertEqual((result['build_commit'], result['tree'], len(result['artifacts'])), (BUILD, TREE, 10))
+
+    def test_merged_run_without_pr_links(self):
+        self.run['pull_requests'] = []
+        self.assertEqual(self.resolve()['pull_request'], 11)
+        for obj, key, value in [(self.receipt, 'pull_request', 12),
+                                (self.run, 'head_branch', 'other'),
+                                (self.source['parents'][1], 'sha', BASE),
+                                (self.source['tree'], 'sha', HEAD),
+                                (self.run, 'pull_requests', [dict(self.pr, number=12)])]:
+            with self.subTest(key=key), patch.dict(obj, {key: value}), self.assertRaises(RuntimeError):
+                self.resolve()
 
     def test_mismatches_stop(self):
         for obj, key, value in [(self.pr, 'merge_commit_sha', BASE), (self.pr['head']['repo'], 'full_name', 'fork'),
