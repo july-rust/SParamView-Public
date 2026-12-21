@@ -126,7 +126,7 @@ def _darwin_disappeared_task(process, pid, deadline):
 
     Both 033_18 failures showed memory_info disappearance on the next
     scheduler turn. Do not poll/reap here or use a later return code as
-    evidence. A readable task, even another zero, is inconclusive.
+    evidence. A second empty snapshot requires independent INEXIT proof.
     """
     if deadline is not None and time.monotonic() >= deadline:
         return None
@@ -134,12 +134,21 @@ def _darwin_disappeared_task(process, pid, deadline):
     if deadline is not None and time.monotonic() >= deadline:
         return None
     try:
-        process.memory_info()
+        adjacent = process.memory_info()
     except psutil.NoSuchProcess as exc:
         if exc.pid == pid and _kernel_exit_witness(pid) == "darwin_esrch":
             return "darwin_task_gone_esrch"
+        if exc.pid == pid and _darwin_child_exiting(pid):
+            return "darwin_task_gone_inexit"
     except psutil.Error:
         return None  # The caller records the unresolved zero as a failure.
+    else:
+        # INEXIT can become visible during the existing scheduler yield.
+        # Never retry a live or malformed sample, or infer exit from zeros.
+        if (type(adjacent.rss) is int and adjacent.rss == 0
+                and type(getattr(adjacent, "vms", None)) is int and adjacent.vms == 0
+                and _darwin_child_exiting(pid)):
+            return "darwin_empty_inexit"
     return None
 
 
