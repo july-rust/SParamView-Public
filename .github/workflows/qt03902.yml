@@ -23,25 +23,24 @@ jobs:
           get CVE-2026-124650-qtbase-6.12.diff 812f1e21def071abf5289fb6a117c055bafcbece00c1b7a16426d5a32cae1e40
           get CVE-2026-116337-qtbase-6.12-0002.diff 83abc89d507dbd9a94dc5718b0125492c1c37b0609a8f404a1f164925940faec
           get CVE-2026-116337-qtbase-6.12-0001.diff 74c5028985dcc0455255909de4dc80f50cf5472dbf465ce46ebc791a7b080f12
-          get CVE-2026-105943-qtbase-6.12.diff dd22629ce948cf0a900421323cca331907180242a9b51c3fd75b25c75f068099
-          get CVE-2026-105924-qtbase-6.12.diff c27d27b86aaf2cdab0c18d513fbb94a432e98782eddfc5f856387e4be68be50b
-          get CVE-2026-95611-qtsvg-6.12.diff 98633a6daea54f1702533d6b88976c1d8b16e3c4d6df8a3fea1249707037f397
           unzip -l *.zip
           unzip -j '*.zip' '*.diff' -x '__MACOSX/*' || true
-          for p in *.diff; do sha256sum "$p"; grep -E '^(Subject:|diff --git)' "$p" | head -20; done
           get 6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53
           mkdir qtbase
           tar -xf qtbase-*.tar.xz --strip-components=1 -C qtbase
-          get 6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz 6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1
-          mkdir qtsvg
-          tar -xf qtsvg-*.tar.xz --strip-components=1 -C qtsvg
-          for p in *.diff; do
-            m=qtbase
-            [[ $p != *qtsvg* ]] || m=qtsvg
-            echo "CHECK $p"
-            if git -C "$m" apply --reverse --check "$PWD/$p"; then echo INCLUDED; fi
-            if git -C "$m" apply --check "$PWD/$p"; then
-              echo FORWARD
-              git -C "$m" apply "$PWD/$p"
+          for p in $(ls -r CVE-2026-{131915,116337}*.diff); do
+            echo "REVERSE $p"
+            if grep -q '^diff --git a/src/' "$p"; then
+              git -C qtbase apply --include='src/*' -R "$PWD/$p" && echo MATCH || echo MISMATCH
+            else echo TEST_ONLY; fi
+          done
+          for p in CVE-2026-{124650,134946}*.diff; do
+            echo "APPLY $p"
+            if [[ $p == *124650* ]]; then
+              grep -E '^(index |diff --git|Binary files|GIT binary|literal |@@)' "$p"
+              git -C qtbase apply --include='src/*' "$PWD/$p"
+            else
+              git -C qtbase apply "$PWD/$p"
             fi
+            grep '^diff --git a/src/' "$p" | cut -d' ' -f4 | cut -c3- | while read -r f; do sha256sum "qtbase/$f"; done
           done
