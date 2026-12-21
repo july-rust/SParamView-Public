@@ -88,6 +88,18 @@ class Candidate(unittest.TestCase):
         path.write_bytes(b"invalid")
         self.assertRaisesRegex(ValueError, "SHA-256", qt.apply_series, self.root)
 
+    def test_http2_overlap(self):
+        test = "tests/auto/network/access/http2/tst_http2.cpp"
+        src = "src/network/access/qhttpnetworkconnectionchannel.cpp"
+        font = [p.split("/", 1)[1] for p in qt.POST if "/gui/" in p]
+        stats = ["\n".join("1\t1\t" + p for p in group)
+                 for group in (font, [test], [src, test])]
+        with patch.object(qt, "verify") as verify, patch.object(qt, "output", side_effect=stats), \
+                patch.object(qt.subprocess, "run") as run:
+            qt.apply_series(self.root)
+            self.assertEqual(run.call_count, 6)
+            self.assertEqual(verify.call_count, 10)
+
     def test_paths(self):
         name = next(iter(qt.PATCHES))
         (self.root / name).write_bytes(b"fixture")

@@ -69,8 +69,8 @@ def output(*args):
 
 def apply_series(root):
     font = {p.removeprefix("qtbase/") for p in POST if "/gui/" in p}
-    expected = [font, {"tests/auto/network/access/http2/tst_http2.cpp"},
-                {"src/network/access/qhttpnetworkconnectionchannel.cpp"}]
+    test = "tests/auto/network/access/http2/tst_http2.cpp"
+    expected = [font, {test}, {"src/network/access/qhttpnetworkconnectionchannel.cpp", test}]
     for i, (name, checksum) in enumerate(PATCHES.items()):
         patch = root / name
         verify(patch, checksum)
@@ -183,10 +183,13 @@ def validate(sdk, target):
     if output(sdk / ("bin/qmake" if mac else "bin/qmake.exe"), "-query", "QT_VERSION") != VERSION:
         raise ValueError("Unexpected Qt version")
     # Load both plugins with the system loader in a disposable native process.
+    env = os.environ.copy()
+    if mac:
+        env["DYLD_FRAMEWORK_PATH"] = str(sdk / "lib")
     subprocess.run([sys.executable, "-I", "-c",
                     "import ctypes, os, sys\n"
                     "if os.name == 'nt': handle = os.add_dll_directory(sys.argv[1])\n"
-                    "for p in sys.argv[2:]: ctypes.CDLL(p)", sdk / "bin", *files[-2:]], check=True)
+                    "for p in sys.argv[2:]: ctypes.CDLL(p)", sdk / "bin", *files[-2:]], check=True, env=env)
 
 
 def trusted(run, item, repo):
