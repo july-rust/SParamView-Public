@@ -547,13 +547,13 @@ class ReleaseSafety(unittest.TestCase):
         version = version_match.group(1)
 
         headings = {
-            'README.md': (f'Release for this source: **[v{version}]' if version in ('1.4.6', '1.4.8', '1.4.9') else f'Current official release: **[v{version}]'),
+            'README.md': (f'Release for this source: **[v{version}]' if version == '1.4.6' or publisher.modern_release(version) else f'Current official release: **[v{version}]'),
             'README_EN.md': f'# SParamView v{version}',
             'README_KO.md': f'# SParamView v{version}',
             'README_FIRST.txt': f'SParamView v{version}',
             'docs/USER_GUIDE_EN.md': f'**Applies to:** SParamView **v{version}',
             'docs/USER_GUIDE_KO.md': f'**적용 기준:** SParamView **v{version}',
-            'docs/Revision_History.md': (f'Release for this source: [v{version}]' if version in ('1.4.6', '1.4.8', '1.4.9') else f'Current official release: [v{version}]'),
+            'docs/Revision_History.md': (f'Release for this source: [v{version}]' if version == '1.4.6' or publisher.modern_release(version) else f'Current official release: [v{version}]'),
             f'docs/Release_{version}.md': f'# SParamView v{version}',
             'docs/Temporary_Cache_Cleanup.md': f'# SParamView v{version}',
             'docs/images/README.md': f'current v{version}',

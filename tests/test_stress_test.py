@@ -437,6 +437,29 @@ class StressTestRssTests(unittest.TestCase):
                 else:
                     self.assertGreater(result["rss_failed_sample_count"], 0)
 
+    def test_darwin_inexit_during_adjacent_lookup(self):
+        pid = 12345
+        zero = SimpleNamespace(rss=0, vms=0)
+        for adjacent, flag, expected in (
+            (zero, True, "terminal_zero_darwin_empty_inexit"),
+            (psutil.NoSuchProcess(pid), True, "terminal_zero_darwin_task_gone_inexit"),
+            (psutil.NoSuchProcess(pid + 1), True, None),
+            (psutil.AccessDenied(pid), True, None),
+            (zero, False, None), (512, True, None), (0, True, None),
+            (SimpleNamespace(rss=False, vms=0), True, None),
+        ):
+            with (
+                self.subTest(adjacent=adjacent, flag=flag),
+                mock.patch.object(sys, "platform", "darwin"),
+                mock.patch.object(stress_test, "_darwin_child_exiting", side_effect=[False, flag]),
+                mock.patch.object(stress_test, "_kernel_exit_witness", return_value=None),
+            ):
+                proc = FakePopen([None, 0])
+                reason, _ = stress_test._terminal_zero_sample(
+                    proc, FakeProcess([adjacent]), zero, None)
+                self.assertEqual(reason, expected)
+                self.assertEqual(proc.waited, expected is not None)
+
     def test_darwin_adjacent_disappearance_requires_both_witnesses(self):
         pid = 12345
         zero = SimpleNamespace(rss=0, vms=0)

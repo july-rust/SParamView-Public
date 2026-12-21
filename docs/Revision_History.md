@@ -1,10 +1,15 @@
 # SParamView Revision History
 
-**Release for this source: [v1.4.9](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.9)**. [Release notes](Release_1.4.9.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest).
+**Release for this source: [v1.4.10](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10)**. [Release notes](Release_1.4.10.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest).
 
 v1.4.5 was published 2026-12-09 10:48:58 KST (01:48:58 UTC); tagged commit `50d21443f5c4b52b04e3662f5761fd7eec6f9afc`. Post-publication documentation correction preserves the tagged release and original assets.
 
 The sections below record the state at each historical development stage. Earlier labels such as unreleased, pending and previous release are historical, not the current product status. See the [documentation index](README.md) for the current scope.
+
+## v1.4.10 — Live graph readouts
+
+- Move the pointer over a graph to read values without clicking. RL, IL, NEXT and FEXT show the nearest visible trace and its margin where a limit applies. TDR shows time and impedance or reflection coefficient. Heatmap, ILD, ICN and Eye panels show values specific to each plot.
+- [Release notes](Release_1.4.10.md).
 
 ## v1.4.9 — GUI responsiveness and numerical stability
 
