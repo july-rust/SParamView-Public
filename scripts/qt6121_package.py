@@ -40,6 +40,7 @@ def resources(res, receipt):
     for guide in Path("docs").glob("USER_GUIDE_*.md"):
         shutil.copy(guide, res / "docs")
     third = res / "third_party"
+    third.mkdir()
     shutil.copy("third_party/NanumGothic-OFL.txt", third)
     shutil.copy("assets/fonts/NotoSansJP-OFL.txt", third)
     sha = install(third, receipt)
