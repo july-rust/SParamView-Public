@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "gui/theme_manager.hpp"
 #include "gui/window_geometry.hpp"
 #include <QFontDatabase>
 #include <QFileDialog>
@@ -86,6 +87,163 @@ protected:
   }
 };
 }
+
+namespace sparamview::theme {
+Colors ThemeManager::colors(Id id) {
+  // Field order follows docs/plans/040_02_Theme_Design.md, then T01..T12.
+  static const Colors light{
+      Id::Light,
+      QColor(0xF1F5F9), QColor(0xFFFFFF), QColor(0xEDF2F7), QColor(0xE0F1F1),
+      QColor(0x20374F), QColor(0x526579), QColor(0x607286), QColor(0xC2CEDA),
+      QColor(0x006C70), QColor(0xFFFFFF),
+      QColor(0xFFF0F1), QColor(0x006451), QColor(0xAC253C), QColor(0x814500),
+      QColor(0xFFFFFF), QColor(0xF4F7FA), QColor(0x142C40), QColor(0xE9EEF4),
+      {QColor(0x00696C), QColor(0x6844CB), QColor(0xA4410D),
+       QColor(0x225DA6), QColor(0xB32C55), QColor(0x5C620B),
+       QColor(0x096B47), QColor(0x8A4097), QColor(0x884326),
+       QColor(0x44546A), QColor(0x952663), QColor(0x30603B)}};
+  static const Colors graphite{
+      Id::Graphite,
+      QColor(0x222428), QColor(0x292C31), QColor(0x303338), QColor(0x343940),
+      QColor(0xE9EBEE), QColor(0xB9BEC7), QColor(0x9099A6), QColor(0x454951),
+      QColor(0xB9C7DA), QColor(0x191C21),
+      QColor(0x422B32), QColor(0x81DBB6), QColor(0xFFADB6), QColor(0xF6C477),
+      QColor(0x1B1D21), QColor(0x303339), QColor(0x30343B), QColor(0x424750),
+      {QColor(0x60D6D2), QColor(0xC5B1FF), QColor(0xFFAB71),
+       QColor(0x80BAFF), QColor(0xFFA3BC), QColor(0xD1D970),
+       QColor(0x76D79C), QColor(0xE2A1ED), QColor(0xE2AE91),
+       QColor(0xBCC7D6), QColor(0xFFA5DC), QColor(0xA3CE86)}};
+  static const Colors navy{
+      Id::Navy,
+      QColor(0x152438), QColor(0x1B3047), QColor(0x20354C), QColor(0x253D56),
+      QColor(0xE4EFFF), QColor(0xB6CCE1), QColor(0x86A6C5), QColor(0x354D67),
+      QColor(0x8ACAFF), QColor(0x102236),
+      QColor(0x422838), QColor(0x74E0CB), QColor(0xFFB0BD), QColor(0xFFC681),
+      QColor(0x101E30), QColor(0x20344A), QColor(0x223B54), QColor(0x374B60),
+      {QColor(0x55DDD7), QColor(0xC2AAFF), QColor(0xFFB775),
+       QColor(0x85BFFF), QColor(0xFF99B5), QColor(0xDBDF78),
+       QColor(0x78E2A1), QColor(0xE7A8F1), QColor(0xEAB598),
+       QColor(0xC0D0E2), QColor(0xF89ED1), QColor(0xB1DC93)}};
+  static const Colors forest{
+      Id::Forest,
+      QColor(0x172922), QColor(0x20362E), QColor(0x263B33), QColor(0x284337),
+      QColor(0xE4F3EB), QColor(0xB7D3C5), QColor(0x88AD9E), QColor(0x39554B),
+      QColor(0x87DFB5), QColor(0x102A20),
+      QColor(0x402D32), QColor(0x85E6BD), QColor(0xFFB2B4), QColor(0xFFC681),
+      QColor(0x10241D), QColor(0x233B31), QColor(0x274438), QColor(0x385248),
+      {QColor(0x53DCE3), QColor(0xC5AFFF), QColor(0xFFB97D),
+       QColor(0x89C1FF), QColor(0xFF9FBA), QColor(0xE0DF77),
+       QColor(0x87E3A0), QColor(0xE9A8EF), QColor(0xEFB996),
+       QColor(0xC4D5DE), QColor(0xFCA5D6), QColor(0xB7DF93)}};
+  switch (id) {
+  case Id::Graphite: return graphite;
+  case Id::Navy: return navy;
+  case Id::Forest: return forest;
+  case Id::Light: return light;
+  }
+  return light;
+}
+
+QPalette ThemeManager::palette(const Colors &colors) {
+  QPalette result;
+  for (auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+    const bool disabled = group == QPalette::Disabled;
+    const auto &text = disabled ? colors.muted : colors.ink;
+    for (auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText,
+                      QPalette::ToolTipText, QPalette::Shadow})
+      result.setColor(group, role, text);
+    result.setColor(group, QPalette::Window, disabled ? colors.alt : colors.window);
+    // Preserve the legacy white Light Base contract even in Disabled.
+    result.setColor(group, QPalette::Base,
+                    disabled && colors.id != Id::Light ? colors.alt : colors.base);
+    result.setColor(group, QPalette::AlternateBase, colors.alt);
+    result.setColor(group, QPalette::Button, disabled ? colors.alt : colors.base);
+    result.setColor(group, QPalette::ToolTipBase, disabled ? colors.alt : colors.base);
+    result.setColor(group, QPalette::PlaceholderText, colors.muted);
+    result.setColor(group, QPalette::Highlight, colors.accent);
+    result.setColor(group, QPalette::HighlightedText, colors.onAccent);
+    result.setColor(group, QPalette::Link, disabled ? colors.muted : colors.accent);
+    result.setColor(group, QPalette::LinkVisited, disabled ? colors.muted : colors.accent);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    result.setColor(group, QPalette::Accent, colors.accent);
+#endif
+    result.setColor(group, QPalette::Light, colors.base);
+    result.setColor(group, QPalette::Midlight, colors.alt);
+    result.setColor(group, QPalette::Mid, colors.divider);
+    result.setColor(group, QPalette::Dark, colors.edge);
+  }
+  return result;
+}
+
+QString ThemeManager::styleSheet(const Colors &colors) {
+  // Preserve the Windows font policy, but use native system fonts on macOS
+  // and Linux rather than forcing the Windows-only Segoe UI family.
+#ifdef Q_OS_WIN
+  const QString fontRule = QStringLiteral("font-family:'Segoe UI','Malgun Gothic','NanumGothic','Noto Sans JP'; ");
+#else
+  const QString fontRule;
+#endif
+  return QString(R"(
+QWidget { %1font-size:12px; color:@ink; }
+QMainWindow,QDialog { background:@window; }
+QMenuBar,QMenu,QStatusBar { background:@base; color:@ink; }
+QMenu::item:selected,QMenuBar::item:selected { background:@accent; color:@onAccent; }
+QMenu::separator { background:@divider; height:1px; margin:5px; }
+QPushButton,QToolButton { background:@base; color:@ink; border:1px solid @edge; border-radius:5px; padding:7px 10px; }
+QPushButton:hover,QToolButton:hover { background:@hover; border-color:@accent; }
+QPushButton:checked,QPushButton:pressed,QToolButton:pressed,QToolButton:checked { background:@accent; color:@onAccent; }
+QPushButton:disabled,QToolButton:disabled { background:@alt; color:@muted; }
+/* QFileDialog navigation buttons have an independent compact content box. */
+QFileDialog QToolButton { padding:3px; }
+QFileDialog QToolButton:pressed,QFileDialog QToolButton:checked { background:@hover; color:@ink; border-color:@accent; }
+QPushButton#primary { background:@accent; color:@onAccent; border:none; font-weight:600; padding:12px; }
+/* Explicit vector indicators: avoid faint native/Fusion borders on light backgrounds. */
+QCheckBox { spacing:5px; }
+QCheckBox::indicator,QAbstractItemView::indicator { width:18px; height:18px; }
+QCheckBox::indicator:unchecked,QAbstractItemView::indicator:unchecked { image:url(:/checkbox/unchecked.svg); }
+QCheckBox::indicator:checked,QAbstractItemView::indicator:checked { image:url(:/checkbox/checked.svg); }
+QCheckBox::indicator:indeterminate,QAbstractItemView::indicator:indeterminate { image:url(:/checkbox/partial.svg); }
+QCheckBox::indicator:unchecked:disabled,QAbstractItemView::indicator:unchecked:disabled { image:url(:/checkbox/disabled-unchecked.svg); }
+QCheckBox::indicator:checked:disabled,QAbstractItemView::indicator:checked:disabled { image:url(:/checkbox/disabled-checked.svg); }
+QCheckBox::indicator:indeterminate:disabled,QAbstractItemView::indicator:indeterminate:disabled { image:url(:/checkbox/disabled-partial.svg); }
+QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox { background:@base; color:@ink; border:1px solid @edge; border-radius:4px; padding:5px; selection-background-color:@accent; selection-color:@onAccent; }
+QAbstractItemView,QComboBox QAbstractItemView { background:@base; alternate-background-color:@alt; color:@ink; selection-background-color:@accent; selection-color:@onAccent; border:1px solid @edge; }
+QAbstractItemView::item:selected { background:@accent; color:@onAccent; }
+QAbstractItemView::item:hover:!selected { background:@hover; color:@ink; }
+QHeaderView::section { background:@alt; color:@ink; border:none; padding:8px; font-weight:600; }
+QTabWidget::pane { border:1px solid @divider; background:@base; }
+QTabBar::tab { padding:9px 18px; background:@alt; }
+QTabBar::tab:selected { background:@base; color:@ink; }
+QSplitter::handle { background:@edge; border-radius:3px; }
+QSplitter::handle:hover { background:@accent; }
+QGroupBox { border:1px solid @divider; border-radius:6px; margin-top:12px; padding-top:8px; font-weight:600; }
+QGroupBox::title { subcontrol-origin:margin; left:10px; padding:0 5px; }
+QProgressBar { border:0; background:@alt; height:8px; }
+QProgressBar::chunk { background:@accent; }
+QWidget:disabled { color:@muted; }
+QPushButton#primary:disabled,QLineEdit:disabled,QComboBox:disabled,QDoubleSpinBox:disabled,QSpinBox:disabled,
+QAbstractItemView:disabled,QMenu::item:disabled,QTabBar::tab:disabled { background:@alt; color:@muted; }
+QToolTip { background:@base; color:@ink; border:1px solid @edge; padding:5px; }
+)" ).arg(fontRule)
+      .replace("@ink", colors.ink.name())
+      .replace("@window", colors.window.name())
+      .replace("@base", colors.base.name())
+      .replace("@accent", colors.accent.name())
+      .replace("@onAccent", colors.onAccent.name())
+      .replace("@muted", colors.muted.name())
+      .replace("@divider", colors.divider.name())
+      .replace("@edge", colors.edge.name())
+      .replace("@hover", colors.hover.name())
+      .replace("@alt", colors.alt.name());
+}
+
+void ThemeManager::apply(QApplication &app, Id id) {
+  const auto selected = colors(id);
+  app.setPalette(palette(selected));
+  app.setStyleSheet(styleSheet(selected));
+}
+} // namespace sparamview::theme
+
 void applyLightTheme(QApplication &app) {
   QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
   app.setStyle("Fusion");
@@ -106,76 +264,7 @@ void applyLightTheme(QApplication &app) {
       app.setFont(base);
     }
   }
-  QPalette palette;
-  for (auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
-    const bool disabled = group == QPalette::Disabled;
-    palette.setColor(group, QPalette::Window, QColor("#f1f5f9"));
-    palette.setColor(group, QPalette::WindowText, QColor(disabled ? "#526579" : "#20374f"));
-    palette.setColor(group, QPalette::Base, QColor("#ffffff"));
-    palette.setColor(group, QPalette::AlternateBase, QColor("#edf2f7"));
-    palette.setColor(group, QPalette::Text, QColor(disabled ? "#526579" : "#20374f"));
-    palette.setColor(group, QPalette::Button, QColor("#ffffff"));
-    palette.setColor(group, QPalette::ButtonText, QColor(disabled ? "#526579" : "#20374f"));
-    palette.setColor(group, QPalette::Highlight, QColor("#006c70"));
-    palette.setColor(group, QPalette::HighlightedText, QColor("#ffffff"));
-    palette.setColor(group, QPalette::ToolTipBase, QColor("#ffffff"));
-    palette.setColor(group, QPalette::ToolTipText, QColor("#20374f"));
-    palette.setColor(group, QPalette::PlaceholderText, QColor("#526579"));
-    palette.setColor(group, QPalette::Link, QColor("#006c70"));
-    palette.setColor(group, QPalette::Light, QColor("#ffffff"));
-    palette.setColor(group, QPalette::Midlight, QColor("#edf2f7"));
-    palette.setColor(group, QPalette::Mid, QColor("#a5b4c3"));
-    palette.setColor(group, QPalette::Dark, QColor("#607286"));
-    palette.setColor(group, QPalette::Shadow, QColor("#20374f"));
-  }
-  app.setPalette(palette);
-  // Preserve the Windows font policy, but use native system fonts on macOS
-  // and Linux rather than forcing the Windows-only Segoe UI family.
-#ifdef Q_OS_WIN
-  const QString fontRule = QStringLiteral("font-family:'Segoe UI','Malgun Gothic','NanumGothic','Noto Sans JP'; ");
-#else
-  const QString fontRule;
-#endif
-  app.setStyleSheet(QString(R"(
-QWidget { %1font-size:12px; color:#20374f; }
-QMainWindow,QDialog { background:#f1f5f9; }
-QMenuBar,QMenu,QStatusBar { background:#ffffff; color:#20374f; }
-QMenu::item:selected,QMenuBar::item:selected { background:#006c70; color:#ffffff; }
-QMenu::item:disabled { color:#526579; }
-QMenu::separator { background:#c2ceda; height:1px; margin:5px; }
-QPushButton,QToolButton { background:#ffffff; color:#20374f; border:1px solid #b8c7d7; border-radius:5px; padding:7px 10px; }
-QPushButton:hover,QToolButton:hover { background:#e0f1f1; border-color:#006c70; }
-QPushButton:pressed,QToolButton:pressed,QToolButton:checked { background:#006c70; color:#ffffff; }
-QPushButton:disabled,QToolButton:disabled { background:#edf2f7; color:#526579; }
-/* QFileDialog navigation buttons have an independent compact content box. */
-QFileDialog QToolButton { padding:3px; }
-QFileDialog QToolButton:pressed,QFileDialog QToolButton:checked { background:#d4e9e9; color:#20374f; border-color:#006c70; }
-QPushButton#primary { background:#006c70; color:#ffffff; border:none; font-weight:600; padding:12px; }
-/* Explicit vector indicators: avoid faint native/Fusion borders on light backgrounds. */
-QCheckBox { spacing:5px; }
-QCheckBox::indicator,QAbstractItemView::indicator { width:18px; height:18px; }
-QCheckBox::indicator:unchecked,QAbstractItemView::indicator:unchecked { image:url(:/checkbox/unchecked.svg); }
-QCheckBox::indicator:checked,QAbstractItemView::indicator:checked { image:url(:/checkbox/checked.svg); }
-QCheckBox::indicator:indeterminate,QAbstractItemView::indicator:indeterminate { image:url(:/checkbox/partial.svg); }
-QCheckBox::indicator:unchecked:disabled,QAbstractItemView::indicator:unchecked:disabled { image:url(:/checkbox/disabled-unchecked.svg); }
-QCheckBox::indicator:checked:disabled,QAbstractItemView::indicator:checked:disabled { image:url(:/checkbox/disabled-checked.svg); }
-QCheckBox::indicator:indeterminate:disabled,QAbstractItemView::indicator:indeterminate:disabled { image:url(:/checkbox/disabled-partial.svg); }
-QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox { background:#ffffff; color:#20374f; border:1px solid #b8c7d7; border-radius:4px; padding:5px; selection-background-color:#006c70; selection-color:#ffffff; }
-QAbstractItemView,QComboBox QAbstractItemView { background:#ffffff; alternate-background-color:#edf2f7; color:#20374f; selection-background-color:#006c70; selection-color:#ffffff; border:1px solid #b8c7d7; }
-QAbstractItemView::item:selected { background:#006c70; color:#ffffff; }
-QAbstractItemView::item:hover:!selected { background:#e0f1f1; color:#20374f; }
-QHeaderView::section { background:#edf2f7; color:#20374f; border:none; padding:8px; font-weight:600; }
-QTabWidget::pane { border:1px solid #c2ceda; background:#ffffff; }
-QTabBar::tab { padding:9px 18px; background:#e5edf4; }
-QTabBar::tab:selected { background:#ffffff; color:#006c70; }
-QSplitter::handle { background:#c2ceda; border-radius:3px; }
-QSplitter::handle:hover { background:#006c70; }
-QGroupBox { border:1px solid #c2ceda; border-radius:6px; margin-top:12px; padding-top:8px; font-weight:600; }
-QGroupBox::title { subcontrol-origin:margin; left:10px; padding:0 5px; }
-QProgressBar { border:0; background:#e2ebf3; height:8px; }
-QProgressBar::chunk { background:#006c70; }
-QToolTip { background:#ffffff; color:#20374f; border:1px solid #607286; padding:5px; }
-)" ).arg(fontRule));
+  sparamview::theme::ThemeManager::apply(app, sparamview::theme::Id::Light);
   // Use the existing Qt file picker consistently so the same window bounds,
   // navigation icons and translations apply across supported desktops.
   QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs,true);

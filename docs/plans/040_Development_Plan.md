@@ -95,3 +95,11 @@ git grep -nEi 'palette|styleSheet|QColor|QBrush|QPen|QPainter|setAlpha|Qt::(whit
 주요 문자 7, 보조 문자와 주요 곡선 4.5, 식별에 필요한 경계 3 대 1을 02단계 설계 검토 목표로 둔다. Light 곡선 5개가 목표 미만이다. 기존 Light 출력 호환과 화면 개선을 분리해 결정한다. 반투명·중첩·선택 상태는 합성 후 평가한다. 색만으로 상태를 구분하지 않도록 문자·선종·마커도 유지한다.
 
 tests/qt_tests.cpp의 Light 팔레트·SVG 픽셀 시험과 tests/navigation_tests.cpp의 판정 셀 검사를 유지하고 새 테마 시험을 분리한다. 040_01은 정적 조사다. 실제 테마 구현·화면 판독·성능·배율·배포 시험은 해당 명령에서 판정한다. 계산식, 판정 기준, 프로젝트 형식, Qt SDK, COM, PAM4 및 IBIS-AMI는 변경 범위 밖이다.
+
+## 040_03 공통 테마 관리
+
+[ThemeManager](../../src/gui/theme_manager.hpp)의 colors(id)는 [설계표](040_02_Theme_Design.md)의 18개 역할과 T01–T12를 값으로 반환한다. 기본값과 잘못된 ID는 Light다. 화면용 작업은 요청할 때 이 값을 복사해 전달한다. trace(0)은 T01, trace(12)는 다시 T01이다. readoutText와 readoutBorder는 Light 예외를 포함한다. 기존 출력 경로는 유지한다.
+
+[구현](../../src/theme.cpp)에서 applyLightTheme는 시작할 때 로캘·Fusion·글꼴·필터를 설정한다. 이후 GUI 스레드는 ThemeManager::apply(app, id)로 팔레트와 공통 QSS만 교체할 수 있다. Light의 Disabled Base는 기존 시험에 따라 흰색을 유지하고 비활성 입력 배경은 QSS에서 alt를 사용한다. 파일 탐색 버튼의 눌림 배경은 기존 어두운 아이콘을 고려해 hover를 사용한다. 아이콘과 SVG 교체는 07단계에 속한다.
+
+[qt_workers_and_labels](../../tests/qt_tests.cpp)의 testThemeManager는 네 테마의 팔레트 그룹과 스타일 치환을 확인한다. 별도 QImage에 캔버스와 12색을 그리며 Navy 요청을 고정한 뒤 테마 변경 전후의 픽셀 및 앱 상태를 비교한다. 마지막에 Light로 복귀한다. 실제 그래프와 출력 파일 검증은 08–13단계에서 수행한다. 사용자 설정과 전환 메뉴는 04단계에 연결한다.
