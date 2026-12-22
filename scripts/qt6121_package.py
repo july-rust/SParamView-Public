@@ -6,6 +6,7 @@ import plistlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -93,7 +94,23 @@ def macos(app, sdk):
                 CFBundleShortVersionString=version, CFBundleVersion=version,
                 LSMinimumSystemVersion="15.0", NSHighResolutionCapable=True)
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
-    run(sdk / "bin/macdeployqt", app, "-always-overwrite")
+    # Stage the SVG plugin as an additional deployment input even when the
+    # main executable does not link QtSvg directly. Sign after all edits.
+    plugin = contents / "PlugIns/imageformats/libqsvg.dylib"
+    plugin.parent.mkdir(parents=True)
+    shutil.copy2(sdk / "plugins/imageformats/libqsvg.dylib", plugin)
+    run(sdk / "bin/macdeployqt", app, "-always-overwrite", "-no-codesign",
+        f"-executable={plugin}", f"-libpath={sdk / 'lib'}")
+    svg = contents / "Frameworks/QtSvg.framework"
+    if not svg.exists():
+        source = sdk / "lib/QtSvg.framework/Versions/A"
+        version_dir = svg / "Versions/A"
+        version_dir.mkdir(parents=True)
+        shutil.copy2(source / "QtSvg", version_dir)
+        shutil.copytree(source / "Resources", version_dir / "Resources", symlinks=True)
+        (svg / "Versions/Current").symlink_to("A")
+        (svg / "Resources").symlink_to("Versions/Current/Resources")
+        (svg / "QtSvg").symlink_to("Versions/Current/QtSvg")
     wanted = "@executable_path/../Frameworks"
     paths = re.findall(r"cmd LC_RPATH\s+cmdsize \d+\s+path (.+?) \(offset", output("otool", "-l", exe))
     for path in paths:
@@ -102,7 +119,7 @@ def macos(app, sdk):
     if wanted not in paths:
         run("install_name_tool", "-add_rpath", wanted, exe)
     for name in ("PlugIns/platforms/libqcocoa.dylib", "PlugIns/imageformats/libqsvg.dylib",
-                 "Frameworks/QtCore.framework/QtCore"):
+                 "Frameworks/QtCore.framework/QtCore", "Frameworks/QtSvg.framework/QtSvg"):
         if not (contents / name).stat().st_size:
             raise ValueError(name)
     for p in contents.rglob("*"):
@@ -117,6 +134,10 @@ def macos(app, sdk):
         for line in output("otool", "-L", p).splitlines()[1:]:
             if not line.strip().startswith(("@", "/System/Library/", "/usr/lib/")):
                 raise ValueError(line)
+        commands = output("otool", "-l", p)
+        for path in re.findall(r"cmd LC_RPATH\s+cmdsize \d+\s+path (.+?) \(offset", commands):
+            if path.startswith("/"):
+                run("install_name_tool", "-delete_rpath", path, p)
         if str(sdk) in output("otool", "-l", p):
             raise ValueError("SDK reference: " + p.name)
     run("codesign", "--force", "--deep", "--sign", "-", app)
@@ -135,6 +156,12 @@ def exercise(root, expected, out, mac):
            if not k.upper().startswith(("QT", "DYLD", "QML", "CMAKE", "LD_"))}
     env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin" if mac else os.path.join(env["SYSTEMROOT"], "System32")
     env["QT_QPA_PLATFORM"] = "cocoa" if mac else "windows"
+    if mac:
+        contents = root / "Contents"
+        # Check the deployed plugin and its QtSvg dependency in a fresh loader.
+        probe = dict(env, DYLD_FRAMEWORK_PATH=str(contents / "Frameworks"))
+        run(sys.executable, "-I", "-c", "import ctypes,sys; ctypes.CDLL(sys.argv[1])",
+            contents / "PlugIns/imageformats/libqsvg.dylib", env=probe)
     out.mkdir()
     run(exe, "--selftest", "@packaged", out, cwd=out, env=env)
     check_outputs(out)
@@ -161,7 +188,11 @@ def qualify(target):
         binary = root / "Contents/MacOS" if mac else root
         binary.mkdir(parents=True)
         shutil.copy(build / ("SParamView" if mac else "SParamView.exe"), binary)
-        shutil.copytree(build / "fonts", binary / "fonts")
+        if mac:
+            shutil.copytree(build / "fonts", root / "Contents/Resources/fonts")
+            (binary / "fonts").symlink_to("../Resources/fonts")
+        else:
+            shutil.copytree(build / "fonts", binary / "fonts")
         resources(root / "Contents/Resources" if mac else root, receipt)
         if mac:
             macos(root, sdk)
