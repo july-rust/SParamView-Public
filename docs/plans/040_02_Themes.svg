@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="720" viewBox="0 0 1080 720" font-family="Arial, sans-serif">
+<title>SParamView • 040_02 • illustrative data</title>
+<g transform="translate(0 0)">
+<rect x="0" y="0" width="540" height="360" fill="#f1f5f9"/>
+<text x="24" y="36" fill="#20374f" font-size="23">Light</text>
+<text x="344" y="33" fill="#526579" font-size="14">SParamView   /   040_02</text>
+<rect x="24" y="56" width="492" height="203" fill="#ffffff"/>
+<text x="39" y="82" fill="#20374f" font-size="14">Insertion loss   ·   dB</text>
+<text x="362" y="82" fill="#526579" font-size="14">Frequency   /   GHz</text>
+<rect x="83" y="104" width="411" height="1" fill="#f4f7fa"/>
+<text x="43" y="109" fill="#526579" font-size="14">0</text>
+<rect x="83" y="142" width="411" height="1" fill="#f4f7fa"/>
+<text x="43" y="147" fill="#526579" font-size="14">−3</text>
+<rect x="83" y="180" width="411" height="1" fill="#f4f7fa"/>
+<text x="43" y="185" fill="#526579" font-size="14">−6</text>
+<rect x="83" y="218" width="411" height="1" fill="#f4f7fa"/>
+<text x="43" y="223" fill="#526579" font-size="14">−9</text>
+<rect x="84" y="104" width="1" height="115" fill="#f4f7fa"/>
+<text x="79" y="242" fill="#526579" font-size="14">0</text>
+<rect x="186" y="104" width="1" height="115" fill="#f4f7fa"/>
+<text x="181" y="242" fill="#526579" font-size="14">5</text>
+<rect x="288" y="104" width="1" height="115" fill="#f4f7fa"/>
+<text x="283" y="242" fill="#526579" font-size="14">10</text>
+<rect x="390" y="104" width="1" height="115" fill="#f4f7fa"/>
+<text x="385" y="242" fill="#526579" font-size="14">15</text>
+<rect x="492" y="104" width="1" height="115" fill="#f4f7fa"/>
+<text x="487" y="242" fill="#526579" font-size="14">20</text>
+<path d="M84 142H494" stroke="#ac253c" stroke-dasharray="7 4 2 4" stroke-width="2"/>
+<path d="M84 105 C211 105 289 157 344 149 S439 190 493 197" fill="none" stroke="#00696c" stroke-width="2.5"/>
+<path d="M84 112 Q213 113 321 132 T493 159" fill="none" stroke="#225da6" stroke-width="2.5" stroke-dasharray="7 4"/>
+<path d="M84 119 Q223 138 307 177 T493 214" fill="none" stroke="#a4410d" stroke-width="2.5"/>
+<rect x="24" y="272" width="36" height="6" fill="#00696c"/>
+<rect x="65" y="272" width="36" height="6" fill="#6844cb"/>
+<rect x="106" y="272" width="36" height="6" fill="#a4410d"/>
+<rect x="147" y="272" width="36" height="6" fill="#225da6"/>
+<rect x="188" y="272" width="36" height="6" fill="#b32c55"/>
+<rect x="229" y="272" width="36" height="6" fill="#5c620b"/>
+<rect x="270" y="272" width="36" height="6" fill="#096b47"/>
+<rect x="311" y="272" width="36" height="6" fill="#8a4097"/>
+<rect x="352" y="272" width="36" height="6" fill="#884326"/>
+<rect x="393" y="272" width="36" height="6" fill="#44546a"/>
+<rect x="434" y="272" width="36" height="6" fill="#952663"/>
+<rect x="475" y="272" width="36" height="6" fill="#30603b"/>
+<rect x="24" y="294" width="164" height="42" fill="#006c70"/>
+<text x="40" y="320" fill="#ffffff" font-size="14">CH 01    Selected</text>
+<rect x="188" y="294" width="164" height="42" fill="#edf2f7"/>
+<text x="204" y="320" fill="#006451" font-size="14">Result      ✓ OK</text>
+<rect x="352" y="294" width="164" height="42" fill="#fff0f1"/>
+<text x="368" y="320" fill="#ac253c" font-size="14">Result      × NG</text>
+</g>
+<g transform="translate(540 0)">
+<rect x="0" y="0" width="540" height="360" fill="#222428"/>
+<text x="24" y="36" fill="#e9ebee" font-size="23">Graphite</text>
+<text x="344" y="33" fill="#b9bec7" font-size="14">SParamView   /   040_02</text>
+<rect x="24" y="56" width="492" height="203" fill="#1b1d21"/>
+<text x="39" y="82" fill="#e9ebee" font-size="14">Insertion loss   ·   dB</text>
+<text x="362" y="82" fill="#b9bec7" font-size="14">Frequency   /   GHz</text>
+<rect x="83" y="104" width="411" height="1" fill="#303339"/>
+<text x="43" y="109" fill="#b9bec7" font-size="14">0</text>
+<rect x="83" y="142" width="411" height="1" fill="#303339"/>
+<text x="43" y="147" fill="#b9bec7" font-size="14">−3</text>
+<rect x="83" y="180" width="411" height="1" fill="#303339"/>
+<text x="43" y="185" fill="#b9bec7" font-size="14">−6</text>
+<rect x="83" y="218" width="411" height="1" fill="#303339"/>
+<text x="43" y="223" fill="#b9bec7" font-size="14">−9</text>
+<rect x="84" y="104" width="1" height="115" fill="#303339"/>
+<text x="79" y="242" fill="#b9bec7" font-size="14">0</text>
+<rect x="186" y="104" width="1" height="115" fill="#303339"/>
+<text x="181" y="242" fill="#b9bec7" font-size="14">5</text>
+<rect x="288" y="104" width="1" height="115" fill="#303339"/>
+<text x="283" y="242" fill="#b9bec7" font-size="14">10</text>
+<rect x="390" y="104" width="1" height="115" fill="#303339"/>
+<text x="385" y="242" fill="#b9bec7" font-size="14">15</text>
+<rect x="492" y="104" width="1" height="115" fill="#303339"/>
+<text x="487" y="242" fill="#b9bec7" font-size="14">20</text>
+<path d="M84 142H494" stroke="#ffadb6" stroke-dasharray="7 4 2 4" stroke-width="2"/>
+<path d="M84 105 C211 105 289 157 344 149 S439 190 493 197" fill="none" stroke="#60d6d2" stroke-width="2.5"/>
+<path d="M84 112 Q213 113 321 132 T493 159" fill="none" stroke="#80baff" stroke-width="2.5" stroke-dasharray="7 4"/>
+<path d="M84 119 Q223 138 307 177 T493 214" fill="none" stroke="#ffab71" stroke-width="2.5"/>
+<rect x="24" y="272" width="36" height="6" fill="#60d6d2"/>
+<rect x="65" y="272" width="36" height="6" fill="#c5b1ff"/>
+<rect x="106" y="272" width="36" height="6" fill="#ffab71"/>
+<rect x="147" y="272" width="36" height="6" fill="#80baff"/>
+<rect x="188" y="272" width="36" height="6" fill="#ffa3bc"/>
+<rect x="229" y="272" width="36" height="6" fill="#d1d970"/>
+<rect x="270" y="272" width="36" height="6" fill="#76d79c"/>
+<rect x="311" y="272" width="36" height="6" fill="#e2a1ed"/>
+<rect x="352" y="272" width="36" height="6" fill="#e2ae91"/>
+<rect x="393" y="272" width="36" height="6" fill="#bcc7d6"/>
+<rect x="434" y="272" width="36" height="6" fill="#ffa5dc"/>
+<rect x="475" y="272" width="36" height="6" fill="#a3ce86"/>
+<rect x="24" y="294" width="164" height="42" fill="#b9c7da"/>
+<text x="40" y="320" fill="#191c21" font-size="14">CH 01    Selected</text>
+<rect x="188" y="294" width="164" height="42" fill="#303338"/>
+<text x="204" y="320" fill="#81dbb6" font-size="14">Result      ✓ OK</text>
+<rect x="352" y="294" width="164" height="42" fill="#422b32"/>
+<text x="368" y="320" fill="#ffadb6" font-size="14">Result      × NG</text>
+</g>
+<g transform="translate(0 360)">
+<rect x="0" y="0" width="540" height="360" fill="#152438"/>
+<text x="24" y="36" fill="#e4efff" font-size="23">Navy</text>
+<text x="344" y="33" fill="#b6cce1" font-size="14">SParamView   /   040_02</text>
+<rect x="24" y="56" width="492" height="203" fill="#101e30"/>
+<text x="39" y="82" fill="#e4efff" font-size="14">Insertion loss   ·   dB</text>
+<text x="362" y="82" fill="#b6cce1" font-size="14">Frequency   /   GHz</text>
+<rect x="83" y="104" width="411" height="1" fill="#20344a"/>
+<text x="43" y="109" fill="#b6cce1" font-size="14">0</text>
+<rect x="83" y="142" width="411" height="1" fill="#20344a"/>
+<text x="43" y="147" fill="#b6cce1" font-size="14">−3</text>
+<rect x="83" y="180" width="411" height="1" fill="#20344a"/>
+<text x="43" y="185" fill="#b6cce1" font-size="14">−6</text>
+<rect x="83" y="218" width="411" height="1" fill="#20344a"/>
+<text x="43" y="223" fill="#b6cce1" font-size="14">−9</text>
+<rect x="84" y="104" width="1" height="115" fill="#20344a"/>
+<text x="79" y="242" fill="#b6cce1" font-size="14">0</text>
+<rect x="186" y="104" width="1" height="115" fill="#20344a"/>
+<text x="181" y="242" fill="#b6cce1" font-size="14">5</text>
+<rect x="288" y="104" width="1" height="115" fill="#20344a"/>
+<text x="283" y="242" fill="#b6cce1" font-size="14">10</text>
+<rect x="390" y="104" width="1" height="115" fill="#20344a"/>
+<text x="385" y="242" fill="#b6cce1" font-size="14">15</text>
+<rect x="492" y="104" width="1" height="115" fill="#20344a"/>
+<text x="487" y="242" fill="#b6cce1" font-size="14">20</text>
+<path d="M84 142H494" stroke="#ffb0bd" stroke-dasharray="7 4 2 4" stroke-width="2"/>
+<path d="M84 105 C211 105 289 157 344 149 S439 190 493 197" fill="none" stroke="#55ddd7" stroke-width="2.5"/>
+<path d="M84 112 Q213 113 321 132 T493 159" fill="none" stroke="#85bfff" stroke-width="2.5" stroke-dasharray="7 4"/>
+<path d="M84 119 Q223 138 307 177 T493 214" fill="none" stroke="#ffb775" stroke-width="2.5"/>
+<rect x="24" y="272" width="36" height="6" fill="#55ddd7"/>
+<rect x="65" y="272" width="36" height="6" fill="#c2aaff"/>
+<rect x="106" y="272" width="36" height="6" fill="#ffb775"/>
+<rect x="147" y="272" width="36" height="6" fill="#85bfff"/>
+<rect x="188" y="272" width="36" height="6" fill="#ff99b5"/>
+<rect x="229" y="272" width="36" height="6" fill="#dbdf78"/>
+<rect x="270" y="272" width="36" height="6" fill="#78e2a1"/>
+<rect x="311" y="272" width="36" height="6" fill="#e7a8f1"/>
+<rect x="352" y="272" width="36" height="6" fill="#eab598"/>
+<rect x="393" y="272" width="36" height="6" fill="#c0d0e2"/>
+<rect x="434" y="272" width="36" height="6" fill="#f89ed1"/>
+<rect x="475" y="272" width="36" height="6" fill="#b1dc93"/>
+<rect x="24" y="294" width="164" height="42" fill="#8acaff"/>
+<text x="40" y="320" fill="#102236" font-size="14">CH 01    Selected</text>
+<rect x="188" y="294" width="164" height="42" fill="#20354c"/>
+<text x="204" y="320" fill="#74e0cb" font-size="14">Result      ✓ OK</text>
+<rect x="352" y="294" width="164" height="42" fill="#422838"/>
+<text x="368" y="320" fill="#ffb0bd" font-size="14">Result      × NG</text>
+</g>
+<g transform="translate(540 360)">
+<rect x="0" y="0" width="540" height="360" fill="#172922"/>
+<text x="24" y="36" fill="#e4f3eb" font-size="23">Forest</text>
+<text x="344" y="33" fill="#b7d3c5" font-size="14">SParamView   /   040_02</text>
+<rect x="24" y="56" width="492" height="203" fill="#10241d"/>
+<text x="39" y="82" fill="#e4f3eb" font-size="14">Insertion loss   ·   dB</text>
+<text x="362" y="82" fill="#b7d3c5" font-size="14">Frequency   /   GHz</text>
+<rect x="83" y="104" width="411" height="1" fill="#233b31"/>
+<text x="43" y="109" fill="#b7d3c5" font-size="14">0</text>
+<rect x="83" y="142" width="411" height="1" fill="#233b31"/>
+<text x="43" y="147" fill="#b7d3c5" font-size="14">−3</text>
+<rect x="83" y="180" width="411" height="1" fill="#233b31"/>
+<text x="43" y="185" fill="#b7d3c5" font-size="14">−6</text>
+<rect x="83" y="218" width="411" height="1" fill="#233b31"/>
+<text x="43" y="223" fill="#b7d3c5" font-size="14">−9</text>
+<rect x="84" y="104" width="1" height="115" fill="#233b31"/>
+<text x="79" y="242" fill="#b7d3c5" font-size="14">0</text>
+<rect x="186" y="104" width="1" height="115" fill="#233b31"/>
+<text x="181" y="242" fill="#b7d3c5" font-size="14">5</text>
+<rect x="288" y="104" width="1" height="115" fill="#233b31"/>
+<text x="283" y="242" fill="#b7d3c5" font-size="14">10</text>
+<rect x="390" y="104" width="1" height="115" fill="#233b31"/>
+<text x="385" y="242" fill="#b7d3c5" font-size="14">15</text>
+<rect x="492" y="104" width="1" height="115" fill="#233b31"/>
+<text x="487" y="242" fill="#b7d3c5" font-size="14">20</text>
+<path d="M84 142H494" stroke="#ffb2b4" stroke-dasharray="7 4 2 4" stroke-width="2"/>
+<path d="M84 105 C211 105 289 157 344 149 S439 190 493 197" fill="none" stroke="#53dce3" stroke-width="2.5"/>
+<path d="M84 112 Q213 113 321 132 T493 159" fill="none" stroke="#89c1ff" stroke-width="2.5" stroke-dasharray="7 4"/>
+<path d="M84 119 Q223 138 307 177 T493 214" fill="none" stroke="#ffb97d" stroke-width="2.5"/>
+<rect x="24" y="272" width="36" height="6" fill="#53dce3"/>
+<rect x="65" y="272" width="36" height="6" fill="#c5afff"/>
+<rect x="106" y="272" width="36" height="6" fill="#ffb97d"/>
+<rect x="147" y="272" width="36" height="6" fill="#89c1ff"/>
+<rect x="188" y="272" width="36" height="6" fill="#ff9fba"/>
+<rect x="229" y="272" width="36" height="6" fill="#e0df77"/>
+<rect x="270" y="272" width="36" height="6" fill="#87e3a0"/>
+<rect x="311" y="272" width="36" height="6" fill="#e9a8ef"/>
+<rect x="352" y="272" width="36" height="6" fill="#efb996"/>
+<rect x="393" y="272" width="36" height="6" fill="#c4d5de"/>
+<rect x="434" y="272" width="36" height="6" fill="#fca5d6"/>
+<rect x="475" y="272" width="36" height="6" fill="#b7df93"/>
+<rect x="24" y="294" width="164" height="42" fill="#87dfb5"/>
+<text x="40" y="320" fill="#102a20" font-size="14">CH 01    Selected</text>
+<rect x="188" y="294" width="164" height="42" fill="#263b33"/>
+<text x="204" y="320" fill="#85e6bd" font-size="14">Result      ✓ OK</text>
+<rect x="352" y="294" width="164" height="42" fill="#402d32"/>
+<text x="368" y="320" fill="#ffb2b4" font-size="14">Result      × NG</text>
+</g>
+</svg>
