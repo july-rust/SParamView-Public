@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import zipfile
 
 import qt6121
@@ -32,14 +31,18 @@ BASELINE = {
     "macos-arm64": ("cocoa", 503.726625, 128.088208, 9.765291, 9),
 }
 
+CTEST_FILTER = (
+    "^(channel_common_core|channel_(eye|ild|icn)_numerics|core|"
+    "algorithm_boundary_regressions|golden_touchstone_numerics|"
+    "bidirectional_direction_delta|mapping_and_sign|termination_circuits|"
+    "tdr_cache_invariants|qt_workers_and_labels)$"
+)
+
 
 def regress(target, build, out, mac):
     subprocess.run(["ctest", "--test-dir", build, "--output-on-failure",
                     "--no-tests=error", "-R",
-                    "^(channel_common_core|channel_(eye|ild|icn)_numerics|core|"
-                    "algorithm_boundary_regressions|golden_touchstone_numerics|"
-                    "bidirectional_direction_delta|mapping_and_sign|termination_circuits|"
-                    "tdr_cache_invariants|qt_workers_and_labels)$"], check=True)
+                    CTEST_FILTER], check=True)
 
     def run(name, *args):
         subprocess.run([build / (name if mac else name + ".exe"), *args],
