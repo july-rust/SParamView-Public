@@ -1,0 +1,83 @@
+name: Qt 6.12.1 candidate SDK
+on:
+  pull_request:
+    branches: [main]
+    paths: &paths ['scripts/qt6121.py', 'tests/qt6121_tests.py', '.github/workflows/qt6121.yml']
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        required: true
+        options: [windows-x64, windows-arm64, macos-arm64]
+      operation:
+        type: choice
+        required: true
+        options: [refresh, build]
+        default: refresh
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python tests/qt6121_tests.py
+      - if: github.event_name == 'pull_request'
+        run: python scripts/qt6121.py source
+
+  maintain:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    concurrency: qt6121-${{ inputs.target }}
+    runs-on: ${{ inputs.target == 'windows-x64' && 'windows-2022' || inputs.target == 'windows-arm64' && 'windows-11-vs2026-arm' || 'macos-15' }}
+    timeout-minutes: 180
+    env:
+      SDK_TARGET: ${{ inputs.target }}
+      SDK_ACTION: ${{ inputs.operation }}
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Preserve exact source line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: ${{ inputs.target == 'windows-x64' && 'x64' || 'arm64' }}
+      - name: Qualify Windows SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ inputs.target }}
+          VS_ARCH: ${{ inputs.target == 'windows-x64' && 'x64' || 'arm64' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $component = if ($env:VS_ARCH -eq 'arm64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+          $vs = & $vswhere -latest -products '*' -requires $component -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Native MSVC installation missing' }
+          Import-Module (Join-Path $vs 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=$env:VS_ARCH -host_arch=$env:VS_ARCH"
+          python scripts/qt6121.py $env:SDK_ACTION $env:SDK_TARGET
+      - if: runner.os == 'macOS'
+        run: python3 scripts/qt6121.py "$SDK_ACTION" "$SDK_TARGET"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.QT6121_KEY }}
+          path: ${{ runner.temp }}/qt6121/sdk.tar
+          retention-days: 90
+          if-no-files-found: error
