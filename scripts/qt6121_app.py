@@ -1,5 +1,7 @@
 """Native, restore-only Qt 6.12.1 application qualification."""
 import hashlib
+import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -22,6 +24,52 @@ def check_outputs(folder):
         raise ValueError("Empty project")
 
 
+# v1.4.10, run 50721453756. Timings are observations on hosted runners.
+METRICS = ["analysis_ms", "cache_open_ms", "cursor_30_moves_ms", "heartbeat_max_gap_ms"]
+BASELINE = {
+    "windows-x64": ("windows", 465.2603, 125.4045, 9.7724, 7),
+    "windows-arm64": ("offscreen", 462.4278, 136.1934, 9.2886, 7),
+    "macos-arm64": ("cocoa", 503.726625, 128.088208, 9.765291, 9),
+}
+
+
+def regress(target, build, out, mac):
+    subprocess.run(["ctest", "--test-dir", build, "--output-on-failure",
+                    "--no-tests=error", "-R",
+                    "^(channel_common_core|channel_(eye|ild|icn)_numerics|core|"
+                    "algorithm_boundary_regressions|golden_touchstone_numerics|"
+                    "bidirectional_direction_delta|mapping_and_sign|termination_circuits|"
+                    "tdr_cache_invariants|qt_workers_and_labels)$"], check=True)
+
+    def run(name, *args):
+        subprocess.run([build / (name if mac else name + ".exe"), *args],
+                       check=True, timeout=240)
+
+    run("si_open_tests", build / "fallback", "fallback")
+    run("si_open_tests", build / "detection", "signaltype")
+    run("si_workspace_tests", Path("examples/demo.siproject").resolve(),
+        build / "workspace", *(("1440", "900") if mac else ("1366", "768")))
+    platform, *reference = BASELINE[target]
+    os.environ["QT_QPA_PLATFORM"] = platform
+    nav = build / "navigation"
+    run("si_navigation_tests", nav)
+    record = nav / "benchmark.json"
+    data = json.loads(record.read_text(encoding="utf-8"))
+    if data["qt_platform"] != platform or not data["benchmark_font_registered"]:
+        raise ValueError("Navigation platform or font mismatch")
+    comparison = {}
+    for key, previous in zip(METRICS, reference, strict=True):
+        current = data[key]
+        if not math.isfinite(current) or current < 0:
+            raise ValueError(key)
+        comparison[key] = {"6.8.5": previous, "6.12.1": current,
+                           "delta_pct": round(100 * (current / previous - 1), 2)}
+    shutil.copy(record, out)
+    report = json.dumps(dict(target=target, qpa=platform, metrics=comparison))
+    (out / "comparison.json").write_text(report, encoding="utf-8")
+    print("039_07", report, flush=True)
+
+
 def qualify(target):
     work = Path(os.environ["RUNNER_TEMP"]) / "qt6121"
     qt6121.resolve("restore", target, work)
@@ -35,7 +83,12 @@ def qualify(target):
     args += ["-DCMAKE_OSX_ARCHITECTURES=arm64"] if mac else ["-DCMAKE_CXX_COMPILER=cl"]
     subprocess.run(args, check=True)
     subprocess.run(["cmake", "--build", build, "--parallel", "3", "--target",
-                    "SParamView", "si_channel_gui_tests", "si_header_ui_tests"], check=True)
+                    "SParamView", "si_channel_gui_tests", "si_header_ui_tests",
+                    "si_channel_core_tests", "si_ild_tests", "si_icn_tests", "si_eye_tests",
+                    "si_tests", "si_algorithm_regression_tests", "si_golden_tests",
+                    "si_direction_tests", "si_mapping_tests", "si_termination_tests",
+                    "si_performance_tests", "si_qt_tests", "si_open_tests",
+                    "si_workspace_tests", "si_navigation_tests"], check=True)
     exe = build / ("SParamView" if mac else "SParamView.exe")
     if mac:
         if qt6121.output("lipo", "-archs", exe) != "arm64":
@@ -58,6 +111,7 @@ def qualify(target):
     check_outputs(out)
     for test in ("si_channel_gui_tests", "si_header_ui_tests"):
         subprocess.run([build / (test if mac else test + ".exe")], check=True, timeout=120)
+    regress(target, build, out, mac)
     print("PASS", target, "application SHA256", hashlib.sha256(exe.read_bytes()).hexdigest())
 
 
