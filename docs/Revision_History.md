@@ -1,8 +1,13 @@
 # SParamView Revision History
 
-**Release for this source: [v1.4.10](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10)**. [Release notes](Release_1.4.10.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest).
+**Release for this source: [v1.5.0](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.0)**. [Release notes](Release_1.5.0.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest). (Version link active upon publication.)
 
 The sections below record the state at each historical development stage. Earlier labels such as unreleased, pending and previous release are historical, not the current product status. See the [documentation index](README.md) for the current scope.
+
+## v1.5.0 — Qt 6.12.1
+
+- Qt 6.12.1 shared libraries replace Qt 6.8.5 on all three platforms. The source kit includes the three security patches and offline reconstruction instructions.
+- [Release notes](Release_1.5.0.md)
 
 ## v1.4.10 — Live graph readouts
 

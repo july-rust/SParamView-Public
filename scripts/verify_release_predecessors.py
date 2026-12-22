@@ -26,6 +26,8 @@ def main():
         raise RuntimeError('Missing mandatory v1.4.8 predecessor snapshot')
     v149 = root/'docs/qualification/037_v149_predecessor.json'
     expected['releases'].append(json.loads(v149.read_text(encoding='utf-8')))
+    previous = root/'docs/qualification/039_10_v1410_predecessor.json'
+    expected['releases'].append(json.loads(previous.read_text(encoding='utf-8')))
     seen = set()
     total = 0
     for entry in expected['releases']:
@@ -51,7 +53,7 @@ def main():
                     + (('1.4.6',) if v146.is_file() else ())
                     + (('1.4.7',) if v147.is_file() else ())
                     + (('1.4.8',) if v148.is_file() else ())
-                    + ('1.4.9',)):
+                    + ('1.4.9', '1.4.10')):
         if publication_needed(repo, version):
             raise RuntimeError('Existing official release must not be republished: '+version)
         print('PASS: existing v'+version+' publication_needed=False (read-only)')

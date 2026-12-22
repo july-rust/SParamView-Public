@@ -16,10 +16,9 @@ import qt_release_runtime as qt
 class QtReleaseRuntime(unittest.TestCase):
     def fixture(self, target):
         mac = target == 'macos-arm64'
-        sdk = dict(status='PINNED_RELEASE_SDK_UPSTREAM_TESTS_PASS', target=target,
-                   machine='arm64' if mac else 'amd64', qt_version='6.8.5', patches=35,
-                   upstream_ctest_count=8, svg_deeply_nested_rows=8,
-                   source_diff_sha256_normalized=qt.DIFFS.copy(), commit='a'*40, run_id='123')
+        inputs = dict(qt.source.inputs(), target=target,
+                      flags=qt.qt.FLAGS + (qt.qt.MAC if mac else qt.qt.WIN))
+        sdk = dict(inputs=inputs, producer='c'*40, run='456', commit='a'*40, run_id='123')
         names = (['Contents/Frameworks/Qt'+m+'.framework/Versions/A/Qt'+m
                   for m in ('Core','Gui','Widgets','Svg')] + ['Contents/PlugIns/platforms/libqcocoa.dylib']
                  if mac else ['Qt6'+m+'.dll' for m in ('Core','Gui','Widgets','Network','Svg')]
@@ -30,7 +29,7 @@ class QtReleaseRuntime(unittest.TestCase):
                      sdk_sha256=hashlib.sha256(data).hexdigest()) for name,data in files.items()]
         return files, dict(sdk_receipt=sdk, source_asset=qt.SOURCE_NAME, runtime=rows)
 
-    def check(self, target, files, receipt, extra=(), error=None):
+    def check(self, target, files, receipt, extra=(), error=None, source=None):
         mac = target == 'macos-arm64'
         prefix = 'SParamView.app/' if mac else ''
         key = prefix + ('Contents/Resources/' if mac else '') + qt.RECEIPT
@@ -44,17 +43,32 @@ class QtReleaseRuntime(unittest.TestCase):
                         z.writestr(prefix+name,data)
             if error:
                 with self.assertRaisesRegex(ValueError, error):
-                    qt.verify_zip(path,target,'a'*40,'123')
+                    qt.verify_zip(path,target,'a'*40,'123',source)
             else:
-                qt.verify_zip(path,target,'a'*40,'123')
+                qt.verify_zip(path,target,'a'*40,'123',source)
 
     def test_valid_windows_and_mac(self):
         for target in ('windows-x64','macos-arm64'):
             self.check(target,*self.fixture(target))
 
+    def test_source_binding(self):
+        target = 'windows-arm64'
+        files, receipt = self.fixture(target)
+        name = 'Qt-LICENSES/LGPL-3.0-only.txt'
+        source = dict(sha256='f'*64, licenses={name: hashlib.sha256(b'license').hexdigest()})
+        files['third_party/' + name] = b'license'
+        files['third_party/' + qt.SOURCE_NAME + '.json'] = json.dumps(source)
+        files['third_party/qt-sdk.json'] = json.dumps(receipt['sdk_receipt'])
+        files['third_party/NOTICE.txt'] = 'SHA-256 ' + source['sha256']
+        self.check(target, files, receipt, source=source)
+        self.check(target, files, receipt, source=dict(source, sha256='e'*64),
+                   error='corresponding source')
+        files['third_party/' + name] = b'altered'
+        self.check(target, files, receipt, source=source, error='license mismatch')
+
     def test_wrong_machine(self):
         files, receipt = self.fixture('windows-x64')
-        receipt['sdk_receipt']['machine'] = 'arm64'
+        receipt['sdk_receipt']['inputs']['target'] = 'windows-arm64'
         self.check('windows-x64',files,receipt,error='Invalid pinned Qt SDK')
 
     def test_missing_network_receipt(self):
@@ -94,8 +108,8 @@ class QtReleaseRuntime(unittest.TestCase):
     def test_workflow_route(self):
         text = (ROOT/'.github/workflows/release-3platform.yml').read_text()
         self.assertNotRegex(text,r'(?m)^ {6}\w+:.*\$\{\{\s*runner\.')
-        self.assertEqual(text.count('printf \'QT_ROOT=%s\\n\' "$RUNNER_TEMP/qt-release-build/sdk" >> "$GITHUB_ENV"'),1)
-        self.assertEqual(text.count('--sdk-only'),2)
+        self.assertEqual(text.count('printf \'QT_ROOT=%s\\n\' "$RUNNER_TEMP/qt6121/verified/sdk" >> "$GITHUB_ENV"'),1)
+        self.assertEqual(text.count('scripts/qt6121.py restore'), 2)
         self.assertNotIn('aqt install-qt',text)
         self.assertLess(text.index('>> "$GITHUB_ENV"',text.index('Restore pinned Qt SDK and exact corresponding source archive')),
                         text.index('Configure Apple Silicon build'))
