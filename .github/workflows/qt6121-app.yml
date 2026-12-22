@@ -1,0 +1,60 @@
+name: Qt 6.12.1 application
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/qt6121-app.yml'
+      - 'scripts/qt6121_app.py'
+      - 'cmake/Qt6121.cmake'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows-x64, windows-arm64, macos-arm64]
+    runs-on: ${{ matrix.target == 'windows-x64' && 'windows-2022' || matrix.target == 'windows-arm64' && 'windows-11-vs2026-arm' || 'macos-15' }}
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ matrix.target }}
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
+    steps:
+      - name: Preserve exact source line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.target == 'windows-x64' && 'x64' || 'arm64' }}
+      - name: Build and test Windows application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VS_ARCH: ${{ matrix.target == 'windows-x64' && 'x64' || 'arm64' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $component = if ($env:VS_ARCH -eq 'arm64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+          $vs = & $vswhere -latest -products '*' -requires $component -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Native MSVC installation missing' }
+          Import-Module (Join-Path $vs 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=$env:VS_ARCH -host_arch=$env:VS_ARCH"
+          python scripts/qt6121_app.py
+      - if: runner.os == 'macOS'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/qt6121_app.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: qt6121-smoke-${{ matrix.target }}
+          path: build-6121/smoke
+          retention-days: 14
+          if-no-files-found: error
