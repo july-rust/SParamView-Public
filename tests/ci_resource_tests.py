@@ -61,7 +61,7 @@ class ResourceContracts(unittest.TestCase):
                     (['docs/README.md'], set()),
                     ([WORKFLOW, 'tests/ci_resource_tests.py'], {'routing'}),
                     ([WORKFLOW, ".github/workflows/qt6121-app.yml", "scripts/qt6121_app.py",
-                      "cmake/Qt6121.cmake"], {"routing"}),
+                      "scripts/qt6121_package.py", "cmake/Qt6121.cmake"], {"routing"}),
                     (['.github/workflows/qt-sdk.yml'], {'sdk_ci'}),
                     ([PRODUCT, WORKFLOW], {'full_ci', 'rss_ci'}),
                     ([], {'full_ci', 'rss_ci'})]:

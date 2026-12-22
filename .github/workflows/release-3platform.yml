@@ -134,7 +134,7 @@ jobs:
                                    'tests/ci_resource_tests.py',
                                    '.github/workflows/qt6121.yml', 'scripts/qt6121.py',
                                    'tests/qt6121_tests.py', '.github/workflows/qt6121-app.yml',
-                                   'scripts/qt6121_app.py', 'cmake/Qt6121.cmake'}
+                                   'scripts/qt6121_app.py', 'scripts/qt6121_package.py', 'cmake/Qt6121.cmake'}
                   routing = bool(non_docs and non_docs <= (routing_paths | calc_paths))
                   sdk_paths = {
                       '.github/workflows/qt-sdk.yml', '.github/workflows/release-3platform.yml',

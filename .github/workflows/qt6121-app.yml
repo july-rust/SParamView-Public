@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/qt6121-app.yml'
       - 'scripts/qt6121_app.py'
+      - 'scripts/qt6121_package.py'
       - 'cmake/Qt6121.cmake'
 
 permissions:
@@ -47,14 +48,29 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or -not $vs) { throw 'Native MSVC installation missing' }
           Import-Module (Join-Path $vs 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll')
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments "-arch=$env:VS_ARCH -host_arch=$env:VS_ARCH"
+          python -m pip install pefile==2024.8.26
+          if ($LASTEXITCODE -ne 0) { throw 'PE reader installation failed' }
           python scripts/qt6121_app.py
+          if ($LASTEXITCODE -ne 0) { throw 'Application qualification failed' }
+          Remove-Item Env:GH_TOKEN
+          python scripts/qt6121_package.py
       - if: runner.os == 'macOS'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/qt6121_app.py
+        run: |
+          python3 scripts/qt6121_app.py
+          unset GH_TOKEN
+          python3 scripts/qt6121_package.py
       - uses: actions/upload-artifact@v6
         with:
           name: qt6121-smoke-${{ matrix.target }}
           path: build-6121/smoke
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: qt6121-package-${{ matrix.target }}
+          path: build-6121/packages
+          compression-level: 0
           retention-days: 14
           if-no-files-found: error
