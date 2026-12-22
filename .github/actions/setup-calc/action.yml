@@ -17,10 +17,32 @@ runs:
           echo 'reuse=true' >> "$GITHUB_OUTPUT"
         fi
 
-    - name: Install Windows Calc
+    # Microsoft winget-pkgs, TheDocumentFoundation.LibreOffice 26.8.3.1 x64.
+    - name: Cache pinned Windows installer
+      if: runner.os == 'Windows' && steps.installed.outputs.reuse != 'true'
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/LibreOffice_26.8.3_Win_x86-64.msi
+        key: calc-v1-Windows-x64-26.8.3.1
+    - name: Verify and install Windows Calc
       if: runner.os == 'Windows' && steps.installed.outputs.reuse != 'true'
       shell: pwsh
-      run: choco install libreoffice-fresh --yes --no-progress --limit-output
+      run: |
+        $name = 'LibreOffice_26.8.3_Win_x86-64.msi'
+        $file = Join-Path $env:RUNNER_TEMP $name
+        $expected = '0E6918C273EABBDBBD800EE0DACBBF130A14C13C2E4CEC861B06DD59E015BF94'
+        if (!(Test-Path $file) -or (Get-FileHash $file).Hash -ne $expected) {
+          $url = "https://download.documentfoundation.org/libreoffice/stable/26.8.3/win/x86_64/$name"
+          curl.exe -fsSL --connect-timeout 15 --max-time 165 --speed-limit 262144 --speed-time 30 -o $file $url
+          if ($LASTEXITCODE -ne 0) {
+            $archive = "https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/win/x86_64/$name"
+            curl.exe -fsSL --connect-timeout 15 --max-time 180 -o $file $archive
+            if ($LASTEXITCODE -ne 0) { throw 'Calc download failed' }
+          }
+        }
+        if ((Get-FileHash $file).Hash -ne $expected) { throw 'Calc installer digest mismatch' }
+        $installer = Start-Process msiexec.exe -ArgumentList "/i `"$file`" /qn /norestart" -Wait -PassThru
+        if ($installer.ExitCode -notin 0,3010) { throw "Calc installation failed: $($installer.ExitCode)" }
 
     - name: Identify Homebrew installer
       if: runner.os == 'macOS' && steps.installed.outputs.reuse != 'true'

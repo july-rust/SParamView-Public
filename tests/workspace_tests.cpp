@@ -1955,7 +1955,7 @@ int main(int argc,char**argv){
   WorkspaceProbe::preferencesQualification(out);
   WorkspaceProbe::fileWorkflowQualification(QString::fromLocal8Bit(argv[1]),out);
   if(argc>5 && QString::fromLocal8Bit(argv[5])=="--mapping-focus") {
-    check(gui03213::withinBudget,"032_13 focused GUI measurement missing or exceeds 200 ms");
+    check(gui03213::withinBudget,"032_13 focused GUI measurement missing or exceeds stage limit");
     return 0;
   }
   WorkspaceProbe::integratedAnalysisQualification(out);
@@ -1964,6 +1964,6 @@ int main(int argc,char**argv){
   WorkspaceProbe::stage("construct MainWindow");
   {MainWindow w;WorkspaceProbe::stage("MainWindow constructed");applyCompactAnalysisSettings(w);w.installHeaderProjectButtons();result=WorkspaceProbe::run(w,QString::fromLocal8Bit(argv[1]),out,size);}
   {MainWindow w;WorkspaceProbe::persistence(w);}
-  result["031_04_widget_ownership_qualified"]=true;result["file_dialog_navigation_qualified"]=true;result["preferences_restored"]=true;result["012_47_preferences_qualified"]=true;result["012_48_file_workflow_qualified"]=true;result["012_49_integration_qualified"]=true;QFile f(out+"/Workspace.json");check(f.open(QIODevice::WriteOnly),"Cannot save QA");f.write(QJsonDocument(result).toJson());std::cout<<QJsonDocument(result).toJson().constData();check(gui03213::withinBudget,"032_13 GUI measurement missing or exceeds 200 ms");return 0;
+  result["031_04_widget_ownership_qualified"]=true;result["file_dialog_navigation_qualified"]=true;result["preferences_restored"]=true;result["012_47_preferences_qualified"]=true;result["012_48_file_workflow_qualified"]=true;result["012_49_integration_qualified"]=true;QFile f(out+"/Workspace.json");check(f.open(QIODevice::WriteOnly),"Cannot save QA");f.write(QJsonDocument(result).toJson());std::cout<<QJsonDocument(result).toJson().constData();check(gui03213::withinBudget,"032_13 GUI measurement missing or exceeds stage limit");return 0;
  }catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}
 }

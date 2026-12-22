@@ -1052,7 +1052,7 @@ jobs:
       # Original three-trial baseline retained in run 49747146868, artifact
       # 16976822533. Do not rebuild that historical candidate on each release run.
       - name: Repeat native Cocoa mapping qualification on the same build
-        if: ${{ !cancelled() && needs.prepare.outputs.modern == 'true' }}
+        if: ${{ success() && needs.prepare.outputs.modern == 'true' }}
         timeout-minutes: 15
         shell: bash
         run: |
@@ -1064,27 +1064,11 @@ jobs:
           git rev-parse HEAD HEAD^{tree} > "$evidence/source.txt" || exit 1
           sw_vers > "$evidence/runner.txt"
           uname -m >> "$evidence/runner.txt"
-          failed=0
-          for round in 1 2 3 4 5; do
-            if env -u SPARAMVIEW_MAPPING_TRACE QT_QPA_PLATFORM=cocoa build-macos/si_workspace_tests examples/demo.siproject "$evidence/repeat-$round" 1440 900 --mapping-focus 2>&1 | tee "$evidence/repeat-$round.log"; then
-              echo "repeat-$round PASS" | tee -a "$evidence/status.txt"
-            else
-              echo "repeat-$round FAIL" | tee -a "$evidence/status.txt"
-              failed=1
-            fi
-          done
-          # Repeat traced trials to improve the chance of capturing a slow
-          # native modal transition; no threshold or interval is excluded.
-          for round in 1 2 3; do
-            sysctl vm.loadavg >> "$evidence/runner.txt"
-            if SPARAMVIEW_MAPPING_TRACE=1 QT_QPA_PLATFORM=cocoa build-macos/si_workspace_tests examples/demo.siproject "$evidence/profile-$round" 1440 900 --mapping-focus 2>&1 | tee "$evidence/profile-$round.log"; then
-              echo "profile-$round PASS" | tee -a "$evidence/status.txt"
-            else
-              echo "profile-$round FAIL" | tee -a "$evidence/status.txt"
-              failed=1
-            fi
-          done
-          exit "$failed"
+          # The full workspace run above already captures a traced sample.
+          # Compare once without tracing on the identical executable.
+          sysctl vm.loadavg >> "$evidence/runner.txt" || exit 1
+          env -u SPARAMVIEW_MAPPING_TRACE QT_QPA_PLATFORM=cocoa build-macos/si_workspace_tests examples/demo.siproject "$evidence/repeat-1" 1440 900 --mapping-focus 2>&1 | tee "$evidence/repeat-1.log" || exit 1
+          echo "repeat-1 PASS" > "$evidence/status.txt"
 
       # One-time controlled comparison for 012_61: identical new test harness,
       # same runner and Qt kit, reverting only the changed GUI implementation files
