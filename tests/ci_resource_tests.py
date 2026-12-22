@@ -32,7 +32,7 @@ class ResourceContracts(unittest.TestCase):
             script = root / 'scope.py'
             script.write_text(textwrap.dedent(program), encoding='utf-8')
             (root / 'event').write_text(json.dumps(payload), encoding='utf-8')
-            env = dict(GITHUB_REPOSITORY='example/project', SPARAMVIEW_VERSION='1.4.10',
+            env = dict(GITHUB_REPOSITORY='example/project', SPARAMVIEW_VERSION='1.5.0',
                        GITHUB_REF='refs/heads/main' if event == 'push' else 'refs/pull/1/merge',
                        GITHUB_EVENT_NAME=event, GITHUB_EVENT_PATH=str(root / 'event'),
                        GITHUB_OUTPUT=str(root / 'output'), GITHUB_STEP_SUMMARY=str(root / 'summary'))
@@ -49,7 +49,7 @@ class ResourceContracts(unittest.TestCase):
             return {key for key, value in flags.items() if value == 'true'}
 
     def test_new_version_builds_once(self):
-        for paths in ([PRODUCT], ['docs/Release_1.4.10.md'], [WORKFLOW]):
+        for paths in ([PRODUCT], ['docs/Release_1.5.0.md'], [WORKFLOW]):
             with self.subTest(paths=paths):
                 self.assertEqual(self.scope('pull_request', paths, True),
                                  {'full_ci', 'rss_ci', 'candidate'})
@@ -158,9 +158,13 @@ class ResourceContracts(unittest.TestCase):
             job = JOBS[name]
             lookup = job.split('      - name: Require verified Qt SDK\n')[1].split('\n      - ')[0]
             self.assertNotRegex(lookup, r'\bif:|continue-on-error')
-            self.assertIn('run: python tests/audit022/qt_sdk_reuse.py', lookup)
-            self.assertLess(job.index('qt_sdk_reuse.py'), job.index('qt_685_native_build.py'))
-            self.assertRegex(job, r'qt_685_native_build\.py .* --sdk-only')
+            self.assertIn('scripts/qt6121.py restore', lookup)
+            build = 'build_windows.ps1' if name == 'windows' else 'Configure Apple Silicon build'
+            self.assertLess(job.index('qt6121.py restore'), job.index(build))
+            self.assertNotRegex(job, r'qt_685_native_build|qt6121\.py (build|refresh)')
+            self.assertIn('needs: [prepare, quality, qt-source]', job)
+            self.assertIn('name: qt6121-legal', job)
+        self.assertIn('python rebuild.py verify', JOBS['qt-source'])
 
 
 if __name__ == '__main__':

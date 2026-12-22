@@ -28,7 +28,7 @@ if (-not $QtRoot -or -not (Test-Path $QtRoot)) {
   throw 'Set -QtRoot to the Qt target kit. x64: msvc2022_64 or mingw_64; ARM64: msvc2022_arm64.'
 }
 if ($Architecture -eq 'ARM64' -and $Compiler -ne 'MSVC') {
-  throw 'Windows ARM64 is supported with MSVC 2022 only. MinGW ARM64 is not supported by the Qt 6.8 Windows target used by SParamView.'
+  throw 'Windows ARM64 is supported with MSVC only. MinGW ARM64 is not supported by the Qt 6.12 Windows target used by SParamView.'
 }
 
 function Invoke-Checked {
@@ -64,7 +64,7 @@ if ($Architecture -eq 'ARM64' -and -not $SkipPreflight) {
   $report = Join-Path $validationRoot 'preflight.json'
   $preflightArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$preflight,'-QtRoot',$QtRoot,'-Report',$report)
   if ($HostQtRoot) { $preflightArgs += @('-HostQtRoot',$HostQtRoot) }
-  if ($NativeNinja) { $preflightArgs += @('-ExpectedQtVersion','6.8.5') }
+  if ($NativeNinja) { $preflightArgs += @('-ExpectedQtVersion','6.12.1') }
   Invoke-Checked 'powershell.exe' $preflightArgs
 }
 
@@ -76,6 +76,7 @@ if ($NativeNinja) {
       $env:VSCMD_ARG_HOST_ARCH -ne $nativeArch -or $env:VSCMD_ARG_TGT_ARCH -ne $nativeArch -or $HostQtRoot) {
     throw 'Patched Qt route requires native MSVC and native target SDK'
   }
+  $cmakeArgs += "-DCMAKE_PROJECT_SParamView_INCLUDE=$projectRoot/cmake/Qt6121.cmake"
   $cmakeArgs += @('-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=cl','-DCMAKE_CXX_COMPILER=cl','-DCMAKE_OBJECT_PATH_MAX=220',"-DPython3_EXECUTABLE=$((Get-Command python).Source)")
 } elseif ($Compiler -eq 'MSVC') {
   $cmakeArgs += @('-G','Visual Studio 17 2022','-A',$Architecture)

@@ -498,13 +498,15 @@ def main(*, verify_candidate=False, promotion=None):
     output = Path('release-assets')
     output.mkdir(exist_ok=False)
     if (version in QT_SOURCE_VERIFIED_RELEASES or modern_release(version)):
-        from qt_release_runtime import DIFFS, SOURCE_NAME, verify_zip
+        from qt_release_runtime import SOURCE_NAME, verify_zip, qt, source as kit
         source = Path('package/macos') / SOURCE_NAME
         source_receipt = json.loads(source.with_name(SOURCE_NAME+'.json').read_text(encoding='utf-8'))
-        if (source_receipt.get('source_diff_sha256_normalized') != DIFFS
+        if (source_receipt.get('inputs') != kit.inputs()
+                or source_receipt.get('qt') != qt.VERSION
+                or source_receipt.get('post') != qt.POST
                 or source_receipt.get('commit') != build
                 or source_receipt.get('run_id') != build_run
-                or source_receipt.get('name') != SOURCE_NAME
+                or source_receipt.get('asset') != SOURCE_NAME
                 or source_receipt.get('sha256') != sha(source)
                 or source_receipt.get('bytes') != source.stat().st_size):
             raise RuntimeError('Missing exact corresponding Qt source archive')
@@ -516,7 +518,7 @@ def main(*, verify_candidate=False, promotion=None):
         user, qa = verify_windows_candidate(folder, version, build, arch)
         if (version in QT_SOURCE_VERIFIED_RELEASES or modern_release(version)):
             for package in (user, qa):
-                verify_zip(package, 'windows-'+arch.lower(), build, build_run)
+                verify_zip(package, 'windows-'+arch.lower(), build, build_run, source_receipt)
         evidence_root = Path('package/evidence')
         receipts = [json.loads(p.read_text(encoding='utf-8')) for p in evidence_root.rglob('user-package-smoke.json')]
         matching = [r for r in receipts if r.get('platform') == arch]
@@ -548,7 +550,7 @@ def main(*, verify_candidate=False, promotion=None):
     with zipfile.ZipFile(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip') as archive:
         check_provenance(json.loads(archive.read('SParamView.app/Contents/Resources/build-provenance.json')), version, build)
     if (version in QT_SOURCE_VERIFIED_RELEASES or modern_release(version)):
-        verify_zip(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip', 'macos-arm64', build, build_run)
+        verify_zip(output/f'SParamView_macOS_AppleSilicon_arm64_v{version}.zip', 'macos-arm64', build, build_run, source_receipt)
     for language in ('EN', 'KO'):
         shutil.copyfile(f'docs/USER_GUIDE_{language}.md', output/f'SParamView_User_Guide_{language}_v{version}.md')
     shutil.copyfile('README_FIRST.txt', output/f'README_FIRST_v{version}.txt')

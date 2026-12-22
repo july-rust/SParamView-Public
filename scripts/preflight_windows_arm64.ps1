@@ -2,7 +2,7 @@ param(
   [Parameter(Mandatory=$true)][string]$QtRoot,
   [string]$HostQtRoot = $env:QT_HOST_PATH,
   [string]$Report = "",
-  [ValidateSet("6.8.3","6.8.5")][string]$ExpectedQtVersion = "6.8.3"
+  [ValidateSet("6.8.3","6.8.5","6.12.1")][string]$ExpectedQtVersion = "6.8.3"
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot

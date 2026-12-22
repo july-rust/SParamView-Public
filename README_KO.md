@@ -1,6 +1,6 @@
-# SParamView v1.4.10
+# SParamView v1.5.0
 
-[v1.4.10 다운로드](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10) · [v1.4.10 릴리즈 노트](docs/Release_1.4.10.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [전체 문서](docs/README.md)
+[v1.5.0 다운로드](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.0) · [v1.5.0 릴리즈 노트](docs/Release_1.5.0.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [전체 문서](docs/README.md) (공식 발행 후 태그 링크 활성화)
 
 SParamView는 Touchstone S-parameter 데이터를 열고 채널 기준으로 분석하는 C++20 / Qt 6 데스크톱 프로그램입니다.
 
@@ -28,6 +28,11 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 - [전체 변경 이력](docs/Revision_History.md)
 - [개발 이력 (COM 보관)](docs/Channel_Analysis_Development_Plan.md) · [COM 보관 내역](archive/com/README.md)
 - [v1.4.0 개발 이력 및 012_62 마무리](docs/Development_Plan_012_v1.4.0.md)
+
+### v1.5.0 변경 사항
+
+- 세 플랫폼의 공유 라이브러리를 Qt 6.8.5에서 Qt 6.12.1로 전환합니다. 대응 소스에 보안 패치 3개와 오프라인 복원 절차를 포함합니다.
+- [Release notes](docs/Release_1.5.0.md)
 
 ### v1.4.10 변경 사항
 
@@ -92,9 +97,9 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 
 **적용 범위:** 엔지니어링 참고용입니다. [COM은 보관 처리](archive/com/README.md)되어 빌드와 계산에서 제외되며 IEEE/SNIA/MIPI 적합성, 측정 BER, 모든 물리 장치/HiDPI 검증을 보증하지 않습니다.
 
-## 이 소스의 배포 버전 — v1.4.10
+## 이 소스의 배포 버전 — v1.5.0
 
-[**v1.4.10 다운로드 및 체크섬**](https://github.com/july-rust/SParamView-Public/releases/tag/v1.4.10) · [릴리즈 노트](docs/Release_1.4.10.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest)
+[**v1.5.0 다운로드 및 체크섬**](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.0) · [릴리즈 노트](docs/Release_1.5.0.md) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) (공식 발행 후 태그 링크 활성화)
 
 ### 이전 버전의 주요 변경 사항
 
@@ -152,7 +157,7 @@ v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 �
 - CMake
 - Qt 6 개발 패키지: Core, Gui, Widgets, Concurrent
 
-v1.4.10 릴리즈 CI는 v1.4.5에서 사용한 보안 Backport 적용 Qt 6.8.5를 유지합니다.
+v1.5.0 릴리즈 CI는 보안 패치를 적용한 Qt 6.12.1 SDK를 재사용합니다.
 
 일반적인 CMake 빌드 흐름:
 

@@ -27,5 +27,4 @@ is required for ad-hoc signing of a local macOS copy.
 
 Actions retains internal artifacts for 14 days. Before public distribution
 publish both source files beside the binaries with equivalent access,
-verify public downloads, and retain them with the release. The previous
-6.8.5 publication workflow remains separate pending v1.5.0 promotion.
+verify public downloads, and retain them with the release.

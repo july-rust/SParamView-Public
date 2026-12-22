@@ -139,7 +139,7 @@ class Reuse(unittest.TestCase):
 
     def test_release_consumes_only(self):
         workflow = (reuse.ROOT / ".github/workflows/release-3platform.yml").read_text()
-        self.assertEqual(workflow.count("run: python tests/audit022/qt_sdk_reuse.py"), 2)
+        self.assertEqual(workflow.count("scripts/qt6121.py restore"), 2)
         self.assertNotIn("outputs.sdk_reuse", workflow)
         self.assertNotIn("qt-reuse/sdk.tar", workflow)
         self.assertNotIn("SDK_BUILD_TARGET", workflow)
