@@ -30,7 +30,7 @@ def qualify(target):
     mac = target == "macos-arm64"
     build = Path("build-6121").resolve()
     args = ["cmake", "-S", ".", "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-            f"-DCMAKE_PREFIX_PATH={sdk}", f"-DQt6_DIR={sdk}/lib/cmake/Qt6",
+            f"-DCMAKE_PREFIX_PATH={sdk.as_posix()}", f"-DQt6_DIR={sdk.as_posix()}/lib/cmake/Qt6",
             f"-DCMAKE_PROJECT_SParamView_INCLUDE={Path('cmake/Qt6121.cmake').resolve()}"]
     args += ["-DCMAKE_OSX_ARCHITECTURES=arm64"] if mac else ["-DCMAKE_CXX_COMPILER=cl"]
     subprocess.run(args, check=True)
