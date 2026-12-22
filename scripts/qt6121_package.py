@@ -11,6 +11,7 @@ import tempfile
 import zipfile
 
 from qt6121 import digest, output, verify, VERSION
+from qt6121_source import ASSET, install
 from qt6121_app import check_outputs
 
 
@@ -34,22 +35,34 @@ def resources(res, receipt):
     res.mkdir(parents=True, exist_ok=True)
     for name in ("LICENSE", "COPYRIGHT.txt", "README_FIRST.txt"):
         shutil.copy(name, res)
-    for name in ("examples", "docs/images", "third_party/Qt-LICENSES"):
+    for name in ("examples", "docs/images"):
         shutil.copytree(name, res / name)
     for guide in Path("docs").glob("USER_GUIDE_*.md"):
         shutil.copy(guide, res / "docs")
     third = res / "third_party"
+    third.mkdir()
     shutil.copy("third_party/NanumGothic-OFL.txt", third)
     shutil.copy("assets/fonts/NotoSansJP-OFL.txt", third)
-    notice = Path("third_party/NOTICE.txt").read_text(encoding="utf-8")
-    notice = (notice.split("Qt 6.8.5")[0] +
-              f"Qt {VERSION} candidate, internal qualification only. Do not redistribute.\n"
-              "Qt Base and Qt SVG, copyright The Qt Company Ltd. and contributors.\n"
-              "Replaceable shared libraries under LGPL-3.0. See Qt-LICENSES.\n"
-              "Source hashes and security patch series are in qt-sdk.json.\n"
-              "This application's license" + notice.split("This application's license", 1)[1])
-    (third / "NOTICE.txt").write_text(notice.split("Windows x64 and ARM64 candidate")[0],
-                                      encoding="utf-8")
+    sha = install(third, receipt)
+    notice = f"""SParamView (MIT, see ../LICENSE) uses Qt Base and Qt SVG {VERSION}.
+Copyright The Qt Company Ltd. and contributors. Qt is dynamically linked.
+See Qt-LICENSES/LGPL-3.0-only.txt, GPL-3.0-only.txt and module notices.
+Modification, relinking and reverse engineering for debugging changes to
+LGPL components are permitted. Replace compatible DLLs and plugins beside
+the executable or frameworks and plugins in Contents/Frameworks and
+Contents/PlugIns in a writable copy. After changes on macOS run
+codesign --force --deep --sign - SParamView.app
+Modified Qt source, patches and build instructions accompany these binaries
+in the same Actions run (qt6121-source) or alongside public release assets
+at https://github.com/july-rust/SParamView-Public/releases
+{ASSET}
+SHA-256 {sha}
+See qt-sdk.json for the native toolchain and build flags.
+NanumGothic (NAVER Corporation) and Noto Sans JP are under SIL OFL 1.1.
+See NanumGothic-OFL.txt and NotoSansJP-OFL.txt.
+Windows MSVC runtime redistribution is subject to Microsoft terms.
+"""
+    (third / "NOTICE.txt").write_text(notice, encoding="utf-8")
     (third / "qt-sdk.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
     for name in ("docs/USER_GUIDE_EN.md", "docs/USER_GUIDE_KO.md", "examples/demo.siproject",
                  "third_party/Qt-LICENSES/LGPL-3.0-only.txt"):
