@@ -186,10 +186,18 @@ def validate(sdk, target):
     env = os.environ.copy()
     if mac:
         env["DYLD_FRAMEWORK_PATH"] = str(sdk / "lib")
-    subprocess.run([sys.executable, "-I", "-c",
-                    "import ctypes, os, sys\n"
-                    "if os.name == 'nt': handle = os.add_dll_directory(sys.argv[1])\n"
-                    "for p in sys.argv[2:]: ctypes.CDLL(p)", sdk / "bin", *files[-2:]], check=True, env=env)
+    probe = """
+import ctypes
+import os
+import sys
+
+if os.name == "nt":
+    handle = os.add_dll_directory(sys.argv[1])
+for plugin in sys.argv[2:]:
+    ctypes.CDLL(plugin)
+"""
+    subprocess.run([sys.executable, "-I", "-c", probe, sdk / "bin", *files[-2:]],
+                   check=True, env=env)
 
 
 def trusted(run, item, repo):
