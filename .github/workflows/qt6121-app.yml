@@ -7,6 +7,8 @@ on:
       - '.github/workflows/qt6121-app.yml'
       - 'scripts/qt6121_app.py'
       - 'scripts/qt6121_package.py'
+      - 'scripts/qt6121_source.py'
+      - 'scripts/qt6121_rebuild.py'
       - 'cmake/Qt6121.cmake'
 
 permissions:
@@ -14,7 +16,38 @@ permissions:
   actions: read
 
 jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          python scripts/qt6121_source.py
+          mkdir "$RUNNER_TEMP/replay"
+          tar -xzf qt-source/*.tar.gz -C "$RUNNER_TEMP/replay"
+          cd "$RUNNER_TEMP/replay"
+          python rebuild.py verify
+      - uses: actions/upload-artifact@v6
+        with:
+          name: qt6121-source
+          path: qt-source
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: qt6121-legal
+          path: qt-legal
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: error
   smoke:
+    needs: source
     strategy:
       fail-fast: false
       matrix:
@@ -34,6 +67,10 @@ jobs:
         with:
           python-version: '3.12'
           architecture: ${{ matrix.target == 'windows-x64' && 'x64' || 'arm64' }}
+      - uses: actions/download-artifact@v6
+        with:
+          name: qt6121-legal
+          path: qt-legal
       - name: Build and test Windows application
         if: runner.os == 'Windows'
         shell: pwsh
