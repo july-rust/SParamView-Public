@@ -83,13 +83,23 @@ static void testFrequencyThemes(QApplication &app) {
              "Constant and mask limits use the NG color");
       for (int row = 0; row < 14; ++row) {
         const auto expected = colors.trace(std::max(0, row - 1));
-        const auto line = image.copy(200, 242 + 88 * row, 1600, 4);
-        const auto key = image.copy(1986, 214 + 88 * row, 30, 4);
-        expect(themePixels(line, expected) > 100 && themePixels(key, expected) > 4,
-               "Frequency curve and legend share the logical color");
-        expect((themePixels(line, colors.canvas) > 0) == (row == 1) &&
-               (themePixels(key, colors.canvas) > 0) == (row == 1),
-               "Only reverse traces and swatches have gaps");
+        const auto line = image.copy(200, 243 + 88 * row, 1600, 2);
+        const auto key = image.copy(1986, 215 + 88 * row, 30, 2);
+        // Measure the opaque center of each stroke, excluding antialiased edges.
+        const int tracePixels = themePixels(line, expected);
+        const int legendPixels = themePixels(key, expected);
+        if (row < 2)
+          std::cout << "Trace row " << row << " center pixels " << tracePixels
+                    << " legend " << legendPixels << "\n";
+        if (row == 1) {
+          expect(tracePixels > 800 && tracePixels < 2900,
+                 "Reverse trace has colored dashes separated by gaps");
+          expect(legendPixels > 12 && legendPixels < 54,
+                 "Reverse legend has colored dashes separated by gaps");
+        } else {
+          expect(tracePixels >= 3100 && legendPixels >= 58,
+                 "Forward trace and legend are solid in the same logical color");
+        }
       }
       sample.curves[2].aggressorId = "source";
       sample.highlightChannelIds.insert("source");

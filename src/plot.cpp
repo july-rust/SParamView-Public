@@ -542,7 +542,10 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive,
       if (s.bothDirections && curve.reverse) {
         pen.setStyle(Qt::DashLine);
         // A default 4-width dash can cover the entire 15 px swatch.
-        if (theme && legend) pen.setDashPattern({1.5, 2.0});
+        if (theme) {
+          pen.setCapStyle(Qt::FlatCap);
+          if (legend) pen.setDashPattern({1.5, 1.25});
+        }
       }
       return pen;
     };
