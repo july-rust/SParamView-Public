@@ -28,7 +28,8 @@ void PlotWidget::rememberView() {
 }
 void PlotWidget::invalidateGraph() { readout.hide(); graphLayer = {}; update(); }
 bool PlotWidget::graphLayerValid() const {
-  return !graphLayer.isNull() && cachedSize == size() && si::exactValue(cachedDpr, devicePixelRatioF()) &&
+  return cachedTheme == sparamview::theme::ThemeManager::current() &&
+    !graphLayer.isNull() && cachedSize == size() && si::exactValue(cachedDpr, devicePixelRatioF()) &&
     si::sameViewBound(cachedAxes.left,snapshot.viewStart) && si::sameViewBound(cachedAxes.right,snapshot.viewStop) &&
     si::sameViewBound(cachedAxes.bottom,snapshot.viewBottom) && si::sameViewBound(cachedAxes.top,snapshot.viewTop);
 }
@@ -273,7 +274,10 @@ void PlotWidget::paintEvent(QPaintEvent *) {
     cachedView = {l,r,b,t};
     graphLayer = QPixmap((QSizeF(size()) * cachedDpr).toSize());
     graphLayer.setDevicePixelRatio(cachedDpr);
-    QPainter layer(&graphLayer); paintGraph(layer,rect(),snapshot,true);
+    cachedTheme = sparamview::theme::ThemeManager::current();
+    const auto colors = sparamview::theme::ThemeManager::colors(cachedTheme);
+    QPainter layer(&graphLayer);
+    paintGraph(layer, rect(), snapshot, true, &colors);
     ++renderCount;
   }
   QPainter p(this);p.drawPixmap(0,0,graphLayer);

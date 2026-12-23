@@ -3,7 +3,8 @@
 #include <cmath>
 #include <set>
 #include <map>
-static QColor color(int i) {
+// Original palette for default reports and plots awaiting theme support.
+static QColor legacyTrace(int i) {
   static const char *c[] = {"#008f91", "#7c5ce7", "#ee8652", "#3178c6",
                             "#e05273", "#88942c", "#269c70", "#995ca4",
                             "#93502d", "#44546a", "#a1336b", "#30603b"};
@@ -323,7 +324,12 @@ std::vector<QPolygonF> tdrDisplaySegments(const std::vector<double> &x,
   }
   return output;
 }
-void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive) {
+void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive,
+                const sparamview::theme::Colors *screen) {
+  const auto *theme = !s.heatmap && s.metric != si::Metric::TDR ? screen : nullptr;
+  const QColor ink = theme ? theme->ink : QColor("#172e47");
+  const QColor muted = theme ? theme->muted : QColor("#64758b");
+  const QColor tick = theme ? ink : muted;
   // The plot's former hard-coded Segoe UI fonts are unavailable on macOS.
   // Use the OS-provided family there without changing Windows typography.
 #ifdef Q_OS_WIN
@@ -333,7 +339,7 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive) 
 #endif
   p.save();
   p.setRenderHint(QPainter::Antialiasing);
-  p.fillRect(r, Qt::white);
+  p.fillRect(r, theme ? theme->canvas : QColor(Qt::white));
   const bool compactHeader = r.height() < 240;
   const QString title = graphTitleLabel(s);
   QFont titleFont(plotFontFamily, 17, QFont::DemiBold);
@@ -341,10 +347,10 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive) 
          titleFont.pointSizeF() > 9)
     titleFont.setPointSizeF(titleFont.pointSizeF() - .5);
   p.setFont(titleFont);
-  p.setPen(QColor("#172e47"));
+  p.setPen(ink);
   p.drawText(r.adjusted(24, 14, -20, 0), Qt::AlignTop, title);
   p.setFont(QFont(plotFontFamily, 9));
-  p.setPen(QColor("#64758b"));
+  p.setPen(muted);
   const QString context = plotText(s,"%1 traces").arg(s.curves.size()) + "  •  " +
                           (s.bothDirections ? plotText(s,"Both directions")
                                             : plotText(s,qs(si::metricDirection(s.metric, s.settings.reverse))).replace(" -> ", " → "));
@@ -454,14 +460,14 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive) 
             fill);
       }
       if (rowHeight >= 12) {
-        p.setPen(QColor("#172e47"));
+        p.setPen(ink);
         p.setFont(QFont(plotFontFamily, 8));
         p.drawText(
             QRectF(r.left() + 3, box.top() + j * rowHeight, 76, rowHeight),
             Qt::AlignRight | Qt::AlignVCenter, qs(c.channel));
       }
     }
-    p.setPen(QColor("#64758b"));
+    p.setPen(muted);
     p.drawText(QRectF(box.left(), box.bottom() + 38, box.width(), 20),
                Qt::AlignCenter,
                s.margin ? plotText(s,"Worst margin per cell • Red = NG • Gray = N/A")
@@ -477,9 +483,9 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive) 
     const int yIntervals = std::clamp(int(box.height() / 28.), 1, 5);
     for (int i = 0; i <= yIntervals; ++i) {
       double y = ymin + (ymax - ymin) * i / double(yIntervals);
-      p.setPen(QPen(QColor("#e8eef4"), 1));
+      p.setPen(QPen(theme ? theme->grid : QColor("#e8eef4"), 1));
       p.drawLine(QPointF(box.left(), py(y)), QPointF(box.right(), py(y)));
-      p.setPen(QColor("#64758b"));
+      p.setPen(tick);
       p.drawText(QRectF(r.left() + 5, py(y) - 10, 68, 20),
                  Qt::AlignRight | Qt::AlignVCenter, num(y, 1));
     }
@@ -492,7 +498,8 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive) 
     auto line = [&](double a, double b, double ya, double yb) {
       p.drawLine(QPointF(px(a), py(ya)), QPointF(px(b), py(yb)));
     };
-    p.setPen(QPen(QColor("#d44851"), 1.5, Qt::DashLine));
+    p.setPen(QPen(theme ? theme->ng : QColor("#d44851"), 1.5,
+                  theme ? Qt::DashDotLine : Qt::DashLine));
     if (s.metric == si::Metric::TDR && s.settings.tdrLimitEnabled && !s.settings.tdrReflection) {
       // Several curves can share an impedance target. Paint its tolerance
       // band boundaries once to avoid darkening coincident lines.
@@ -511,14 +518,45 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive) 
           line(limit.points[i - 1].first, limit.points[i].first,
                limit.points[i - 1].second, limit.points[i].second);
     }
-    auto focused = [&](const si::Result &c) { return s.highlightChannelIds.empty() || s.highlightChannelIds.count(c.channelId) || (!c.aggressorId.empty() && s.highlightChannelIds.count(c.aggressorId)); };
-    std::map<std::string,int> logicalColors; std::vector<int> curveColors(s.curves.size()); int nextColor=0;
-    for(size_t i=0;i<s.curves.size();++i){const auto &c=s.curves[i];const std::string key=c.revision+"|"+c.channelId+"|"+c.aggressorId+"|"+std::to_string(int(c.termination));auto [it,inserted]=logicalColors.emplace(key,nextColor);if(inserted)++nextColor;curveColors[i]=it->second;}
-    std::vector<size_t> drawOrder; drawOrder.reserve(s.curves.size());
-    for(size_t j=0;j<s.curves.size();++j) if(!focused(s.curves[j])) drawOrder.push_back(j);
-    for(size_t j=0;j<s.curves.size();++j) if(focused(s.curves[j])) drawOrder.push_back(j);
+    // Assign slots before reordering. Forward and reverse share a slot.
+    auto focused = [&](const si::Result &c) {
+      return s.highlightChannelIds.empty() || s.highlightChannelIds.count(c.channelId) ||
+             (!c.aggressorId.empty() && s.highlightChannelIds.count(c.aggressorId));
+    };
+    std::map<std::string, int> logicalColors;
+    std::vector<int> curveColors;
+    curveColors.reserve(s.curves.size());
+    for (const auto &c : s.curves) {
+      const auto key = c.revision + "|" + c.channelId + "|" + c.aggressorId +
+                       "|" + std::to_string(int(c.termination));
+      curveColors.push_back(logicalColors.emplace(key, int(logicalColors.size())).first->second);
+    }
+    auto seriesPen = [&](size_t index, bool legend) {
+      const auto &curve = s.curves[index];
+      const auto slot = curveColors[index];
+      QColor tint = theme ? theme->trace(slot) : legacyTrace(slot);
+      const bool selected = focused(curve);
+      if (!selected) tint.setAlpha(85);
+      const bool bold = selected && !s.highlightChannelIds.empty();
+      QPen pen(tint, legend ? (bold ? 4.0 : 3.0) : (bold ? 3.2 : 1.7));
+      if (s.bothDirections && curve.reverse) {
+        pen.setStyle(Qt::DashLine);
+        // A default 4-width dash can cover the entire 15 px swatch.
+        if (theme && legend) pen.setDashPattern({1.5, 2.0});
+      }
+      return pen;
+    };
+    std::vector<size_t> drawOrder;
+    drawOrder.reserve(s.curves.size());
+    for (size_t j = 0; j < s.curves.size(); ++j)
+      if (!focused(s.curves[j])) drawOrder.push_back(j);
+    for (size_t j = 0; j < s.curves.size(); ++j)
+      if (focused(s.curves[j])) drawOrder.push_back(j);
     for (size_t j : drawOrder) {
-      auto &c = s.curves[j]; const bool isFocused=focused(c); QColor traceColor=color(curveColors[j]); if(!s.highlightChannelIds.empty()&&!isFocused) traceColor.setAlpha(85); QPen tracePen(traceColor,(!s.highlightChannelIds.empty()&&isFocused)?3.2:1.7); if(s.bothDirections&&c.reverse)tracePen.setStyle(Qt::DashLine); p.setPen(tracePen);
+      const auto &c = s.curves[j];
+      const auto tracePen = seriesPen(j, false);
+      const auto traceColor = tracePen.color();
+      p.setPen(tracePen);
       QPainterPath path;
       // TDR interpolation only affects screen coordinates. Frequency traces
       // instead break at NaN samples so gaps never appear as measured slopes.
@@ -584,33 +622,34 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive) 
     for (size_t j = 0; j < s.curves.size() && int(j) < maxLegend; ++j) {
       auto &c = s.curves[j];
       double top = box.top() + j * legendStep;
-      QColor legendColor=color(curveColors[j]); const bool isFocused=focused(c); if(!s.highlightChannelIds.empty()&&!isFocused) legendColor.setAlpha(85); QPen legendPen(legendColor,(!s.highlightChannelIds.empty()&&isFocused)?4:3); if(s.bothDirections&&c.reverse) legendPen.setStyle(Qt::DashLine); p.setPen(legendPen);
+      p.setPen(seriesPen(j, true));
       p.drawLine(QPointF(box.right() + 18, top + 8), QPointF(box.right() + 33, top + 8));
-      p.setPen(QColor("#172e47"));
+      p.setPen(ink);
       p.setFont(QFont(plotFontFamily, 9, QFont::DemiBold));
       QString label = qs(c.channel) + (c.aggressor.empty() ? "" : " ← " + qs(c.aggressor)); if(s.bothDirections) label += c.reverse ? " · F→N" : " · N→F";
       if(c.metric==si::Metric::TDR)label+=" / "+qs(si::shortName(c.termination,c.parameter.starts_with("Sdd")));
       p.drawText(QRectF(box.right() + 40, top, 178, 16), Qt::AlignLeft, label);
       p.setFont(QFont(plotFontFamily, 8));
-      p.setPen(c.status == "NG" ? QColor("#cc3f50") : QColor("#64758b"));
+      p.setPen(c.status == "NG" ? (theme ? theme->ng : QColor("#cc3f50")) : muted);
       p.drawText(QRectF(box.right() + 40, top + 16, 178, 17), Qt::AlignLeft,
                  qs(c.revision) + " • " + num(c.worst, 2) + " • " +
                      qs(c.status));
     }
+    if (theme) p.setPen(muted);
     if (int(s.curves.size()) > maxLegend)
       p.drawText(QRectF(box.right() + 18, box.bottom() + 8, 195, 20),
                  plotText(s,"+ %1 traces; select result rows").arg(int(s.curves.size()) - maxLegend));
   }
   for (int i = 0; i <= 6; ++i) {
     double x = lo + (hi - lo) * i / 6.;
-    p.setPen(QColor("#64758b"));
+    p.setPen(tick);
     p.setFont(QFont(plotFontFamily, 9));
     p.drawText(QRectF(px(x) - 42, box.bottom() + 9, 84, 20), Qt::AlignCenter,
                num(x * scale, 2));
   }
-  p.setPen(QColor("#b8c7d7"));
+  p.setPen(theme ? theme->edge : QColor("#b8c7d7"));
   p.drawRect(box);
-  p.setPen(QColor("#64758b"));
+  p.setPen(muted);
   p.drawText(QRectF(box.left(), box.bottom() + 32, box.width(), 22),
              Qt::AlignCenter,
              QFontMetricsF(p.font()).elidedText(unit, Qt::ElideRight, box.width()));

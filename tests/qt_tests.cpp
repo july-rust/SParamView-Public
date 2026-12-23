@@ -27,6 +27,77 @@ static int themePixels(const QImage &image, const QColor &color) {
   return count;
 }
 
+// Render at 2x so even a 1.7 px line has opaque interior pixels.
+static QImage frequencyRaster(const PlotSnapshot &snapshot,
+                              const sparamview::theme::Colors &colors) {
+  QImage image(2400, 1556, QImage::Format_RGB32);
+  QPainter painter(&image);
+  painter.scale(2, 2);
+  paintGraph(painter, QRectF(0, 0, 1200, 778), snapshot, true, &colors);
+  painter.end();
+  return image;
+}
+
+// Fourteen rows include a reverse pair and a thirteenth logical channel.
+static void testFrequencyThemes(QApplication &app) {
+  using namespace sparamview::theme;
+  PlotWidget widget;
+  widget.resize(1200, 778);
+  auto &s = widget.snapshot;
+  s.viewBottom = -616;
+  s.viewTop = 0;
+  s.bothDirections = true;
+  for (int row = 0; row < 14; ++row) {
+    si::Result curve;
+    curve.channelId = std::to_string(std::max(0, row - 1));
+    curve.channel = curve.channelId;
+    curve.reverse = row == 1;
+    curve.stop = 1e9;
+    curve.plotX = {0, curve.stop};
+    curve.worst = -22 - 44 * row;
+    curve.plotY = {curve.worst, curve.worst};
+    s.curves.push_back(curve);
+  }
+  s.settings.rl = s.settings.il = {true, -44, {}};
+  s.settings.next = s.settings.fext = {true, 0, {{0, -44}, {1e9, -44}}};
+  const auto report = graphImage(s, QSize(1200, 700));
+  for (auto id : {Id::Graphite, Id::Navy, Id::Forest, Id::Light}) {
+    ThemeManager::apply(app, id);
+    const auto colors = ThemeManager::colors(id);
+    const auto live = widget.grab().toImage();
+    expect(live.pixelColor(3, 3) == colors.canvas, "Refresh cached frequency canvas");
+    const auto count = widget.graphRenderCount();
+    (void)widget.grab();
+    expect(count == widget.graphRenderCount(), "Reuse unchanged frequency layer");
+    expect(graphImage(s, QSize(1200, 700)) == report, "Stable default report palette");
+    for (auto metric : {si::Metric::RL, si::Metric::IL, si::Metric::NEXT, si::Metric::FEXT}) {
+      auto sample = s;
+      sample.metric = metric;
+      for (auto &curve : sample.curves) curve.metric = metric;
+      const auto image = frequencyRaster(sample, colors);
+      expect(themePixels(image.copy(200, 286, 1600, 4), colors.ng) > 100,
+             "Constant and mask limits use the NG color");
+      for (int row = 0; row < 14; ++row) {
+        const auto expected = colors.trace(std::max(0, row - 1));
+        const auto line = image.copy(200, 242 + 88 * row, 1600, 4);
+        const auto key = image.copy(1986, 214 + 88 * row, 30, 4);
+        expect(themePixels(line, expected) > 100 && themePixels(key, expected) > 4,
+               "Frequency curve and legend share the logical color");
+        expect((themePixels(line, colors.canvas) > 0) == (row == 1) &&
+               (themePixels(key, colors.canvas) > 0) == (row == 1),
+               "Only reverse traces and swatches have gaps");
+      }
+      sample.curves[2].aggressorId = "source";
+      sample.highlightChannelIds.insert("source");
+      const auto focus = frequencyRaster(sample, colors);
+      expect(focus.pixelColor(300, 420) == colors.trace(1) &&
+             focus.pixelColor(300, 244) != colors.trace(0) &&
+             focus.pixelColor(1990, 216) != colors.trace(0),
+             "Aggressor focus dims the other trace and legend");
+    }
+  }
+}
+
 // Exercise both indicator consumers while retaining the same live widgets.
 static void testIndicators(const sparamview::theme::Colors &colors,
                            QCheckBox &box, QListWidget &list) {
@@ -501,6 +572,7 @@ int main(int argc, char **argv) {
     }
     testThemeManager(app);
     testCommonControls(app);
+    testFrequencyThemes(app);
     PlotWidget navigation;
     navigation.resize(1200,700);
     navigation.snapshot.metric=si::Metric::TDR;

@@ -1,5 +1,6 @@
 #pragma once
 #include "plot_readout.hpp"
+#include "gui/theme_manager.hpp"
 #include "si/core.hpp"
 #include "protected_save_file.hpp"
 #include "workers.hpp"
@@ -56,7 +57,8 @@ std::pair<double, double> graphYRange(const PlotSnapshot &);
 QString graphParameterLabel(const PlotSnapshot &);
 QString graphTitleLabel(const PlotSnapshot &);
 QString graphQualityLabel(const PlotSnapshot &);
-void paintGraph(QPainter &, QRectF, const PlotSnapshot &, bool interactive = false);
+void paintGraph(QPainter &, QRectF, const PlotSnapshot &, bool interactive = false,
+                const sparamview::theme::Colors *screen = nullptr);
 QPolygonF simplifyGraphLine(const QPolygonF &, double tolerance);
 std::vector<QPolygonF> tdrDisplaySegments(const std::vector<double> &,
                                          const std::vector<double> &, double,
@@ -100,6 +102,7 @@ private:
   sparamview::PlotReadout readout{this};
   QPixmap graphLayer;
   View cachedAxes{}, cachedView{};
+  sparamview::theme::Id cachedTheme = sparamview::theme::Id::Light;
   QSize cachedSize;
   qreal cachedDpr = 0;
   size_t renderCount = 0;
