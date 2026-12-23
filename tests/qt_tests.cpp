@@ -1,4 +1,7 @@
 #include "app.hpp"
+#include "gui/theme_manager.hpp"
+#include <QImage>
+#include <QPainter>
 #include "temp_directory.hpp"
 #include <QImageReader>
 #include <condition_variable>
@@ -12,6 +15,51 @@ static void expect(bool ok, const char *message) {
   if (!ok)
     throw std::runtime_error(message);
 }
+static void testThemeManager(QApplication &app) {
+  using namespace sparamview::theme;
+  expect(ThemeManager::colors().id == Id::Light &&
+         ThemeManager::colors(static_cast<Id>(99)).id == Id::Light,
+         "Default and unknown themes recover to Light");
+  const auto render = [](const Colors &snapshot) {
+    QImage image(13, 1, QImage::Format_RGB32);
+    image.fill(snapshot.canvas);
+    QPainter painter(&image);
+    for (int i = 0; i < 12; ++i)
+      painter.fillRect(i + 1, 0, 1, 1, snapshot.trace(i));
+    painter.end();
+    return image;
+  };
+  const auto frozen = ThemeManager::colors(Id::Navy);
+  const auto reference = render(frozen);
+  expect(reference.pixelColor(0, 0) == QColor("#101e30") &&
+         reference.pixelColor(12, 0) == QColor("#b1dc93"), "Navy render endpoints");
+  for (auto id : {Id::Graphite, Id::Navy, Id::Forest, Id::Light}) {
+    const auto colors = ThemeManager::colors(id);
+    ThemeManager::apply(app, id);
+    const auto palette = app.palette();
+    const auto sheet = app.styleSheet();
+    expect(colors.id == id && !sheet.contains('@') && !sheet.contains("%1") &&
+           sheet.contains(colors.hover.name()) && sheet.contains(colors.onAccent.name()) &&
+           sheet.contains(colors.edge.name()), "Resolved common style");
+    for (auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+      const bool disabled = group == QPalette::Disabled;
+      expect(palette.color(group, QPalette::Button) == (disabled ? colors.alt : colors.base) &&
+             palette.color(group, QPalette::Text) == (disabled ? colors.muted : colors.ink) &&
+             palette.color(group, QPalette::Highlight) == colors.accent &&
+             palette.color(group, QPalette::HighlightedText) == colors.onAccent,
+             "Theme palette groups and selection pair");
+    }
+    const auto image = render(colors);
+    expect(image.pixelColor(0, 0) == colors.canvas && colors.trace(12) == colors.trace(0),
+           "Independent canvas and trace wrap");
+    for (int i = 0; i < 12; ++i)
+      expect(image.pixelColor(i + 1, 0) == colors.trace(i), "Rendered trace order");
+    expect(render(frozen) == reference && (image == reference) == (id == Id::Navy) &&
+           app.palette() == palette && app.styleSheet() == sheet,
+           "Frozen render request independent of current application theme");
+  }
+}
+
 int main(int argc, char **argv) {
   // Use a real QApplication for event delivery and offscreen rendering.
   // Check file contents after refused and cancelled writes so an error
@@ -371,6 +419,7 @@ int main(int argc, char **argv) {
              palette.color(group,QPalette::Highlight)==QColor("#006c70"),
              "Selected item foreground/background are specified together");
     }
+    testThemeManager(app);
     PlotWidget navigation;
     navigation.resize(1200,700);
     navigation.snapshot.metric=si::Metric::TDR;
