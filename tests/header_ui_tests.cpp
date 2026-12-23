@@ -47,6 +47,10 @@ bool checkThemes(MainWindow &window, const QString &settingsRoot) {
     grid->selectRow(0);
   }
   const QPersistentModelIndex verdict(grid->model()->index(0, 9));
+  auto *panel = window.findChild<QScrollArea *>("analysisSettingsPanel");
+  auto *limit = panel ? panel->findChild<QDoubleSpinBox *>() : nullptr;
+  if (!limit) return false;
+  const auto originalLimit = limit->text();
   QDialog dialog(&window);
   QLineEdit entry(&dialog);
   entry.setText("keep");
@@ -69,6 +73,8 @@ bool checkThemes(MainWindow &window, const QString &settingsRoot) {
     return action->isChecked() && ThemeManager::current() == id &&
            window.palette().color(QPalette::Window) == expected &&
            dialog.palette().color(QPalette::Window) == expected &&
+           limit->text() == originalLimit &&
+           limit->palette().color(QPalette::Base) == colors.base &&
            entry.text() == "keep" && dialog.isVisible();
   };
   if (!select("Graphite", Id::Graphite) || ThemeManager::saved() != Id::Graphite ||

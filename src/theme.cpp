@@ -186,6 +186,10 @@ QString ThemeManager::styleSheet(const Colors &colors) {
   return QString(R"(
 QWidget { %1font-size:12px; color:@ink; }
 QMainWindow,QDialog { background:@window; }
+QScrollArea#analysisSettingsPanel,QScrollArea#importDialogScroll { background:@window; }
+QLabel#mappingWarning { color:@warning; }
+QMessageBox QLabel { color:@ink; }
+QDialog QPushButton:default,QDialog QPushButton:enabled:focus { border-color:@accent; }
 QWidget#analysisMetricSegment { background:@window; border:1px solid @divider; border-radius:4px; }
 QLabel#workspaceBrand { font-size:23px; color:@ink; }
 QLabel#workspaceVersion { font-size:12px; color:@muted; }
@@ -213,9 +217,13 @@ QCheckBox::indicator:unchecked:disabled,QAbstractItemView::indicator:unchecked:d
 QCheckBox::indicator:checked:disabled,QAbstractItemView::indicator:checked:disabled { image:url(:/checkbox/disabled-checked.svg); }
 QCheckBox::indicator:indeterminate:disabled,QAbstractItemView::indicator:indeterminate:disabled { image:url(:/checkbox/disabled-partial.svg); }
 QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox { background:@base; color:@ink; border:1px solid @edge; border-radius:4px; padding:5px; selection-background-color:@accent; selection-color:@onAccent; }
+QLineEdit { placeholder-text-color:@muted; }
+QLineEdit:enabled:focus,QComboBox:enabled:focus,QDoubleSpinBox:enabled:focus,QSpinBox:enabled:focus { border-color:@accent; }
+QDialog QTableView QLineEdit { padding:0 2px; border-radius:0; }
 QAbstractItemView,QComboBox QAbstractItemView { background:@base; alternate-background-color:@alt; color:@ink; selection-background-color:@accent; selection-color:@onAccent; border:1px solid @edge; }
 QAbstractItemView::item:selected { background:@accent; color:@onAccent; }
 QAbstractItemView::item:hover:!selected { background:@hover; color:@ink; }
+QDialog QAbstractItemView:enabled:focus { border-color:@accent; }
 QTableView { gridline-color:@divider; }
 QTableCornerButton::section { background:@alt; border:none; }
 QHeaderView::section { background:@alt; color:@ink; border:none; padding:8px; font-weight:600; }
@@ -238,6 +246,7 @@ QToolTip { background:@base; color:@ink; border:1px solid @edge; padding:5px; }
       .replace("@base", colors.base.name())
       .replace("@accent", colors.accent.name())
       .replace("@onAccent", colors.onAccent.name())
+      .replace("@warning", colors.warning.name())
       .replace("@muted", colors.muted.name())
       .replace("@divider", colors.divider.name())
       .replace("@edge", colors.edge.name())

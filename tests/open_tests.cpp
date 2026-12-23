@@ -1,6 +1,32 @@
 #include "app.hpp"
+#include "gui/theme_manager.hpp"
 #include <fstream>
 #include <iostream>
+namespace {
+using sparamview::theme::Id;
+using sparamview::theme::ThemeManager;
+
+// Exercise the actual staged editor before triggering the failed suggestion.
+bool checkMappingThemes(QDialog &dialog, QTableWidget &grid) {
+ auto *name=dialog.findChild<QLineEdit*>("mappingChannelName");
+ auto *warning=dialog.findChild<QLabel*>("mappingWarning");
+ if(!name || !warning || !grid.alternatingRowColors())return false;
+ name->setText("pending");
+ name->selectAll();
+ grid.selectRow(0);
+ for(auto id:{Id::Graphite,Id::Forest,Id::Light,Id::Navy}){
+  ThemeManager::apply(*qApp,id);
+  const auto colors=ThemeManager::colors(id);
+  if(name->selectedText()!="pending" || !grid.selectionModel()->isRowSelected(0,QModelIndex()) ||
+     name->palette().color(QPalette::Base)!=colors.base ||
+     grid.palette().color(QPalette::Highlight)!=colors.accent ||
+     grid.palette().color(QPalette::HighlightedText)!=colors.onAccent ||
+     warning->palette().color(QPalette::WindowText)!=colors.warning)return false;
+ }
+ return true;
+}
+}
+
 struct NavigationProbe{
  static bool busy(MainWindow&w){return w.busy;}
  static std::vector<Revision>& revisions(MainWindow&w){return w.revisions;}
@@ -33,6 +59,8 @@ int main(int argc,char**argv){
    labelErrorSeen = labelErrorSeen ||
        box->text().contains("Cannot establish a unique P/N polarity") ||
        box->text().contains("Cannot establish P/N polarity");
+   if(clicked && box->palette().color(QPalette::Window)!=ThemeManager::colors(Id::Navy).window)
+    failure="Mapping error dialog lost Navy background";
    if(!clicked)failure="Unexpected open error: "+box->text();box->accept();
   }
   auto *signalDialog=w.findChild<QDialog*>("signalTypeDetectionDialog");
@@ -55,6 +83,7 @@ int main(int argc,char**argv){
     for(auto *b:dialog->findChildren<QPushButton*>())if(b->text()=="Add Row")b->click();
     if(grid->rowCount()!=1)failure="Add row failed";
     QStringList v{"MANUAL","1","2","3","4","Default","","manual"};for(int j=0;j<v.size();++j)grid->setItem(0,j,new QTableWidgetItem(v[j]));
+    if(!checkMappingThemes(*dialog,*grid))failure="Mapping theme, selection or pending input changed";
     clicked=true;for(auto *b:dialog->findChildren<QPushButton*>())if(b->text()=="Suggest from Labels"){QTimer::singleShot(0,b,[b]{b->click();});break;}return;
    }
    // The suggestion's error dialog is queued for a later event-loop turn.

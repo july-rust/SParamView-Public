@@ -3,6 +3,7 @@
 #include "../src/gui/window_geometry.hpp"
 #include "app.hpp"
 #include "gui_responsiveness_03213.hpp"
+#include "gui/theme_manager.hpp"
 #include "../src/ui_language.hpp"
 #include <QTextLayout>
 #include <QGlyphRun>
@@ -906,6 +907,10 @@ struct WorkspaceProbe {
            "Exit retained main or analysis windows");
    }
 
+   // Switch outside the measured intervals, including the all-cancelled batch.
+   const auto batchTheme=sparamview::theme::Id::Forest;
+   const auto batchColors=sparamview::theme::ThemeManager::colors(batchTheme);
+   sparamview::theme::ThemeManager::apply(*qApp,batchTheme);
    ModalDeadline deadline03310;
    // Each batch should disable the workspace once and restore it once.
    // The native review dialogs and the progress Cancel button stay interactive.
@@ -954,6 +959,7 @@ struct WorkspaceProbe {
      modalStateOk &= !w.menuBar()->isEnabled();
 #endif
      modalStateOk &= !w.body->isEnabled() && d->isEnabled();
+     modalStateOk &= d->palette().color(QPalette::Window)==batchColors.window;
      if(auto *box=qobject_cast<QMessageBox*>(d)){
        deadline03310.mark("invalid input warning");
        if(auto *ok=box->button(QMessageBox::Ok)){++failures;ok->click();}
@@ -1086,6 +1092,7 @@ struct WorkspaceProbe {
          w.revisionBox->currentIndex()==2 && w.analysisWindows->context().activeSource==2,
          "032_17A signal-page rejection changed the workspace or entered mapping");
    deadline03310.finish();
+   sparamview::theme::ThemeManager::apply(*qApp,sparamview::theme::Id::Light);
    // Real import task, not mapping-dialog rejection. Use a unique synthetic
    // multiport source and verify cancellation cannot register either batch item.
    {
