@@ -118,3 +118,15 @@ tests/qt_tests.cpp의 Light 팔레트·SVG 픽셀 시험과 tests/navigation_tes
 [header_project_buttons](../../tests/header_ui_tests.cpp)는 임시 설정 경로에서 열린 메인 창과
 대화상자의 전환·입력 보존, 별도 프로세스의 Navy 복원과 표시 전 팔레트·메뉴 선택,
 자동 실행 격리 및 잘못된 값 복구를 확인한다. 오프스크린 시험은 OS 합성기의 실제 섬광을 측정하지 않는다.
+
+### 040_04 후속 검증
+
+[main 실행 1031](https://github.com/july-rust/SParamView-Public/actions/runs/51223590081)에서
+CodeQL 분석 3개가 업로드됐지만 C++ 경고 #1139가 있었다. 헤더 검사와 시작·복원 검사를
+분리하고 각 함수의 역할을 기록했다. 분석 작업 성공 여부와 열린 경고 수를 별도로 확인한다.
+
+macOS RSS 시험에서 종료 경계의 빈 표본과 뒤이은 프로세스 소멸이 관찰됐다.
+두 번 연속 RSS와 VMS가 0이면 종료 플래그 외에 즉시 확인한 좀비 상태 또는
+동일 PID의 소멸과 커널 ESRCH를 확인한다. 자식 회수가 확인될 때만 종료 경계로
+분류한다. 실행 중이거나 권한 오류, PID 불일치, 회수 실패인 경우 측정 실패를 유지한다.
+[시험](../../tests/test_stress_test.py)에 이 경계를 추가했다. 실행기 배정 실패는 시험 결과와 별도로 확인한다.

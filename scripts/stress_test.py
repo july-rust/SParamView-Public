@@ -126,7 +126,7 @@ def _darwin_disappeared_task(process, pid, deadline):
 
     Both 033_18 failures showed memory_info disappearance on the next
     scheduler turn. Do not poll/reap here or use a later return code as
-    evidence. A second empty snapshot requires independent INEXIT proof.
+    evidence. A second empty snapshot still requires independent exit proof.
     """
     if deadline is not None and time.monotonic() >= deadline:
         return None
@@ -146,9 +146,22 @@ def _darwin_disappeared_task(process, pid, deadline):
         # INEXIT can become visible during the existing scheduler yield.
         # Never retry a live or malformed sample, or infer exit from zeros.
         if (type(adjacent.rss) is int and adjacent.rss == 0
-                and type(getattr(adjacent, "vms", None)) is int and adjacent.vms == 0
-                and _darwin_child_exiting(pid)):
-            return "darwin_empty_inexit"
+                and type(getattr(adjacent, "vms", None)) is int and adjacent.vms == 0):
+            if _darwin_child_exiting(pid):
+                return "darwin_empty_inexit"
+            # The BSD record can become a zombie or disappear between the
+            # two task reads. Check it once, without sleeping or polling for
+            # a future exit. The caller still requires a successful reap.
+            if process.pid != pid or (deadline is not None and time.monotonic() >= deadline):
+                return None
+            try:
+                if process.status() == psutil.STATUS_ZOMBIE:
+                    return "darwin_empty_zombie"
+            except psutil.NoSuchProcess as exc:
+                if exc.pid == pid and _kernel_exit_witness(pid) == "darwin_esrch":
+                    return "darwin_empty_gone_esrch"
+            except psutil.Error:
+                return None
     return None
 
 

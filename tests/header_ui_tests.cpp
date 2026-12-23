@@ -49,23 +49,9 @@ bool checkThemes(MainWindow &window, const QString &settingsRoot) {
 
 void applyCompactAnalysisSettings(MainWindow &window);
 
-int main(int argc, char **argv) {
-  QApplication app(argc, argv);
-  const bool restoring = argc == 3 && app.arguments().at(1) == "--restore-theme";
-  QTemporaryDir folder;
-  if (!folder.isValid()) return 13;
-  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
-                     restoring ? app.arguments().at(2) : folder.path());
-  QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, folder.path());
-  ThemeManager::initialize(app, ThemeManager::saved());
-  if (ThemeManager::current() != (restoring ? Id::Navy : Id::Light)) return 14;
-  MainWindow window;
-  if (restoring) {
-    auto *navy = window.findChild<QAction *>("uiTheme_Navy");
-    window.ensurePolished();
-    return navy && navy->isChecked() &&
-           window.palette().color(QPalette::Window) == ThemeManager::colors(Id::Navy).window ? 0 : 15;
-  }
+// Check header layout, compact controls and the released analysis actions.
+// Keep each original exit code so CI can identify the failing contract.
+static int checkHeader(MainWindow &window) {
   applyCompactAnalysisSettings(window);
   window.installHeaderProjectButtons();
 
@@ -155,6 +141,31 @@ int main(int argc, char **argv) {
     std::cerr << "012_43: missing, duplicate or deferred analysis action exposed\n";
     return 12;
   }
+  return 0;
+}
+
+// Exercise startup in two independent processes using a temporary INI root.
+// The child verifies Navy before showing a window and never spawns another
+// child. The parent checks the regular header before switching live themes.
+int main(int argc, char **argv) {
+  QApplication app(argc, argv);
+  const bool restoring = argc == 3 && app.arguments().at(1) == "--restore-theme";
+  QTemporaryDir folder;
+  if (!folder.isValid()) return 13;
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                     restoring ? app.arguments().at(2) : folder.path());
+  QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, folder.path());
+  ThemeManager::initialize(app, ThemeManager::saved());
+  if (ThemeManager::current() != (restoring ? Id::Navy : Id::Light)) return 14;
+  MainWindow window;
+  if (restoring) {
+    auto *navy = window.findChild<QAction *>("uiTheme_Navy");
+    window.ensurePolished();
+    return navy && navy->isChecked() &&
+           window.palette().color(QPalette::Window) == ThemeManager::colors(Id::Navy).window ? 0 : 15;
+  }
+  const int headerResult = checkHeader(window);
+  if (headerResult != 0) return headerResult;
   if (!checkThemes(window, folder.path())) {
     std::cerr << "Theme switching, startup or preference isolation failed\n";
     return 16;
