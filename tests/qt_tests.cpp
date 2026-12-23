@@ -60,14 +60,18 @@ static void testFrequencyThemes(QApplication &app) {
   }
   s.settings.rl = s.settings.il = {true, -44, {}};
   s.settings.next = s.settings.fext = {true, 0, {{0, -44}, {1e9, -44}}};
+  // Hidden grabs can deliver a synthetic resize and invalidate the layer.
+  widget.show();
+  app.processEvents();
   const auto report = graphImage(s, QSize(1200, 700));
   for (auto id : {Id::Graphite, Id::Navy, Id::Forest, Id::Light}) {
     ThemeManager::apply(app, id);
     const auto colors = ThemeManager::colors(id);
+    app.processEvents();
     const auto live = widget.grab().toImage();
     expect(live.pixelColor(3, 3) == colors.canvas, "Refresh cached frequency canvas");
     const auto count = widget.graphRenderCount();
-    (void)widget.grab();
+    widget.repaint();
     expect(count == widget.graphRenderCount(), "Reuse unchanged frequency layer");
     expect(graphImage(s, QSize(1200, 700)) == report, "Stable default report palette");
     for (auto metric : {si::Metric::RL, si::Metric::IL, si::Metric::NEXT, si::Metric::FEXT}) {
