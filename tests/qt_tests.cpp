@@ -52,12 +52,16 @@ static void testFrequencyThemes(QApplication &app) {
     curve.channelId = std::to_string(std::max(0, row - 1));
     curve.channel = curve.channelId;
     curve.reverse = row == 1;
+    curve.start = 0;
     curve.stop = 1e9;
-    curve.plotX = {0, curve.stop};
+    curve.plotX = {curve.start, curve.stop};
     curve.worst = -22 - 44 * row;
     curve.plotY = {curve.worst, curve.worst};
     s.curves.push_back(curve);
   }
+  const auto [lo, hi] = graphXRange(s);
+  expect(std::abs(lo) < 1e-6 && std::abs(hi - 1e9) < 1e-6,
+         "Frequency test must span the full 0 to 1 GHz data range");
   s.settings.rl = s.settings.il = {true, -44, {}};
   s.settings.next = s.settings.fext = {true, 0, {{0, -44}, {1e9, -44}}};
   // Hidden grabs can deliver a synthetic resize and invalidate the layer.
