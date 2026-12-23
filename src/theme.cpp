@@ -186,8 +186,14 @@ QString ThemeManager::styleSheet(const Colors &colors) {
   return QString(R"(
 QWidget { %1font-size:12px; color:@ink; }
 QMainWindow,QDialog { background:@window; }
+QWidget#analysisMetricSegment { background:@window; border:1px solid @divider; border-radius:4px; }
+QLabel#workspaceBrand { font-size:23px; color:@ink; }
+QLabel#workspaceVersion { font-size:12px; color:@muted; }
+QLabel#workspaceNotice { color:@muted; padding:2px 8px; }
 QMenuBar,QMenu,QStatusBar { background:@base; color:@ink; }
 QMenu::item:selected,QMenuBar::item:selected { background:@accent; color:@onAccent; }
+QMenuBar::item:pressed { background:@accent; color:@onAccent; }
+QMenuBar::item:disabled { background:@alt; color:@muted; }
 QMenu::separator { background:@divider; height:1px; margin:5px; }
 QPushButton,QToolButton { background:@base; color:@ink; border:1px solid @edge; border-radius:5px; padding:7px 10px; }
 QPushButton:hover,QToolButton:hover { background:@hover; border-color:@accent; }
@@ -210,6 +216,8 @@ QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox { background:@base; color:@ink; bord
 QAbstractItemView,QComboBox QAbstractItemView { background:@base; alternate-background-color:@alt; color:@ink; selection-background-color:@accent; selection-color:@onAccent; border:1px solid @edge; }
 QAbstractItemView::item:selected { background:@accent; color:@onAccent; }
 QAbstractItemView::item:hover:!selected { background:@hover; color:@ink; }
+QTableView { gridline-color:@divider; }
+QTableCornerButton::section { background:@alt; border:none; }
 QHeaderView::section { background:@alt; color:@ink; border:none; padding:8px; font-weight:600; }
 QTabWidget::pane { border:1px solid @divider; background:@base; }
 QTabBar::tab { padding:9px 18px; background:@alt; }

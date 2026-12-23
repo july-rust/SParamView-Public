@@ -227,6 +227,40 @@ QString withExtension(QString path, QString ext) {
     path += ext;
   return path;
 }
+// Keep the original model brushes for compatibility. Only visible cells
+// need a themed presentation, even when switching with a large result set.
+class ResultThemeDelegate final : public QStyledItemDelegate {
+public:
+  using QStyledItemDelegate::QStyledItemDelegate;
+
+protected:
+  void initStyleOption(QStyleOptionViewItem *option,
+                       const QModelIndex &index) const override {
+    QStyledItemDelegate::initStyleOption(option, index);
+    // Only NG rows carry a model background (see refreshResults).
+    const bool failed = option->backgroundBrush.style() != Qt::NoBrush;
+    if (!failed && index.column() != 9) return;
+    using sparamview::theme::ThemeManager;
+    const auto colors = ThemeManager::colors(ThemeManager::current());
+    option->backgroundBrush = Qt::NoBrush;
+    if (option->state & QStyle::State_Selected) {
+      option->palette.setColor(QPalette::HighlightedText, colors.onAccent);
+      option->palette.setColor(QPalette::Highlight, colors.accent);
+      return;
+    }
+    const bool hovered = option->state.testFlag(QStyle::State_MouseOver);
+    // Avoid the generic hover rule overwriting the verdict foreground.
+    option->state.setFlag(QStyle::State_MouseOver, false);
+    if (failed) option->backgroundBrush = colors.ngRow;
+    else if (hovered) option->backgroundBrush = colors.hover;
+    if (index.column() == 9) {
+      const auto &ink = failed ? colors.ng :
+                        option->text == "OK" ? colors.ok : colors.muted;
+      option->palette.setColor(QPalette::Text, ink);
+    }
+  }
+};
+
 class ChannelListWidget final : public QListWidget {
 public:
   using QListWidget::QListWidget;
@@ -464,11 +498,12 @@ MainWindow::MainWindow(bool deferCacheReap) : cacheSession({}, deferCacheReap) {
   root->setSpacing(2);
   auto banner = new QHBoxLayout;
   banner->setSpacing(8);
-  auto brand = new QLabel(
-      "SParam<b>View</b> <span style='color:#6f8297;font-size:12px'> / "
-      "VERSION " + qs(si::version) + "</span>");
-  brand->setStyleSheet("font-size:23px;color:#172e47");
+  auto brand = new QLabel("SParam<b>View</b>");
+  brand->setObjectName("workspaceBrand");
   banner->addWidget(brand);
+  auto versionLabel = new QLabel("/ VERSION " + qs(si::version));
+  versionLabel->setObjectName("workspaceVersion");
+  banner->addWidget(versionLabel);
   banner->addStretch();
   button("+ Open Touchstone", banner, [this] {
     openPaths(QFileDialog::getOpenFileNames(
@@ -513,6 +548,7 @@ MainWindow::MainWindow(bool deferCacheReap) : cacheSession({}, deferCacheReap) {
   search->setPlaceholderText("Search Channels...");
   left->addWidget(search);
   channels = new ChannelListWidget;
+  channels->setAlternatingRowColors(true);
   channels->setMinimumHeight(100);
   channels->setSelectionMode(QAbstractItemView::ExtendedSelection);
   left->addWidget(channels, 1);
@@ -728,6 +764,8 @@ MainWindow::MainWindow(bool deferCacheReap) : cacheSession({}, deferCacheReap) {
   connect(areaZoom, &QToolButton::toggled, plot, &PlotWidget::setBoxZoom);
   tabs->addTab(plotPage, "Plot");
   compareTable = new QTableWidget;
+  compareTable->setObjectName("revisionComparison");
+  compareTable->setAlternatingRowColors(true);
   compareTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
   auto comparePage = new QWidget;
   auto compareLayout = new QVBoxLayout(comparePage);
@@ -767,6 +805,7 @@ MainWindow::MainWindow(bool deferCacheReap) : cacheSession({}, deferCacheReap) {
   resultLayout->addWidget(new WorkspaceControlStrip(resultBar, "workspaceResultControls"));
   table = new QTableWidget;
   table->setObjectName("analysisResults");
+  table->setItemDelegate(new ResultThemeDelegate(table));
   table->setColumnCount(13);
   table->setHorizontalHeaderLabels({"Channel", "Revision", "Analysis",
                                     "Parameter", "Worst", "GHz / ns", "Margin",
@@ -789,7 +828,7 @@ MainWindow::MainWindow(bool deferCacheReap) : cacheSession({}, deferCacheReap) {
   analysisSplit->setSizes({560, 260});
   notice = new QLabel("Open file → Confirm mapping → Select channels → QUICK ANALYSIS. Pass/fail evaluation requires user-defined limits.");
   notice->setWordWrap(true);
-  notice->setStyleSheet("color:#64758b;padding:2px 8px");
+  notice->setObjectName("workspaceNotice");
   root->addWidget(notice);
   progress = new QProgressBar;
   progress->setMaximumWidth(180);
