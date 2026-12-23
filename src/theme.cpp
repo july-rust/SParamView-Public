@@ -4,6 +4,7 @@
 #include <QFontDatabase>
 #include <QFileDialog>
 #include <QToolButton>
+#include <QToolTip>
 #include <QPainter>
 #include <QPainterPath>
 
@@ -12,50 +13,53 @@ namespace {
 // padding would otherwise consume most of the icon's drawing rectangle.
 enum class FileNavGlyph { Back, Forward, Parent, NewFolder, List, Detail };
 
-QIcon fileNavigationIcon(FileNavGlyph glyph) {
+// Draw transparent navigation glyphs for normal, selected and disabled tools.
+QIcon fileNavigationIcon(FileNavGlyph glyph, const sparamview::theme::Colors &colors) {
   QIcon icon;
   // Generate matching logical-size images at multiple device pixel ratios,
   // avoiding a dependency on tiny platform standard-icon pixmaps.
   for (int ratio : {1,2,3}) {
-    for (auto mode : {QIcon::Normal,QIcon::Disabled}) {
-      QPixmap pixmap(24*ratio,24*ratio);
-      pixmap.setDevicePixelRatio(ratio);
-      pixmap.fill(Qt::transparent);
-      QPainter painter(&pixmap);
-      painter.setRenderHint(QPainter::Antialiasing);
-      const QColor ink(mode==QIcon::Disabled?"#8b9aab":"#20374f");
-      painter.setPen(QPen(ink,2.0,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-      painter.setBrush(Qt::NoBrush);
-      auto line=[&](qreal x1,qreal y1,qreal x2,qreal y2) {
-        painter.drawLine(QPointF(x1,y1),QPointF(x2,y2));
-      };
-      switch(glyph) {
-      case FileNavGlyph::Back:
-        line(4,12,20,12); line(4,12,11,5); line(4,12,11,19); break;
-      case FileNavGlyph::Forward:
-        line(4,12,20,12); line(20,12,13,5); line(20,12,13,19); break;
-      case FileNavGlyph::Parent:
-        line(12,20,12,4); line(12,4,5,11); line(12,4,19,11); break;
-      case FileNavGlyph::NewFolder: {
-        QPainterPath folder;
-        folder.moveTo(3,7);folder.lineTo(3,4);folder.lineTo(10,4);
-        folder.lineTo(13,7);folder.lineTo(21,7);folder.lineTo(21,20);
-        folder.lineTo(3,20);folder.closeSubpath();
-        painter.drawPath(folder);
-        line(8,13,16,13);line(12,9,12,17);break;
-      }
-      case FileNavGlyph::List:
-        for(int y:{5,12,19}) {
-          painter.drawEllipse(QPointF(4,y),0.8,0.8);line(9,y,21,y);
+    for (auto mode : {QIcon::Normal, QIcon::Disabled}) {
+      for (auto state : {QIcon::Off, QIcon::On}) {
+        const auto &ink = mode == QIcon::Disabled ? colors.muted
+                         : state == QIcon::On ? colors.onAccent : colors.ink;
+        QPixmap pixmap(24*ratio,24*ratio);
+        pixmap.setDevicePixelRatio(ratio);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(ink,2.0,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        painter.setBrush(Qt::NoBrush);
+        auto line=[&](qreal x1,qreal y1,qreal x2,qreal y2) {
+          painter.drawLine(QPointF(x1,y1),QPointF(x2,y2));
+        };
+        switch(glyph) {
+        case FileNavGlyph::Back:
+          line(4,12,20,12); line(4,12,11,5); line(4,12,11,19); break;
+        case FileNavGlyph::Forward:
+          line(4,12,20,12); line(20,12,13,5); line(20,12,13,19); break;
+        case FileNavGlyph::Parent:
+          line(12,20,12,4); line(12,4,5,11); line(12,4,19,11); break;
+        case FileNavGlyph::NewFolder: {
+          QPainterPath folder;
+          folder.moveTo(3,7);folder.lineTo(3,4);folder.lineTo(10,4);
+          folder.lineTo(13,7);folder.lineTo(21,7);folder.lineTo(21,20);
+          folder.lineTo(3,20);folder.closeSubpath();
+          painter.drawPath(folder);
+          line(8,13,16,13);line(12,9,12,17);break;
         }
-        break;
-      case FileNavGlyph::Detail:
-        painter.drawRect(QRectF(3,4,18,16));
-        line(3,9,21,9);line(3,14,21,14);line(13,9,13,20);break;
+        case FileNavGlyph::List:
+          for(int y:{5,12,19}) {
+            painter.drawEllipse(QPointF(4,y),0.8,0.8);line(9,y,21,y);
+          }
+          break;
+        case FileNavGlyph::Detail:
+          painter.drawRect(QRectF(3,4,18,16));
+          line(3,9,21,9);line(3,14,21,14);line(13,9,13,20);break;
+        }
+        painter.end();
+        icon.addPixmap(pixmap,mode,state);
       }
-      painter.end();
-      icon.addPixmap(pixmap,mode,QIcon::Off);
-      icon.addPixmap(pixmap,mode,QIcon::On);
     }
   }
   return icon;
@@ -68,17 +72,19 @@ protected:
   bool eventFilter(QObject *object,QEvent *event) override {
     // Scope the override to the standard Qt file picker, including save,
     // multi-open and analysis exports. No navigation/selection changes.
-    if(event->type()==QEvent::Show) {
+    if(event->type()==QEvent::Show || event->type()==QEvent::StyleChange) {
       if(auto *dialog=qobject_cast<QFileDialog *>(object)) {
         static constexpr struct {const char *name; FileNavGlyph glyph;} entries[]={
           {"backButton",FileNavGlyph::Back},{"forwardButton",FileNavGlyph::Forward},
           {"toParentButton",FileNavGlyph::Parent},{"newFolderButton",FileNavGlyph::NewFolder},
           {"listModeButton",FileNavGlyph::List},{"detailModeButton",FileNavGlyph::Detail}};
+        using sparamview::theme::ThemeManager;
+        const auto colors = ThemeManager::colors(ThemeManager::current());
         for(const auto &entry:entries) {
           if(auto *button=dialog->findChild<QToolButton *>(QString::fromLatin1(entry.name))) {
             button->setFixedSize(34,34);
             button->setIconSize(QSize(24,24));
-            button->setIcon(fileNavigationIcon(entry.glyph));
+            button->setIcon(fileNavigationIcon(entry.glyph, colors));
           }
         }
       }
@@ -183,6 +189,13 @@ QString ThemeManager::styleSheet(const Colors &colors) {
 #else
   const QString fontRule;
 #endif
+  QString indicatorPath = QStringLiteral(":/checkbox/");
+  switch (colors.id) {
+  case Id::Graphite: indicatorPath += QStringLiteral("graphite/"); break;
+  case Id::Navy: indicatorPath += QStringLiteral("navy/"); break;
+  case Id::Forest: indicatorPath += QStringLiteral("forest/"); break;
+  case Id::Light: break;
+  }
   return QString(R"(
 QWidget { %1font-size:12px; color:@ink; }
 QMainWindow,QDialog { background:@window; }
@@ -200,22 +213,27 @@ QMenuBar::item:pressed { background:@accent; color:@onAccent; }
 QMenuBar::item:disabled { background:@alt; color:@muted; }
 QMenu::separator { background:@divider; height:1px; margin:5px; }
 QPushButton,QToolButton { background:@base; color:@ink; border:1px solid @edge; border-radius:5px; padding:7px 10px; }
-QPushButton:hover,QToolButton:hover { background:@hover; border-color:@accent; }
-QPushButton:checked,QPushButton:pressed,QToolButton:pressed,QToolButton:checked { background:@accent; color:@onAccent; }
+QPushButton:enabled:hover,QToolButton:enabled:hover { background:@hover; border-color:@accent; }
+QPushButton:enabled:checked,QPushButton:enabled:pressed,QToolButton:enabled:pressed,QToolButton:enabled:checked { background:@accent; color:@onAccent; }
 QPushButton:disabled,QToolButton:disabled { background:@alt; color:@muted; }
 /* QFileDialog navigation buttons have an independent compact content box. */
 QFileDialog QToolButton { padding:3px; }
-QFileDialog QToolButton:pressed,QFileDialog QToolButton:checked { background:@hover; color:@ink; border-color:@accent; }
+QFileDialog QToolButton:enabled:pressed:!checked { background:@hover; color:@ink; border-color:@accent; }
+QFileDialog QToolButton:disabled { background:@alt; color:@muted; border-color:@edge; }
+QPushButton:enabled:focus,QToolButton:enabled:focus,QCheckBox:enabled:focus { outline:2px solid @accent; outline-offset:1px; }
+QCheckBox:enabled:hover { color:@accent; }
 QPushButton#primary { background:@accent; color:@onAccent; border:none; font-weight:600; padding:12px; }
+QPushButton#primary:enabled:hover { background:@hover; color:@ink; }
+QPushButton#primary:enabled:pressed { background:@onAccent; color:@accent; }
 /* Explicit vector indicators: avoid faint native/Fusion borders on light backgrounds. */
 QCheckBox { spacing:5px; }
 QCheckBox::indicator,QAbstractItemView::indicator { width:18px; height:18px; }
-QCheckBox::indicator:unchecked,QAbstractItemView::indicator:unchecked { image:url(:/checkbox/unchecked.svg); }
-QCheckBox::indicator:checked,QAbstractItemView::indicator:checked { image:url(:/checkbox/checked.svg); }
-QCheckBox::indicator:indeterminate,QAbstractItemView::indicator:indeterminate { image:url(:/checkbox/partial.svg); }
-QCheckBox::indicator:unchecked:disabled,QAbstractItemView::indicator:unchecked:disabled { image:url(:/checkbox/disabled-unchecked.svg); }
-QCheckBox::indicator:checked:disabled,QAbstractItemView::indicator:checked:disabled { image:url(:/checkbox/disabled-checked.svg); }
-QCheckBox::indicator:indeterminate:disabled,QAbstractItemView::indicator:indeterminate:disabled { image:url(:/checkbox/disabled-partial.svg); }
+QCheckBox::indicator:unchecked,QAbstractItemView::indicator:unchecked { image:url(@indicator/unchecked.svg); }
+QCheckBox::indicator:checked,QAbstractItemView::indicator:checked { image:url(@indicator/checked.svg); }
+QCheckBox::indicator:indeterminate,QAbstractItemView::indicator:indeterminate { image:url(@indicator/partial.svg); }
+QCheckBox::indicator:unchecked:disabled,QAbstractItemView::indicator:unchecked:disabled { image:url(@indicator/disabled-unchecked.svg); }
+QCheckBox::indicator:checked:disabled,QAbstractItemView::indicator:checked:disabled { image:url(@indicator/disabled-checked.svg); }
+QCheckBox::indicator:indeterminate:disabled,QAbstractItemView::indicator:indeterminate:disabled { image:url(@indicator/disabled-partial.svg); }
 QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox { background:@base; color:@ink; border:1px solid @edge; border-radius:4px; padding:5px; selection-background-color:@accent; selection-color:@onAccent; }
 QLineEdit { placeholder-text-color:@muted; }
 QLineEdit:enabled:focus,QComboBox:enabled:focus,QDoubleSpinBox:enabled:focus,QSpinBox:enabled:focus { border-color:@accent; }
@@ -241,6 +259,7 @@ QPushButton#primary:disabled,QLineEdit:disabled,QComboBox:disabled,QDoubleSpinBo
 QAbstractItemView:disabled,QMenu::item:disabled,QTabBar::tab:disabled { background:@alt; color:@muted; }
 QToolTip { background:@base; color:@ink; border:1px solid @edge; padding:5px; }
 )" ).arg(fontRule)
+      .replace("@indicator/", indicatorPath)
       .replace("@ink", colors.ink.name())
       .replace("@window", colors.window.name())
       .replace("@base", colors.base.name())
@@ -312,7 +331,9 @@ void ThemeManager::installMenu(QMenu &view) {
 void ThemeManager::apply(QApplication &app, Id id) {
   const auto selected = colors(id);
   app.setProperty(activeTheme, static_cast<int>(selected.id));
-  app.setPalette(palette(selected));
+  const auto activePalette = palette(selected);
+  app.setPalette(activePalette);
+  QToolTip::setPalette(activePalette);
   app.setStyleSheet(styleSheet(selected));
 }
 

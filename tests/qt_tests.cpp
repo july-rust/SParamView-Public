@@ -1,6 +1,9 @@
 #include "app.hpp"
 #include "gui/theme_manager.hpp"
 #include <QImage>
+#include <QToolTip>
+#include <QToolButton>
+#include <QFileDialog>
 #include <QPainter>
 #include "temp_directory.hpp"
 #include <QImageReader>
@@ -15,6 +18,83 @@ static void expect(bool ok, const char *message) {
   if (!ok)
     throw std::runtime_error(message);
 }
+// Count opaque theme pixels without depending on platform font metrics.
+static int themePixels(const QImage &image, const QColor &color) {
+  int count = 0;
+  for (int y = 0; y < image.height(); ++y)
+    for (int x = 0; x < image.width(); ++x)
+      if (image.pixel(x, y) == color.rgba()) ++count;
+  return count;
+}
+
+// Exercise both indicator consumers while retaining the same live widgets.
+static void testIndicators(const sparamview::theme::Colors &colors,
+                           QCheckBox &box, QListWidget &list) {
+  auto *item = list.item(0);
+  for (bool enabled : {true, false}) {
+    box.setEnabled(enabled);
+    list.setEnabled(enabled);
+    QImage previousBox, previousRow;
+    for (auto state : {Qt::Checked, Qt::PartiallyChecked, Qt::Unchecked}) {
+      box.setCheckState(state);
+      item->setCheckState(state);
+      QApplication::processEvents();
+      const auto mark = box.grab().toImage();
+      const auto row = list.viewport()->grab(list.visualItemRect(item)).toImage();
+      expect(!mark.isNull() && !row.isNull() && mark != previousBox && row != previousRow,
+             "Checkbox and channel list must distinguish check, dash and empty");
+      if (colors.id != sparamview::theme::Id::Light) {
+        const auto &expected = state == Qt::Unchecked ? colors.edge
+                             : enabled ? colors.accent : colors.muted;
+        expect(themePixels(mark, expected) >= 4 && themePixels(row, expected) >= 4,
+               "Checkbox and channel indicator theme pixels");
+      }
+      previousBox = mark;
+      previousRow = row;
+    }
+  }
+}
+
+// Check icon variants after switching themes with the file picker open.
+static void testCommonControls(QApplication &app) {
+  using namespace sparamview::theme;
+  QFileDialog dialog;
+  QCheckBox box;
+  box.setTristate();
+  QListWidget list;
+  list.addItem(QStringLiteral("Channel"));
+  list.setFocusPolicy(Qt::NoFocus);
+  list.show();
+  box.show();
+  dialog.show();
+  for (auto id : {Id::Graphite, Id::Navy, Id::Forest, Id::Light}) {
+    ThemeManager::apply(app, id);
+    QApplication::processEvents();
+    const auto colors = ThemeManager::colors(id);
+    const auto tip = QToolTip::palette();
+    expect(tip.color(QPalette::Inactive, QPalette::ToolTipBase) == colors.base &&
+           tip.color(QPalette::Inactive, QPalette::ToolTipText) == colors.ink,
+           "Tooltip palette follows the theme");
+    for (const auto *name : {"backButton","forwardButton","toParentButton",
+                             "newFolderButton","listModeButton","detailModeButton"}) {
+      auto *button = dialog.findChild<QToolButton *>(QString::fromLatin1(name));
+      expect(button && button->iconSize() == QSize(24,24), "Navigation button geometry");
+      const auto icon = button->icon();
+      for (int ratio : {1,2,3}) {
+        const auto pixels = [&](QIcon::Mode mode, QIcon::State state, const QColor &ink) {
+          const auto image = icon.pixmap(QSize(24,24), ratio, mode, state).toImage();
+          return image.width() == 24 * ratio && themePixels(image, ink) > 4;
+        };
+        expect(pixels(QIcon::Normal, QIcon::Off, colors.ink) &&
+               pixels(QIcon::Normal, QIcon::On, colors.onAccent) &&
+               pixels(QIcon::Disabled, QIcon::Off, colors.muted) &&
+               pixels(QIcon::Disabled, QIcon::On, colors.muted), "Navigation icon colors");
+      }
+    }
+    testIndicators(colors, box, list);
+  }
+}
+
 static void testThemeManager(QApplication &app) {
   using namespace sparamview::theme;
   expect(ThemeManager::colors().id == Id::Light &&
@@ -420,6 +500,7 @@ int main(int argc, char **argv) {
              "Selected item foreground/background are specified together");
     }
     testThemeManager(app);
+    testCommonControls(app);
     PlotWidget navigation;
     navigation.resize(1200,700);
     navigation.snapshot.metric=si::Metric::TDR;

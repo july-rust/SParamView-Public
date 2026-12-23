@@ -7,4 +7,28 @@
     <file alias="disabled-checked.svg">checkbox/disabled-checked.svg</file>
     <file alias="disabled-partial.svg">checkbox/disabled-partial.svg</file>
   </qresource>
+  <qresource prefix="/checkbox/graphite">
+    <file alias="checked.svg">checkbox/graphite/checked.svg</file>
+    <file alias="disabled-checked.svg">checkbox/graphite/disabled-checked.svg</file>
+    <file alias="disabled-partial.svg">checkbox/graphite/disabled-partial.svg</file>
+    <file alias="disabled-unchecked.svg">checkbox/graphite/disabled-unchecked.svg</file>
+    <file alias="partial.svg">checkbox/graphite/partial.svg</file>
+    <file alias="unchecked.svg">checkbox/graphite/unchecked.svg</file>
+  </qresource>
+  <qresource prefix="/checkbox/navy">
+    <file alias="checked.svg">checkbox/navy/checked.svg</file>
+    <file alias="disabled-checked.svg">checkbox/navy/disabled-checked.svg</file>
+    <file alias="disabled-partial.svg">checkbox/navy/disabled-partial.svg</file>
+    <file alias="disabled-unchecked.svg">checkbox/navy/disabled-unchecked.svg</file>
+    <file alias="partial.svg">checkbox/navy/partial.svg</file>
+    <file alias="unchecked.svg">checkbox/navy/unchecked.svg</file>
+  </qresource>
+  <qresource prefix="/checkbox/forest">
+    <file alias="checked.svg">checkbox/forest/checked.svg</file>
+    <file alias="disabled-checked.svg">checkbox/forest/disabled-checked.svg</file>
+    <file alias="disabled-partial.svg">checkbox/forest/disabled-partial.svg</file>
+    <file alias="disabled-unchecked.svg">checkbox/forest/disabled-unchecked.svg</file>
+    <file alias="partial.svg">checkbox/forest/partial.svg</file>
+    <file alias="unchecked.svg">checkbox/forest/unchecked.svg</file>
+  </qresource>
 </RCC>
