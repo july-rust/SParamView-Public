@@ -237,14 +237,69 @@ QToolTip { background:@base; color:@ink; border:1px solid @edge; padding:5px; }
       .replace("@alt", colors.alt.name());
 }
 
+namespace {
+constexpr char themeKey[] = "ui/v1/theme";
+constexpr char activeTheme[] = "sparamview.theme";
+struct Choice { Id id; const char *name; };
+constexpr Choice choices[] = {{Id::Light, "Light"}, {Id::Graphite, "Graphite"},
+                              {Id::Navy, "Navy"}, {Id::Forest, "Forest"}};
+
+void rememberTheme(const QString &name) {
+  if (preferences::automated()) return;
+  auto prefs = preferences::store();
+  prefs.setValue(themeKey, name);
+  prefs.sync();
+  if (prefs.status() != QSettings::NoError)
+    qWarning() << "SParamView: cannot persist theme";
+}
+} // namespace
+
+Id ThemeManager::saved() {
+  if (preferences::automated()) return Id::Light;
+  auto prefs = preferences::store();
+  const auto value = prefs.value(themeKey);
+  if (prefs.status() != QSettings::NoError || !value.isValid()) return Id::Light;
+  if (value.metaType().id() == QMetaType::QString) {
+    for (const auto &choice : choices)
+      if (value.toString() == QLatin1String(choice.name)) return choice.id;
+  }
+  // Repair just the invalid key. Never rewrite an unreadable settings file.
+  rememberTheme(QStringLiteral("Light"));
+  return Id::Light;
+}
+
+Id ThemeManager::current() {
+  return static_cast<Id>(qApp->property(activeTheme).toInt());
+}
+
+void ThemeManager::installMenu(QMenu &view) {
+  auto *menu = view.addMenu(QStringLiteral("Theme"));
+  menu->setObjectName(QStringLiteral("uiThemeMenu"));
+  auto *group = new QActionGroup(menu);
+  group->setExclusive(true);
+  for (const auto &choice : choices) {
+    const auto name = QString::fromLatin1(choice.name);
+    auto *action = menu->addAction(name);
+    action->setObjectName(QStringLiteral("uiTheme_") + name);
+    action->setCheckable(true);
+    group->addAction(action);
+    action->setChecked(choice.id == current());
+    QObject::connect(action, &QAction::triggered, menu, [id = choice.id, name] {
+      if (id == current()) return;
+      apply(*qApp, id);
+      rememberTheme(name);
+    });
+  }
+}
+
 void ThemeManager::apply(QApplication &app, Id id) {
   const auto selected = colors(id);
+  app.setProperty(activeTheme, static_cast<int>(selected.id));
   app.setPalette(palette(selected));
   app.setStyleSheet(styleSheet(selected));
 }
-} // namespace sparamview::theme
 
-void applyLightTheme(QApplication &app) {
+void ThemeManager::initialize(QApplication &app, Id id) {
   QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
   app.setStyle("Fusion");
   const auto fontPath=QCoreApplication::applicationDirPath()+"/fonts/NotoSansJP-Variable.ttf";
@@ -264,7 +319,7 @@ void applyLightTheme(QApplication &app) {
       app.setFont(base);
     }
   }
-  sparamview::theme::ThemeManager::apply(app, sparamview::theme::Id::Light);
+  apply(app, id);
   // Use the existing Qt file picker consistently so the same window bounds,
   // navigation icons and translations apply across supported desktops.
   QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs,true);
@@ -276,4 +331,9 @@ void applyLightTheme(QApplication &app) {
     app.installEventFilter(new FileDialogNavigationFilter(&app));
     app.setProperty("sparamview.fileDialogNavigationFilterInstalled",true);
   }
+}
+} // namespace sparamview::theme
+
+void applyLightTheme(QApplication &app) {
+  sparamview::theme::ThemeManager::initialize(app, sparamview::theme::Id::Light);
 }

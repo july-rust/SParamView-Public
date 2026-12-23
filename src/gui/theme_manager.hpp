@@ -7,6 +7,7 @@
 #include <cstddef>
 
 class QApplication;
+class QMenu;
 
 namespace sparamview::theme {
 enum class Id { Light, Graphite, Navy, Forest };
@@ -38,6 +39,10 @@ public:
   [[nodiscard]] static QPalette palette(const Colors &colors);
   [[nodiscard]] static QString styleSheet(const Colors &colors);
   // GUI thread only. Application initialization is separate from style changes.
+  [[nodiscard]] static Id saved();
+  [[nodiscard]] static Id current();
+  static void initialize(QApplication &app, Id id);
+  static void installMenu(QMenu &view);
   static void apply(QApplication &app, Id id);
 };
 } // namespace sparamview::theme

@@ -103,3 +103,18 @@ tests/qt_tests.cpp의 Light 팔레트·SVG 픽셀 시험과 tests/navigation_tes
 [구현](../../src/theme.cpp)에서 applyLightTheme는 시작할 때 로캘·Fusion·글꼴·필터를 설정한다. 이후 GUI 스레드는 ThemeManager::apply(app, id)로 팔레트와 공통 QSS만 교체할 수 있다. Light의 Disabled Base는 기존 시험에 따라 흰색을 유지하고 비활성 입력 배경은 QSS에서 alt를 사용한다. 파일 탐색 버튼의 눌림 배경은 기존 어두운 아이콘을 고려해 hover를 사용한다. 아이콘과 SVG 교체는 07단계에 속한다.
 
 [qt_workers_and_labels](../../tests/qt_tests.cpp)의 testThemeManager는 네 테마의 팔레트 그룹과 스타일 치환을 확인한다. 별도 QImage에 캔버스와 12색을 그리며 Navy 요청을 고정한 뒤 테마 변경 전후의 픽셀 및 앱 상태를 비교한다. 마지막에 Light로 복귀한다. 실제 그래프와 출력 파일 검증은 08–13단계에서 수행한다. 사용자 설정과 전환 메뉴는 04단계에 연결한다.
+
+## 040_04 실시간 전환과 시작 설정
+
+보기 → 테마(View → Theme)에서 Light, Graphite, Navy, Forest를 선택한다.
+선택과 동시에 열린 창의 공통 팔레트와 QSS를 바꾸며 창이나 분석 세션을 다시 만들지 않는다.
+개별 위젯의 고정색, 그래프와 출력은 05–13 단계에서 처리한다.
+
+사용자 INI의 `ui/v1/theme`에 영문 이름을 저장한다. 없으면 Light를 사용하며
+인식할 수 없는 값은 해당 키만 Light로 복구한다. 읽기 오류 시 덮어쓰지 않는다.
+저장 실패 시 현재 화면은 유지하고 경고를 기록한다. 자동 실행은 이 키를 읽거나 쓰지 않는다.
+시작 시 자동 실행 여부를 결정한 후 처음부터 선택한 색을 적용하고 그 다음 메인 창을 생성한다.
+
+[header_project_buttons](../../tests/header_ui_tests.cpp)는 임시 설정 경로에서 열린 메인 창과
+대화상자의 전환·입력 보존, 별도 프로세스의 Navy 복원과 표시 전 팔레트·메뉴 선택,
+자동 실행 격리 및 잘못된 값 복구를 확인한다. 오프스크린 시험은 OS 합성기의 실제 섬광을 측정하지 않는다.

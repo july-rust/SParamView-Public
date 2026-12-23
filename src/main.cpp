@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "gui/theme_manager.hpp"
 #include "startup_failure.hpp"
 #include <iostream>
 #ifdef SPARAMVIEW_QUALIFICATION_BUILD
@@ -26,7 +27,8 @@ int main(int argc, char **argv) {
 #ifdef SPARAMVIEW_QUALIFICATION_BUILD
       qualification::afterApp(app);
 #endif
-      applyLightTheme(app);
+      using sparamview::theme::ThemeManager;
+      ThemeManager::initialize(app, ThemeManager::saved());
       QApplication::setWindowIcon(QIcon(":/SParamView.ico"));
       QFontDatabase::addApplicationFont(QCoreApplication::applicationDirPath() +
                                         "/fonts/NanumGothic-Regular.ttf");
