@@ -1,11 +1,71 @@
 #include "app.hpp"
+#include "gui/theme_manager.hpp"
+#include <QProcess>
 #include <iostream>
+
+namespace {
+using sparamview::theme::Id;
+using sparamview::theme::ThemeManager;
+namespace prefs = sparamview::preferences;
+
+bool checkThemes(MainWindow &window, const QString &settingsRoot) {
+  QDialog dialog(&window);
+  QLineEdit entry(&dialog);
+  entry.setText("keep");
+  window.show();
+  dialog.show();
+  const auto select = [&](const QString &name, Id id) {
+    auto *action = window.findChild<QAction *>(QStringLiteral("uiTheme_") + name);
+    if (!action) return false;
+    action->trigger();
+    QApplication::processEvents();
+    const auto expected = ThemeManager::colors(id).window;
+    return action->isChecked() && ThemeManager::current() == id &&
+           window.palette().color(QPalette::Window) == expected &&
+           dialog.palette().color(QPalette::Window) == expected &&
+           entry.text() == "keep" && dialog.isVisible();
+  };
+  if (!select("Graphite", Id::Graphite) || ThemeManager::saved() != Id::Graphite ||
+      !select("Forest", Id::Forest) || ThemeManager::saved() != Id::Forest ||
+      !select("Light", Id::Light) || ThemeManager::saved() != Id::Light ||
+      !select("Navy", Id::Navy) || ThemeManager::saved() != Id::Navy) return false;
+
+  QProcess restart;
+  restart.setProcessChannelMode(QProcess::ForwardedChannels);
+  restart.start(QCoreApplication::applicationFilePath(),
+                {QStringLiteral("--restore-theme"), settingsRoot});
+  if (!restart.waitForFinished(15000) || restart.exitStatus() != QProcess::NormalExit ||
+      restart.exitCode() != 0) return false;
+
+  qApp->setProperty("sparamview.automated", true);
+  if (ThemeManager::saved() != Id::Light || !select("Forest", Id::Forest)) return false;
+  qApp->setProperty("sparamview.automated", false);
+  if (ThemeManager::saved() != Id::Navy) return false;
+  prefs::store().setValue("ui/v1/theme", "unknown");
+  return ThemeManager::saved() == Id::Light &&
+         prefs::store().value("ui/v1/theme").toString() == "Light";
+}
+} // namespace
 
 void applyCompactAnalysisSettings(MainWindow &window);
 
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
+  const bool restoring = argc == 3 && app.arguments().at(1) == "--restore-theme";
+  QTemporaryDir folder;
+  if (!folder.isValid()) return 13;
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                     restoring ? app.arguments().at(2) : folder.path());
+  QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, folder.path());
+  ThemeManager::initialize(app, ThemeManager::saved());
+  if (ThemeManager::current() != (restoring ? Id::Navy : Id::Light)) return 14;
   MainWindow window;
+  if (restoring) {
+    auto *navy = window.findChild<QAction *>("uiTheme_Navy");
+    window.ensurePolished();
+    return navy && navy->isChecked() &&
+           window.palette().color(QPalette::Window) == ThemeManager::colors(Id::Navy).window ? 0 : 15;
+  }
   applyCompactAnalysisSettings(window);
   window.installHeaderProjectButtons();
 
@@ -94,6 +154,10 @@ int main(int argc, char **argv) {
       window.findChild<QAction *>(QStringLiteral("analysisActionCOM"))) {
     std::cerr << "012_43: missing, duplicate or deferred analysis action exposed\n";
     return 12;
+  }
+  if (!checkThemes(window, folder.path())) {
+    std::cerr << "Theme switching, startup or preference isolation failed\n";
+    return 16;
   }
   return 0;
 }

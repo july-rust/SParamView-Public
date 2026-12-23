@@ -1,4 +1,5 @@
 #include "window_internal.hpp"
+#include "gui/theme_manager.hpp"
 
 bool differentialTdrResult(const si::Result &r) {
   return r.metric == si::Metric::TDR && r.parameter.starts_with("Sdd");
@@ -403,6 +404,8 @@ MainWindow::MainWindow(bool deferCacheReap) : cacheSession({}, deferCacheReap) {
     if (channels) channels->clearSelection();
   });
   viewMenu->addAction("Reset Layout", this, &MainWindow::resetWorkspaceLayout);
+  viewMenu->addSeparator();
+  sparamview::theme::ThemeManager::installMenu(*viewMenu);
   analysisWindows = std::make_unique<si::gui::AnalysisWindowManager>(this);
   analysisWindows->installMenu();
   // Only GUI-thread provider access may read MainWindow revisions. The returned

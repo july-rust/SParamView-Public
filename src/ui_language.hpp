@@ -95,6 +95,7 @@ inline const auto &catalogEntries() {
     {"Channel List", "Channel 목록", "チャネル一覧"},
     {"Analysis Settings", "분석 설정", "解析設定"},
     {"Full Screen", "전체 화면", "全画面"},
+    {"Theme", "테마", "テーマ"},
     {"Reset Layout", "레이아웃 초기화", "レイアウトをリセット"},
     {"Analysis", "분석", "解析"},
     {"Eye Diagram", "Eye Diagram", "アイダイアグラム"},
