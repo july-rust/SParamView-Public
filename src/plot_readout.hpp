@@ -1,10 +1,26 @@
 #pragma once
+#include <QPainter>
 #include <QStringList>
 #include <QLabel>
 #include <QEvent>
 #include <algorithm>
 
 namespace sparamview {
+// Keep the gaps transparent. Qt scales dash lengths by pen width.
+inline void drawCursorGuide(QPainter &p, const QLineF &line,
+                            const QColor &ink, const QColor &canvas) {
+  p.save();
+  QPen halo(canvas, 3, Qt::CustomDashLine, Qt::FlatCap);
+  halo.setDashPattern({1, 1});
+  p.setPen(halo);
+  p.drawLine(line);
+  QPen dots(ink, 1, Qt::CustomDashLine, Qt::FlatCap);
+  dots.setDashPattern({3, 3});
+  p.setPen(dots);
+  p.drawLine(line);
+  p.restore();
+}
+
 // A non-interactive child keeps cursor text out of the static graph layer.
 class PlotReadout final : public QLabel {
 public:
@@ -13,8 +29,6 @@ public:
     setAttribute(Qt::WA_TransparentForMouseEvents);
     setTextFormat(Qt::PlainText);
     setMargin(5);
-    setStyleSheet(QStringLiteral("QLabel#plotReadout {background:#142c40;color:#ffffff;"
-                                 "border:1px solid #7994aa;border-radius:4px;}"));
     plot->installEventFilter(this);
     hide();
   }
