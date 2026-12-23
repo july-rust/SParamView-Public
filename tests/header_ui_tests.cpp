@@ -8,7 +8,45 @@ using sparamview::theme::Id;
 using sparamview::theme::ThemeManager;
 namespace prefs = sparamview::preferences;
 
+// Paint through the installed delegate, including the application stylesheet.
+bool checkResultPaint(QTableWidget &grid, const sparamview::theme::Colors &colors) {
+  const auto background = [&](int column, QStyle::State state) {
+    QImage image(128, 32, QImage::Format_RGB32);
+    image.fill(colors.base);
+    QStyleOptionViewItem option;
+    option.initFrom(&grid);
+    option.widget = &grid;
+    option.rect = image.rect();
+    option.state = QStyle::State_Enabled | QStyle::State_Active | state;
+    QPainter painter(&image);
+    grid.itemDelegate()->paint(&painter, option, grid.model()->index(0, column));
+    painter.end();
+    return image.pixelColor(110, 16);
+  };
+  return background(4, QStyle::State_MouseOver) == colors.ngRow &&
+         background(9, QStyle::State_Selected | QStyle::State_MouseOver) == colors.accent &&
+         background(9, QStyle::State_None) == colors.ngRow;
+}
+
 bool checkThemes(MainWindow &window, const QString &settingsRoot) {
+  auto *grid = window.findChild<QTableWidget *>("analysisResults");
+  auto *comparison = window.findChild<QTableWidget *>("revisionComparison");
+  auto *channels = window.findChild<QListWidget *>();
+  auto *notice = window.findChild<QLabel *>("workspaceNotice");
+  if (!grid || !comparison || !channels || !notice || !grid->alternatingRowColors() ||
+      !comparison->alternatingRowColors() || !channels->alternatingRowColors()) return false;
+  {
+    const QSignalBlocker block(grid);
+    grid->setRowCount(1);
+    for (int column : {4, 9}) {
+      auto *cell = new QTableWidgetItem(column == 9 ? "NG" : "-1.25");
+      cell->setBackground(QColor("#fff0f1"));
+      if (column == 9) cell->setForeground(QColor("#c6374a"));
+      grid->setItem(0, column, cell);
+    }
+    grid->selectRow(0);
+  }
+  const QPersistentModelIndex verdict(grid->model()->index(0, 9));
   QDialog dialog(&window);
   QLineEdit entry(&dialog);
   entry.setText("keep");
@@ -19,7 +57,15 @@ bool checkThemes(MainWindow &window, const QString &settingsRoot) {
     if (!action) return false;
     action->trigger();
     QApplication::processEvents();
-    const auto expected = ThemeManager::colors(id).window;
+    const auto colors = ThemeManager::colors(id);
+    const auto expected = colors.window;
+    if (!verdict.isValid() || !grid->selectionModel()->isSelected(verdict) ||
+        verdict.data().toString() != "NG" || !grid->item(0, 4) ||
+        grid->item(0, 4)->text() != "-1.25" ||
+        verdict.data(Qt::ForegroundRole).value<QBrush>().color() != QColor("#c6374a") ||
+        notice->palette().color(QPalette::WindowText) != colors.muted ||
+        grid->palette().color(QPalette::AlternateBase) != colors.alt ||
+        !checkResultPaint(*grid, colors)) return false;
     return action->isChecked() && ThemeManager::current() == id &&
            window.palette().color(QPalette::Window) == expected &&
            dialog.palette().color(QPalette::Window) == expected &&

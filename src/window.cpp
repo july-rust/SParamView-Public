@@ -16,12 +16,6 @@ void applyCompactAnalysisSettings(MainWindow &window) {
 
   controls->setContentsMargins(0, 0, 0, 0);
   controls->setSpacing(6);
-  const QString segmentStyle =
-      "QWidget#analysisMetricSegment {"
-      "background:#f8fafc;"
-      "border:1px solid #b8c7d7;"
-      "border-radius:4px;"
-      "}";
 
   for (int i = 0; i < controls->count(); ++i) {
     auto *item = controls->itemAt(i);
@@ -29,7 +23,6 @@ void applyCompactAnalysisSettings(MainWindow &window) {
     if (!segment)
       continue;
     segment->setObjectName("analysisMetricSegment");
-    segment->setStyleSheet(segmentStyle);
     if (auto *row = qobject_cast<QHBoxLayout *>(segment->layout())) {
       row->setContentsMargins(6, 0, 6, 0);
       row->setSpacing(4);
