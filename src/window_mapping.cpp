@@ -668,6 +668,7 @@ void MainWindow::configureMappingDialog(Revision &mappingRevision, QDialog &dial
     layout->addWidget(warning);
   }
   auto grid = new QTableWidget;
+  grid->setAlternatingRowColors(true);
   grid->setMinimumHeight(160);
   grid->setColumnCount(8);
   grid->setHorizontalHeaderLabels({sparamview::ui_language::textFor(this, "Channel"), "Near+", "Near−", "Far+", "Far−", sparamview::ui_language::textFor(this, "Group"), sparamview::ui_language::textFor(this, "Alias"), sparamview::ui_language::textFor(this, "Mapping ID")});
@@ -749,6 +750,7 @@ void MainWindow::configureMappingDialog(Revision &mappingRevision, QDialog &dial
   auto manualGroup = new QGroupBox(sparamview::ui_language::textFor(this, "Manual Differential Pairing"));
   auto manual = new QGridLayout(manualGroup);
   auto channelName = new QLineEdit;
+  channelName->setObjectName("mappingChannelName");
   channelName->setPlaceholderText(sparamview::ui_language::textFor(this, "Channel name"));
   manual->addWidget(new QLabel("Channel"), 0, 0);
   manual->addWidget(channelName, 0, 1, 1, 3);
