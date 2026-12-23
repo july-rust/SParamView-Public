@@ -460,6 +460,31 @@ class StressTestRssTests(unittest.TestCase):
                 self.assertEqual(reason, expected)
                 self.assertEqual(proc.waited, expected is not None)
 
+    def test_darwin_double_empty_requires_terminal_status_and_reap(self):
+        pid = 12345
+        zero = SimpleNamespace(rss=0, vms=0)
+        for status, witness, code, expected in (
+            (psutil.STATUS_ZOMBIE, None, 0, "terminal_zero_darwin_empty_zombie"),
+            (psutil.NoSuchProcess(pid), "darwin_esrch", 0, "terminal_zero_darwin_empty_gone_esrch"),
+            (psutil.NoSuchProcess(pid + 1), "darwin_esrch", 0, None),
+            (psutil.NoSuchProcess(pid), None, 0, None),
+            (psutil.STATUS_RUNNING, "darwin_esrch", 0, None),
+            (psutil.AccessDenied(pid), "darwin_esrch", 0, None),
+            (psutil.STATUS_ZOMBIE, None, None, None),
+        ):
+            with (
+                self.subTest(status=status, witness=witness, code=code),
+                mock.patch.object(sys, "platform", "darwin"),
+                mock.patch.object(stress_test, "_darwin_child_exiting", return_value=False),
+                mock.patch.object(stress_test, "_kernel_exit_witness", side_effect=[None, witness]),
+            ):
+                proc = FakePopen([None, None], returncode=code)
+                process = FakeProcess([zero])
+                process.status = mock.Mock(side_effect=[psutil.STATUS_RUNNING, status])
+                reason, _ = stress_test._terminal_zero_sample(proc, process, zero, None)
+                self.assertEqual(reason, expected)
+                self.assertEqual(proc.waited, expected is not None or code is None)
+
     def test_darwin_adjacent_disappearance_requires_both_witnesses(self):
         pid = 12345
         zero = SimpleNamespace(rss=0, vms=0)
