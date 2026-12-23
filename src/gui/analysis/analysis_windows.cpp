@@ -872,9 +872,9 @@ protected:
     if(data_ && cursor_>=0) {
       const QRectF area(75,48,std::max(50,width()-100),std::max(50,height()-100));
       p.save();p.setClipRect(area);
-      p.setPen(QPen(palette().text().color(),1,Qt::DotLine));
       const double xx=area.left()+cursor_*area.width();
-      p.drawLine(QPointF(xx,area.top()),QPointF(xx,area.bottom()));
+      sparamview::drawCursorGuide(p, QLineF(xx, area.top(), xx, area.bottom()),
+                                  palette().text().color(), palette().base().color());
       p.restore();
     }
     setProperty("eyePaintCount",++paintCount_);

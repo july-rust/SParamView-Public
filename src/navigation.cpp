@@ -282,10 +282,21 @@ void PlotWidget::paintEvent(QPaintEvent *) {
   }
   QPainter p(this);p.drawPixmap(0,0,graphLayer);
   auto box=graphArea(rect(),snapshot);p.setClipRect(box);
-  if (pointerInside && !snapshot.curves.empty()) {
-    p.setPen(QPen(QColor("#8396aa"),1,Qt::DotLine));
-    p.drawLine(QPointF(pointer.x(),box.top()),QPointF(pointer.x(),box.bottom()));
-    if(!snapshot.heatmap || snapshot.metric==si::Metric::TDR)p.drawLine(QPointF(box.left(),pointer.y()),QPointF(box.right(),pointer.y()));
+  if (!pointerInside && selection.isEmpty()) return;
+  // Match the backing layer while TDR and heatmaps still use light canvases.
+  using namespace sparamview::theme;
+  const auto colors = ThemeManager::colors(
+      snapshot.heatmap || snapshot.metric == si::Metric::TDR ? Id::Light : cachedTheme);
+  if (pointerInside && !snapshot.curves.empty() && !dragging) {
+    sparamview::drawCursorGuide(p, QLineF(pointer.x(), box.top(), pointer.x(), box.bottom()),
+                                colors.ink, colors.canvas);
+    if (!snapshot.heatmap || snapshot.metric == si::Metric::TDR)
+      sparamview::drawCursorGuide(p, QLineF(box.left(), pointer.y(), box.right(), pointer.y()),
+                                  colors.ink, colors.canvas);
   }
-  if (!selection.isEmpty()) { p.setPen(QPen(QColor("#006c70"),1,Qt::DashLine));p.setBrush(QColor(0,108,112,35));p.drawRect(selection); }
+  if (!selection.isEmpty()) {
+    p.setPen(QPen(colors.accent, 2, Qt::DashLine));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(selection);
+  }
 }

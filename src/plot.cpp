@@ -324,6 +324,40 @@ std::vector<QPolygonF> tdrDisplaySegments(const std::vector<double> &x,
   }
   return output;
 }
+// Screen annotations are painted after all curves so later traces cannot
+// overwrite a hollow marker or its numeric label.
+static void paintScreenPeak(QPainter &p, const QRectF &box, QPointF point,
+                            const sparamview::theme::Colors &colors,
+                            const QColor &tint, bool global, bool selected,
+                            const QString &label) {
+  if (!box.contains(point)) return;
+  const double radius = global ? 4.5 : 3.0;
+  if (selected) {
+    p.setPen(Qt::NoPen);
+    p.setBrush(colors.canvas);
+    p.drawEllipse(point, radius + 3, radius + 3);
+  }
+  p.setPen(QPen(tint, selected ? 2.5 : 1.7));
+  p.setBrush(global ? tint : colors.canvas);
+  p.drawEllipse(point, radius, radius);
+  if (label.isEmpty()) return;
+  const QFontMetricsF fm(p.font(), p.device());
+  const double w = std::min(box.width() - 4, std::ceil(fm.horizontalAdvance(label)) + 10);
+  const double h = std::ceil(fm.height()) + 6;
+  if (w <= 0 || h + 4 > box.height()) return;
+  const double x = point.x() + 10 + w <= box.right() - 2
+                     ? point.x() + 10 : point.x() - 10 - w;
+  const double y = point.y() - 9 - h >= box.top() + 2
+                     ? point.y() - 9 - h : point.y() + 9;
+  const QRectF badge(std::clamp(x, box.left() + 2, box.right() - w - 2),
+                     std::clamp(y, box.top() + 2, box.bottom() - h - 2), w, h);
+  p.setBrush(colors.readout);
+  p.setPen(QPen(colors.readoutBorder(), 1));
+  p.drawRoundedRect(badge, 3, 3);
+  p.setPen(colors.readoutText());
+  p.drawText(badge, Qt::AlignCenter, label);
+}
+
 void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive,
                 const sparamview::theme::Colors *screen) {
   const auto *theme = !s.heatmap && s.metric != si::Metric::TDR ? screen : nullptr;
@@ -599,6 +633,7 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive,
       // Markers set a fill brush; traces must never fill over other curves.
       p.setBrush(Qt::NoBrush);
       p.drawPath(path);
+      if (theme) continue; // Preserve the original report drawing order below.
       for (auto marker : c.peaks) {
         if (marker.x < lo || marker.x > hi || std::isnan(marker.y))
           continue;
@@ -615,6 +650,22 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive,
           p.drawText(
               QRectF(left, std::max(box.top() + 2, point.y() - 22), 90, 20),
               Qt::AlignLeft, label);
+        }
+      }
+    }
+    if (theme) {
+      p.setFont(QFont(plotFontFamily, 8, QFont::DemiBold));
+      for (const auto j : drawOrder) {
+        const auto &curve = s.curves[j];
+        const auto tint = seriesPen(j, false).color();
+        const bool selected = !s.highlightChannelIds.empty() && focused(curve);
+        for (const auto &peak : curve.peaks) {
+          if (peak.x < lo || peak.x > hi || std::isnan(peak.y)) continue;
+          QString label;
+          if ((peak.global && s.curves.size() <= 4) || (peak.manual && s.curves.size() <= 2))
+            label = (peak.manual ? QString("M ") : plotText(s, "Worst") + " ") + num(peak.y, 2);
+          paintScreenPeak(p, box, QPointF(px(peak.x), py(peak.y)), *theme,
+                          tint, peak.global, selected, label);
         }
       }
     }

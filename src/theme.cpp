@@ -200,6 +200,7 @@ QString ThemeManager::styleSheet(const Colors &colors) {
 QWidget { %1font-size:12px; color:@ink; }
 QMainWindow,QDialog { background:@window; }
 QScrollArea#analysisSettingsPanel,QScrollArea#importDialogScroll { background:@window; }
+QLabel#plotReadout { background:@bubble; color:@bubbleText; border:1px solid @bubbleEdge; border-radius:4px; }
 QLabel#mappingWarning { color:@warning; }
 QMessageBox QLabel { color:@ink; }
 QDialog QPushButton:default,QDialog QPushButton:enabled:focus { border-color:@accent; }
@@ -260,6 +261,9 @@ QAbstractItemView:disabled,QMenu::item:disabled,QTabBar::tab:disabled { backgrou
 QToolTip { background:@base; color:@ink; border:1px solid @edge; padding:5px; }
 )" ).arg(fontRule)
       .replace("@indicator/", indicatorPath)
+      .replace("@bubbleText", colors.readoutText().name())
+      .replace("@bubbleEdge", colors.readoutBorder().name())
+      .replace("@bubble", colors.readout.name())
       .replace("@ink", colors.ink.name())
       .replace("@window", colors.window.name())
       .replace("@base", colors.base.name())

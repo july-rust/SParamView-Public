@@ -38,6 +38,78 @@ static QImage frequencyRaster(const PlotSnapshot &snapshot,
   return image;
 }
 
+// Exercise real cursor events and a cached plot across live theme changes.
+static void testInteractionThemes(QApplication &app) {
+  using namespace sparamview::theme;
+  PlotWidget plot;
+  plot.resize(1200, 778);
+  plot.setBoxZoom(true);
+  auto &s = plot.snapshot;
+  s.metric = si::Metric::RL;
+  s.settings.rl = {true, -10, {}};
+  s.viewBottom = -30;
+  s.viewTop = 0;
+  si::Result curve;
+  curve.channelId = curve.channel = "A";
+  curve.start = 1e9;
+  curve.stop = 3e9;
+  curve.plotX = {1e9, 2e9, 3e9};
+  curve.plotY = {-20, -10, -20};
+  curve.peaks = {{2e9, -10, true}, {2.5e9, -15, false, true}};
+  s.curves.push_back(curve);
+  s.highlightChannelIds.insert("A");
+  plot.show();
+  app.processEvents();
+  const auto box = graphArea(plot.rect(), s);
+  const QPointF pos(box.left() + box.width() / 4, box.center().y());
+  auto *label = plot.findChild<QLabel *>(QStringLiteral("plotReadout"));
+  const auto report = graphImage(s, QSize(1200, 700));
+  for (auto id : {Id::Graphite, Id::Navy, Id::Forest, Id::Light}) {
+    ThemeManager::apply(app, id);
+    app.processEvents();
+    const auto colors = ThemeManager::colors(id);
+    const auto image = frequencyRaster(s, colors);
+    const int y = qRound(2 * (box.top() + box.height() / 3));
+    expect(image.pixelColor(qRound(2 * box.center().x()), y) == colors.trace(0) &&
+           image.pixelColor(qRound(2 * (box.right() - box.width() / 4)),
+                            qRound(2 * box.center().y())) == colors.canvas &&
+           themePixels(image, colors.readout) > 100,
+           "Global fill, hollow manual peak and opaque marker labels");
+    expect(graphImage(s, QSize(1200, 700)) == report, "Stable default peak output");
+    QEvent leave(QEvent::Leave);
+    QApplication::sendEvent(&plot, &leave);
+    const auto before = plot.grab().toImage();
+    const auto dpr = before.devicePixelRatio();
+    const auto region = [dpr](QPointF origin, QSizeF size) {
+      return QRectF(origin * dpr, size * dpr).toAlignedRect();
+    };
+    const auto count = plot.graphRenderCount();
+    QMouseEvent move(QEvent::MouseMove, pos, pos, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(&plot, &move);
+    const auto guide = region(pos - QPointF(2, 150), QSizeF(5, 120));
+    expect(themePixels(plot.grab().toImage().copy(guide), colors.ink) > 10,
+           "Cursor guide uses the active ink");
+    expect(label && !label->isHidden() && label->text().contains("1.5 GHz") &&
+           label->text().contains("-15.000 dB") && label->text().contains("Margin 5.000 dB"),
+           "Theme changes preserve cursor coordinates, units and margin");
+    expect(themePixels(label->grab().toImage(), colors.readout) > 100 &&
+           label->palette().windowText().color() == colors.readoutText(),
+           "Live readout background and text");
+    QMouseEvent press(QEvent::MouseButtonPress, pos, pos, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&plot, &press);
+    const auto end = pos + QPointF(180, 100);
+    QMouseEvent drag(QEvent::MouseMove, end, end, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&plot, &drag);
+    const auto selection = plot.grab().toImage();
+    expect(label->isHidden() && themePixels(selection, colors.accent) > 50 &&
+           plot.graphRenderCount() == count, "Uncached drag outline over cached plot");
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(&plot, &escape);
+    const auto interior = region(pos + QPointF(5, 5), QSizeF(170, 90));
+    expect(before.copy(interior) == selection.copy(interior), "Drag preserves underlying pixels");
+  }
+}
+
 // Fourteen rows include a reverse pair and a thirteenth logical channel.
 static void testFrequencyThemes(QApplication &app) {
   using namespace sparamview::theme;
@@ -591,6 +663,7 @@ int main(int argc, char **argv) {
     testThemeManager(app);
     testCommonControls(app);
     testFrequencyThemes(app);
+    testInteractionThemes(app);
     PlotWidget navigation;
     navigation.resize(1200,700);
     navigation.snapshot.metric=si::Metric::TDR;
