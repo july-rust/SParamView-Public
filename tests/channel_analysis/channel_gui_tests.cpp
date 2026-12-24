@@ -5,6 +5,7 @@
 #include "../gui_responsiveness_03213.hpp"
 #include <QApplication>
 #include "gui/theme_manager.hpp"
+#include "gui/analysis/eye_raster.hpp"
 #include <QPixmap>
 #include <QLabel>
 #include <QCoreApplication>
@@ -164,6 +165,65 @@ void checkChannelThemes(QApplication &app,AnalysisWindow *window,QWidget *plot,i
   app.setStyleSheet(sheet);
   app.setPalette(palette);
 }
+// Exercise the worker renderer with odd logical dimensions at fractional DPR.
+void checkEyeRasters() {
+  using namespace sparamview::theme;
+  auto data=std::make_shared<si::channel::EyeData>();
+  data->overlayPhaseUI={0,1,2};
+  data->overlayV={{-0.4,0.4,-0.4},{0.4,-0.4,0.4}};
+  data->minimumHighV=0.3;
+  data->maximumLowV=-0.3;
+  data->samplingPhaseThresholdOpen=true;
+  data->samplingPhaseUI=0.25;
+  data->timeStepSeconds=1e-12;
+  data->timeSeconds={0,1e-12,2e-12};
+  data->transmittedV=data->unitPulse.values=data->overlayV.front();
+  data->receivedV=data->impulse.values=data->overlayV.back();
+  si::gui::detail::EyeLiveKey key{};
+  key.logicalSize={401,233};
+  key.plot.data=data;
+  for(int view=0;view<3;++view) {
+    key.plot.view=view;
+    std::optional<std::array<double,4>> axes;
+    for(auto id:{Id::Light,Id::Graphite,Id::Navy,Id::Forest}) {
+      const auto colors=ThemeManager::colors(id);
+      key.plot.colors=colors;
+      for(int percent:{100,125,150,200}) {
+        key.dpr=percent/100.0;
+        auto stale=key;
+        stale.dpr+=0.25;
+        check(!(key==stale),"Eye raster key ignored DPR");
+        stale=key;
+        stale.plot.colors=ThemeManager::colors(id==Id::Light?Id::Navy:Id::Light);
+        check(!(key==stale),"Eye raster key ignored theme");
+        stale=key;
+        ++stale.paletteKey;
+        check(!(key==stale),"Eye raster key ignored palette");
+        const auto raster=si::gui::detail::renderEyeRaster(key);
+        const auto &image=raster.image;
+        check(raster.axesValid && (!axes || *axes==raster.axes),"Eye raster axes changed");
+        axes=raster.axes;
+        check(image.size()==QSize((401*percent+99)/100,(233*percent+99)/100) &&
+              si::exactValue(image.devicePixelRatio(),key.dpr) &&
+              image.pixelColor(0,0)==colors.canvas,"Eye raster dimensions or canvas");
+        const auto target=view==0?colors.ng:colors.trace(3);
+        bool found=false;
+        for(int y=int(49*key.dpr);y<int(180*key.dpr) && !found;++y)
+          for(int x=int(76*key.dpr);x<int(375*key.dpr);++x) {
+            const auto pixel=image.pixelColor(x,y);
+            if(std::abs(pixel.red()-target.red())<20 &&
+               std::abs(pixel.green()-target.green())<20 &&
+               std::abs(pixel.blue()-target.blue())<20) {
+              found=true;
+              break;
+            }
+          }
+        check(found,"Missing Eye threshold or RX/impulse color");
+      }
+    }
+  }
+}
+
 void checkReadout(QWidget *plot,const QString &expected) {
   const auto move=[plot](QPoint pos) {
     QMouseEvent event(QEvent::MouseMove,QPointF(pos),QPointF(plot->mapToGlobal(pos)),
@@ -1255,6 +1315,23 @@ int main(int argc, char **argv) {
     check(paintedAxes(eyeGraph,1)==eyeFull,"Eye manual axes restore failed");
     eyeView->setCurrentIndex(0);
     const auto eyeOverlayAxes=paintedAxes(eyeGraph,0);
+    checkEyeRasters();
+    {
+      using namespace sparamview::theme;
+      const auto original=ThemeManager::current();
+      const auto palette=app.palette();
+      const auto sheet=app.styleSheet();
+      const auto summary=metrics->text();
+      for(auto id:{Id::Graphite,Id::Navy,Id::Forest,Id::Light,original}) {
+        ThemeManager::apply(app,id);
+        check(eyeGraph->grab().toImage().pixelColor(0,0)==ThemeManager::colors(id).canvas &&
+              paintedAxes(eyeGraph,0)==eyeOverlayAxes && metrics->text()==summary,
+              "Eye static layer theme or metrics mismatch");
+      }
+      app.setStyleSheet(sheet);
+      app.setPalette(palette);
+      QCoreApplication::processEvents();
+    }
     checkReadout(eyeGraph,QStringLiteral("Vth "));
     auto staticRenders=[&]{return eyeGraph->property("eyeStaticRenderCount").toULongLong();};
     auto paintCount=[&]{return eyeGraph->property("eyePaintCount").toULongLong();};
@@ -1400,6 +1477,25 @@ int main(int argc, char **argv) {
           visibleAxes(waveform,1)==eyeFull &&
           visibleAxes(response,2)==responseAxes,
           "Multi-view numerical axes differ from single-view");
+    {
+      using namespace sparamview::theme;
+      const auto original=ThemeManager::current();
+      const auto palette=app.palette();
+      const auto sheet=app.styleSheet();
+      // Queue a Navy raster, then change theme before delivering its completion.
+      ThemeManager::apply(app,Id::Navy);
+      (void)response->grab();
+      ThemeManager::apply(app,Id::Forest);
+      (void)response->grab();
+      check(pumpUntil([&]{return response->property("eyeLiveRasterReady").toBool();},10000) &&
+            response->grab().toImage().pixelColor(0,0)==ThemeManager::colors(Id::Forest).canvas &&
+            visibleAxes(response,2)==responseAxes && metrics->text()==metricsBeforeMulti,
+            "Eye worker published obsolete theme or changed results");
+      ThemeManager::apply(app,original);
+      app.setStyleSheet(sheet);
+      app.setPalette(palette);
+      QCoreApplication::processEvents();
+    }
     QImage multiImage(multiPngPath);
     check(!multiImage.isNull() && multiImage.width()==1200 && multiImage.height()>=1476 &&
           multiImage.text("PlotView")=="3" &&
