@@ -5,6 +5,7 @@
 #include "../../protected_save_file.hpp"
 #include "gui/analysis/analysis_windows.hpp"
 #include "plot_axis.hpp"
+#include "eye_raster.hpp"
 #include "../theme_manager.hpp"
 #include <QStyle>
 #include "../../plot_readout.hpp"
@@ -574,15 +575,11 @@ private:
   int panel_=0;
 };
 
-struct EyePlotSnapshot {
-  std::shared_ptr<const si::channel::EyeData> data;
-  QFont font;
-  QPalette palette;
-  int view=0;
-  double threshold=0,zoom=1,shift=0;
-  QString title,warning,emptyText,relativeText,axisText;
-};
-// Shared renderer: immutable analysis data, palette, font and translated labels
+using detail::EyePlotSnapshot;
+using detail::EyeLiveKey;
+using detail::EyeLiveRaster;
+using sparamview::theme::ThemeManager;
+// Shared renderer: immutable analysis data, colors, font and translated labels
 // are captured before worker dispatch. The optional axes callback is supplied
 // only by the live widget; export workers paint a QImage without GUI objects.
 // Bounds include full-resolution data; zoom and shift affect the displayed
@@ -590,17 +587,19 @@ struct EyePlotSnapshot {
 void drawEyeStaticPlot(QPainter &p, const EyePlotSnapshot &snapshot, const QSize &size,
                        const std::function<void(int,double,double,double,double)> &axes={}) {
     const auto &data_=snapshot.data;
-    const auto &palette=snapshot.palette;
+    const auto &colors=snapshot.colors;
     const auto view_=snapshot.view;
     const auto thresholdV_=snapshot.threshold;
     const auto zoom_=snapshot.zoom, shift_=snapshot.shift;
-    p.fillRect(QRect(QPoint(0,0),size),palette.base());
+    p.fillRect(QRect(QPoint(0,0),size),colors.canvas);
     p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(palette.text().color());
+    p.setPen(colors.ink);
     const QString &title=snapshot.title;
     p.drawText(QRectF(8,1,size.width()-16,20),Qt::AlignCenter,title);
     const auto &warning=snapshot.warning;
+    p.setPen(colors.warning);
     p.drawText(QRectF(4,21,size.width()-8,19),Qt::AlignCenter,p.fontMetrics().elidedText(warning,Qt::ElideRight,std::max(0,size.width()-8)));
+    p.setPen(colors.ink);
     if(!data_) {
       p.drawText(QRect(QPoint(0,0),size),Qt::AlignCenter,snapshot.emptyText);
       return;
@@ -627,8 +626,8 @@ void drawEyeStaticPlot(QPainter &p, const EyePlotSnapshot &snapshot, const QSize
     }
     if(!bounds.pad(0.10,false,false,view_==2?0.0:0.001)) return;
     const double low=bounds.low,high=bounds.high;
-    p.setPen(palette.mid().color());p.drawRect(area);
-    p.setPen(palette.text().color());
+    p.setPen(colors.edge);p.drawRect(area);
+    p.setPen(colors.ink);
     p.drawText(QRectF(2,area.top(),69,20),Qt::AlignRight,QString::number(high,'g',6));
     p.drawText(QRectF(2,area.bottom()-20,69,20),Qt::AlignRight,QString::number(low,'g',6));
     p.drawText(QRectF(4,32,70,16),Qt::AlignRight,
@@ -673,25 +672,30 @@ void drawEyeStaticPlot(QPainter &p, const EyePlotSnapshot &snapshot, const QSize
     if(view_==0) {
       if(d.overlayPhaseUI.size()>1) {
         const double step=d.overlayPhaseUI[1]-d.overlayPhaseUI[0];
-        for(const auto &v:d.overlayV)series(v,step,1000,QColor(38,126,197,95));
+        auto overlay=colors.trace(3);
+        if(d.overlayV.size()>1) overlay.setAlpha(95);
+        for(const auto &v:d.overlayV)series(v,step,1000,overlay);
       }
-      p.setPen(QPen(QColor("#c75b44"),1.5,Qt::DashLine));
-      p.drawLine(QPointF(area.left(),yp(thresholdV_*1000)),
-                 QPointF(area.right(),yp(thresholdV_*1000)));
-      p.setPen(QPen(QColor("#128b76"),1.2,Qt::DashLine));
+      const auto guide=[&](QLineF line,const QColor &color,qreal width,Qt::PenStyle style) {
+        p.setPen(QPen(colors.canvas,width+2,Qt::SolidLine));
+        p.drawLine(line);
+        p.setPen(QPen(color,width,style));
+        p.drawLine(line);
+      };
       for(double y:{d.minimumHighV,d.maximumLowV})
-        p.drawLine(QPointF(area.left(),yp(y*1000)),QPointF(area.right(),yp(y*1000)));
+        guide({area.left(),yp(y*1000),area.right(),yp(y*1000)},colors.trace(0),1.5,Qt::DashLine);
+      const double thresholdY=yp(thresholdV_*1000);
+      guide({area.left(),thresholdY,area.right(),thresholdY},colors.ng,1.5,Qt::DashDotLine);
       if(d.samplingPhaseThresholdOpen) {
-        p.setPen(QPen(QColor("#aa6b24"),1.4,Qt::DashLine));
         for(double x:{d.samplingPhaseUI,d.samplingPhaseUI+1.0})
-          p.drawLine(QPointF(xp(x),area.top()),QPointF(xp(x),area.bottom()));
+          guide({xp(x),area.top(),xp(x),area.bottom()},colors.warning,1.5,Qt::DotLine);
       }
     } else if(view_==1) {
-      series(d.transmittedV,d.timeStepSeconds*1e12,1000,QColor("#d47a24"));
-      series(d.receivedV,d.timeStepSeconds*1e12,1000,QColor("#246cad"));
+      series(d.transmittedV,d.timeStepSeconds*1e12,1000,colors.trace(2));
+      series(d.receivedV,d.timeStepSeconds*1e12,1000,colors.trace(3));
     } else {
-      series(d.impulse.values,d.timeStepSeconds*1e12,1,QColor("#246cad"));
-      series(d.unitPulse.values,d.timeStepSeconds*1e12,1,QColor("#d47a24"));
+      series(d.impulse.values,d.timeStepSeconds*1e12,1,colors.trace(3));
+      series(d.unitPulse.values,d.timeStepSeconds*1e12,1,colors.trace(2));
     }
     p.restore();
   }
@@ -731,7 +735,7 @@ QImage renderEyePanel(const EyePanelSnapshot &snapshot, const ExportJob &job, Ey
     stage.restart();
     QImage panel(width,panelHeight,QImage::Format_ARGB32_Premultiplied);
     if(panel.isNull())return {};
-    panel.fill(plot.palette.base().color());
+    panel.fill(plot.colors.canvas);
     QPainter plotPainter(&panel);
     plotPainter.setFont(plot.font);
     timing.allocation+=stage.nsecsElapsed();stage.restart();
@@ -748,25 +752,6 @@ QImage renderEyePanel(const EyePanelSnapshot &snapshot, const ExportJob &job, Ey
 // Multi-view paints, including FFT 8192, can occupy the GUI event loop while
 // an export worker is running. Use the identical raster renderer and retain
 // just one in-flight request per widget; never publish an obsolete raster.
-struct EyeLiveKey {
-  QSize logicalSize;
-  qreal dpr=1;
-  EyePlotSnapshot plot;
-  bool operator==(const EyeLiveKey &o) const {
-    return logicalSize==o.logicalSize && dpr==o.dpr && plot.data==o.plot.data &&
-      plot.font==o.plot.font && plot.palette.cacheKey()==o.plot.palette.cacheKey() &&
-      plot.view==o.plot.view && plot.threshold==o.plot.threshold &&
-      plot.zoom==o.plot.zoom && plot.shift==o.plot.shift &&
-      plot.title==o.plot.title && plot.warning==o.plot.warning &&
-      plot.emptyText==o.plot.emptyText && plot.relativeText==o.plot.relativeText &&
-      plot.axisText==o.plot.axisText;
-  }
-};
-struct EyeLiveRaster {
-  QImage image;
-  std::array<double,4> axes{};
-  bool axesValid=false;
-};
 class EyePlotWidget final : public QWidget {
 public:
   explicit EyePlotWidget(QThreadPool *previewPool,QWidget *parent=nullptr) : QWidget(parent),previewPool_(previewPool) {
@@ -790,7 +775,7 @@ public:
   void releaseLayer() { staticLayer_=QPixmap(); invalidateLive(); }
   // Capture only implicitly shared value types and immutable numerical data.
   EyePlotSnapshot snapshot() const {
-    return {data_,font(),palette(),view_,thresholdV_,zoom_,shift_,
+    return {data_,font(),ThemeManager::colors(ThemeManager::current()),view_,thresholdV_,zoom_,shift_,
       sparamview::ui_language::textFor(this,view_==0?QStringLiteral("Eye overlay (2 UI)"):
         view_==1?QStringLiteral("TX / RX waveform"):QStringLiteral("Impulse / Unit pulse")),
       sparamview::ui_language::textFor(this,QStringLiteral("Simulated Channel Eye — Not Measured / Not PHY Compliance")),
@@ -844,9 +829,10 @@ protected:
   void paintEvent(QPaintEvent *) override {
     QPainter p(this);
     // One bounded, per-widget backing layer. Cursor-only paints reuse it;
-    // zoom, pan, data, size, DPR, palette, font and language changes rebuild.
+    // zoom, pan, data, size, DPR, theme, font and language changes rebuild.
     const qreal dpr=devicePixelRatioF();
-    const QSize pixels(qCeil(width()*dpr),qCeil(height()*dpr));
+    const QSize pixels=detail::eyePixels(size(),dpr);
+    const auto themeId=ThemeManager::current();
     const QString language=sparamview::ui_language::code(sparamview::ui_language::current(this));
     const bool cacheable=data_ && !pixels.isEmpty() &&
         qint64(pixels.width())*pixels.height()<=(multi_?5:16)*1024*1024;
@@ -861,17 +847,17 @@ protected:
       if(staticLayer_.isNull() || staticLayer_.size()!=pixels ||
          !si::exactValue(staticLayer_.devicePixelRatio(), dpr) || cachedLogicalSize_!=size() ||
          !si::exactValue(cachedZoom_, zoom_) || !si::exactValue(cachedShift_, shift_) ||
-         cachedPalette_!=palette().cacheKey() || cachedFont_!=p.font() ||
+         cachedTheme_!=themeId || cachedFont_!=p.font() ||
          cachedLanguage_!=language) {
         staticLayer_=QPixmap(pixels);
         if(!staticLayer_.isNull()) {
           staticLayer_.setDevicePixelRatio(dpr);
-          staticLayer_.fill(palette().base().color());
+          staticLayer_.fill(ThemeManager::colors(themeId).canvas);
           QPainter layerPainter(&staticLayer_);
           layerPainter.setFont(p.font());
           drawStaticPlot(layerPainter);
           cachedLogicalSize_=size();cachedZoom_=zoom_;cachedShift_=shift_;
-          cachedPalette_=palette().cacheKey();cachedFont_=p.font();
+          cachedTheme_=themeId;cachedFont_=p.font();
           cachedLanguage_=language;
           setProperty("eyeStaticRenderCount",++staticRenderCount_);
         }
@@ -886,8 +872,9 @@ protected:
       const QRectF area(75,48,std::max(50,width()-100),std::max(50,height()-100));
       p.save();p.setClipRect(area);
       const double xx=area.left()+cursor_*area.width();
+      const auto colors=ThemeManager::colors(themeId);
       sparamview::drawCursorGuide(p, QLineF(xx, area.top(), xx, area.bottom()),
-                                  palette().text().color(), palette().base().color());
+                                  colors.ink, colors.canvas);
       p.restore();
     }
     setProperty("eyePaintCount",++paintCount_);
@@ -956,8 +943,8 @@ private:
     if(liveKey_ || !liveRaster_.image.isNull()) invalidateLive();
     clearPaintedAxes(this);
     setProperty("eyeLiveRasterReady",false);
-    p.fillRect(rect(),palette().base());
-    p.setPen(palette().text().color());
+    p.fillRect(rect(),key.plot.colors.canvas);
+    p.setPen(key.plot.colors.ink);
     p.drawText(rect(),Qt::AlignCenter,sparamview::ui_language::textFor(this,QStringLiteral("Calculation running")));
     if(liveWatcher_ || !previewPool_)return;
     auto *watcher=new QFutureWatcher<EyeLiveRaster>(this);
@@ -978,22 +965,7 @@ private:
     });
     try {
       watcher->setFuture(QtConcurrent::run(previewPool_.data(),[key] {
-        EyeLiveRaster result;
-        const QSize pixels(qCeil(key.logicalSize.width()*key.dpr),
-                           qCeil(key.logicalSize.height()*key.dpr));
-        result.image=QImage(pixels,QImage::Format_ARGB32_Premultiplied);
-        if(result.image.isNull())return result;
-        result.image.setDevicePixelRatio(key.dpr);
-        result.image.fill(key.plot.palette.base().color());
-        QPainter rasterPainter(&result.image);
-        rasterPainter.setFont(key.plot.font);
-        drawEyeStaticPlot(rasterPainter,key.plot,key.logicalSize,
-          [&result](int,double x0,double x1,double y0,double y1) {
-            result.axes={x0,x1,y0,y1};
-            result.axesValid=true;
-          });
-        rasterPainter.end();
-        return result;
+        return detail::renderEyeRaster(key);
       }));
     } catch(...) {
       liveWatcher_=nullptr;
@@ -1008,7 +980,7 @@ private:
   QPixmap staticLayer_;
   QSize cachedLogicalSize_;
   double cachedZoom_=0,cachedShift_=0;
-  qint64 cachedPalette_=0;
+  sparamview::theme::Id cachedTheme_=sparamview::theme::Id::Light;
   QFont cachedFont_;
   QString cachedLanguage_;
   quint64 staticRenderCount_=0,paintCount_=0;
@@ -1056,7 +1028,7 @@ public:
   }
   EyePanelSnapshot snapshot() const {
     return {{primary_->snapshot(),waveform_->snapshot(),response_->snapshot()},
-            palette().base().color(),multi_?3:1};
+            ThemeManager::colors(ThemeManager::current()).canvas,multi_?3:1};
   }
 
 protected:
@@ -3260,7 +3232,7 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
   QElapsedTimer capture;capture.start();
   const auto &d=*eyeResult_;
   const auto panel=static_cast<EyePlotPanel *>(eyeGraph_)->snapshot();
-  const auto background=palette().base().color(), foreground=palette().text().color();
+  const auto background=panel.background, foreground=panel.plots[0].colors.ink;
   const auto paths=context_.protectedPaths;
   const auto destination=QFileInfo(name).absoluteFilePath();
   // Resolve all GUI language and provenance values at acceptance.
@@ -3599,5 +3571,22 @@ AnalysisWindow *AnalysisWindowManager::openWindow(Feature feature) {
   window->raise();
   window->activateWindow();
   return window;
+}
+detail::EyeLiveRaster detail::renderEyeRaster(const EyeLiveKey &key) {
+  EyeLiveRaster result;
+  const QSize pixels=eyePixels(key.logicalSize,key.dpr);
+  result.image=QImage(pixels,QImage::Format_ARGB32_Premultiplied);
+  if(result.image.isNull())return result;
+  result.image.setDevicePixelRatio(key.dpr);
+  result.image.fill(key.plot.colors.canvas);
+  QPainter rasterPainter(&result.image);
+  rasterPainter.setFont(key.plot.font);
+  drawEyeStaticPlot(rasterPainter,key.plot,key.logicalSize,
+    [&result](int,double x0,double x1,double y0,double y1) {
+      result.axes={x0,x1,y0,y1};
+      result.axesValid=true;
+    });
+  rasterPainter.end();
+  return result;
 }
 } // namespace si::gui
