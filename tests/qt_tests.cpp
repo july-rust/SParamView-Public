@@ -41,6 +41,8 @@ static QImage plotRaster(const PlotSnapshot &snapshot,
 // Verify electrical display conventions separately from the analysis engine.
 static void testTdrHeatThemes(QApplication &app) {
   using namespace sparamview::theme;
+  // Center time zero and 50 Ω in the viewport. The ±10% boundaries
+  // then lie exactly one quarter of the plot height from each edge.
   PlotSnapshot tdr;
   tdr.metric = si::Metric::TDR;
   tdr.settings.tdrLimitEnabled = true;
@@ -57,6 +59,7 @@ static void testTdrHeatThemes(QApplication &app) {
   trace.plotX = {0, 1e-9};
   trace.plotY = {50, 50};
   tdr.curves = {trace};
+  // Leave limits enabled to test that ρ suppresses the impedance band.
   auto rho = tdr;
   rho.settings.tdrReflection = true;
   rho.viewBottom = -1;
@@ -90,6 +93,8 @@ static void testTdrHeatThemes(QApplication &app) {
     const auto colors = ThemeManager::colors(id);
     const auto image = plotRaster(tdr, colors);
     const auto box = graphArea(QRectF(0, 0, 1200, 778), tdr);
+    // Use narrow strips inside the doubled plot, excluding tick labels
+    // and the legend so their colors cannot satisfy waveform assertions.
     auto band = [&](double fraction) {
       return QRect(200, qRound(2 * (box.top() + fraction * box.height())) - 4, 1700, 8);
     };
@@ -109,6 +114,8 @@ static void testTdrHeatThemes(QApplication &app) {
            "Unsuitable TDR uses warning text");
 
     const auto cells = plotRaster(s, colors);
+    // Four bins span 2166 raster pixels. The 80 px patches are inset
+    // from the borders and cover multiple repeats of each hatch pattern.
     auto sample = [](const QImage &raster, int bin) {
       return raster.copy(300 + 540 * bin, 400, 80, 80);
     };
@@ -130,6 +137,7 @@ static void testTdrHeatThemes(QApplication &app) {
            "IL reverses the RL color scale");
     expect(heat.grab().toImage().pixelColor(3, 3) == colors.canvas,
            "Live heatmap follows theme");
+    // Moving across the four bin centers should update only the overlay.
     const auto count = heat.graphRenderCount();
     const auto area = graphArea(heat.rect(), s);
     int bin = 0;
