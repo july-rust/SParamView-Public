@@ -4,6 +4,8 @@
 #include "../../src/gui/analysis/plot_axis.hpp"
 #include "../gui_responsiveness_03213.hpp"
 #include <QApplication>
+#include "gui/theme_manager.hpp"
+#include <QPixmap>
 #include <QLabel>
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -123,6 +125,44 @@ QVariantList paintedAxes(QWidget *plot,int panel) {
   check(axes[1].toDouble()>axes[0].toDouble() &&
         axes[3].toDouble()>axes[2].toDouble(),"Degenerate painted axis");
   return axes;
+}
+// Exercise the real result widget without submitting another analysis job.
+void checkChannelThemes(QApplication &app,AnalysisWindow *window,QWidget *plot,int panel) {
+  using namespace sparamview::theme;
+  const auto axes=paintedAxes(plot,panel);
+  const auto palette=app.palette();
+  const auto sheet=app.styleSheet();
+  const auto original=ThemeManager::current();
+  const auto *label=window->findChild<QLabel *>("analysisStatus");
+  check(label!=nullptr,"Missing channel status");
+  const auto summary=label->text();
+  for(auto id:{Id::Light,Id::Graphite,Id::Navy,Id::Forest,original}) {
+    ThemeManager::apply(app,id);
+    const auto colors=ThemeManager::colors(id);
+    const auto image=plot->grab().toImage();
+    check(!image.isNull() && image.pixelColor(0,0)==colors.canvas,
+          "Channel graph canvas did not follow theme");
+    check(paintedAxes(plot,panel)==axes && label->text()==summary,
+          "Changing theme changed channel axes or results");
+    // The exact-fit ILD fixture can cover the entire raw trace.
+    // Inspect the fitted curve or the RMS total, allowing antialiasing.
+    const auto target=panel==0 ? colors.trace(2) : colors.ink;
+    bool found=false;
+    const int margin=int(24*image.devicePixelRatio());
+    for(int y=margin;y<image.height()-margin && !found;++y)
+      for(int x=image.width()/3;x<2*image.width()/3;++x) {
+        const auto pixel=image.pixelColor(x,y);
+        if(std::abs(pixel.red()-target.red())<16 &&
+           std::abs(pixel.green()-target.green())<16 &&
+           std::abs(pixel.blue()-target.blue())<16) {
+          found=true;
+          break;
+        }
+      }
+    check(found,"Missing themed fit or RMS total");
+  }
+  app.setStyleSheet(sheet);
+  app.setPalette(palette);
 }
 void checkReadout(QWidget *plot,const QString &expected) {
   const auto move=[plot](QPoint pos) {
@@ -576,6 +616,7 @@ int main(int argc, char **argv) {
     auto *ildPlot=ild->findChild<QWidget *>("ildResultGraph");
     check(ildStart && ildStop && ildPlot,"Missing ILD manual scale controls");
     const auto ildFullAxes=paintedAxes(ildPlot,0);
+    checkChannelThemes(app,ild,ildPlot,0);
     checkReadout(ildPlot,QStringLiteral("ILD "));
     checkBand(ildFullAxes,0,16e9);
     ildStart->setValue(4);ildStop->setValue(12);
@@ -945,6 +986,7 @@ int main(int argc, char **argv) {
     auto *icnPlot=icn->findChild<QWidget *>("icnResultGraph");
     check(icnStart && icnStop && icnPlot,"Missing ICN manual scale controls");
     const auto icnFull=paintedAxes(icnPlot,2);
+    checkChannelThemes(app,icn,icnPlot,2);
     checkReadout(icnPlot,QStringLiteral("RMS "));
     checkBand(icnFull,0,8e9);
     icnStart->setValue(1);icnStop->setValue(4);

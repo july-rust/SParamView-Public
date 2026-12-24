@@ -157,7 +157,7 @@ if(SI_BUILD_GUI)
   add_library(si_analysis_gui src/gui/analysis/analysis_windows.cpp)
   target_include_directories(si_analysis_gui PUBLIC src)
   target_link_libraries(si_analysis_gui PUBLIC si_channel_analysis Qt6::Widgets Qt6::Concurrent)
-  add_executable(si_channel_gui_tests tests/channel_analysis/channel_gui_tests.cpp)
+  add_executable(si_channel_gui_tests tests/channel_analysis/channel_gui_tests.cpp src/theme.cpp assets/checkbox.qrc)
   target_link_libraries(si_channel_gui_tests PRIVATE si_analysis_gui Qt6::Widgets)
   target_compile_definitions(si_channel_gui_tests PRIVATE
     SI_GUI_TEST_CMAKE_VERSION="${PROJECT_VERSION}")

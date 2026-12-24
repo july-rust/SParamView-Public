@@ -201,7 +201,8 @@ QWidget { %1font-size:12px; color:@ink; }
 QMainWindow,QDialog { background:@window; }
 QScrollArea#analysisSettingsPanel,QScrollArea#importDialogScroll { background:@window; }
 QLabel#plotReadout { background:@bubble; color:@bubbleText; border:1px solid @bubbleEdge; border-radius:4px; }
-QLabel#mappingWarning { color:@warning; }
+QLabel#analysisStatus[resultTone="error"] { color:@error; }
+QLabel#analysisStatus[resultTone="warning"],QLabel#mappingWarning { color:@warning; }
 QMessageBox QLabel { color:@ink; }
 QDialog QPushButton:default,QDialog QPushButton:enabled:focus { border-color:@accent; }
 QWidget#analysisMetricSegment { background:@window; border:1px solid @divider; border-radius:4px; }
@@ -269,6 +270,7 @@ QToolTip { background:@base; color:@ink; border:1px solid @edge; padding:5px; }
       .replace("@base", colors.base.name())
       .replace("@accent", colors.accent.name())
       .replace("@onAccent", colors.onAccent.name())
+      .replace("@error", colors.ng.name())
       .replace("@warning", colors.warning.name())
       .replace("@muted", colors.muted.name())
       .replace("@divider", colors.divider.name())

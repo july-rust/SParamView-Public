@@ -5,6 +5,8 @@
 #include "../../protected_save_file.hpp"
 #include "gui/analysis/analysis_windows.hpp"
 #include "plot_axis.hpp"
+#include "../theme_manager.hpp"
+#include <QStyle>
 #include "../../plot_readout.hpp"
 #include <algorithm>
 #include <array>
@@ -284,11 +286,13 @@ protected:
     } else QWidget::mouseDoubleClickEvent(e);
   }
   void paintEvent(QPaintEvent *) override {
+    using sparamview::theme::ThemeManager;
+    const auto colors=ThemeManager::colors(ThemeManager::current());
     QPainter p(this);
-    p.fillRect(rect(), palette().base());
+    p.fillRect(rect(), colors.canvas);
     p.setRenderHint(QPainter::Antialiasing);
     if (!data_ || data_->frequencyHz.size() < 2) {
-      p.setPen(palette().text().color());
+      p.setPen(colors.ink);
       p.drawText(rect(), Qt::AlignCenter, sparamview::ui_language::textFor(this,QStringLiteral("Run ILD to display measured/fitted IL and deviation.")));
       return;
     }
@@ -330,9 +334,9 @@ protected:
       else if(!bounds.pad(0.08,panel==1,false,0.05)) continue;
       const double low=bounds.low,high=bounds.high;
       recordPaintedAxes(this,panel,f0,f1,low,high);
-      p.setPen(QPen(palette().mid().color(),1));
+      p.setPen(QPen(colors.edge,1));
       p.drawRect(area);
-      p.setPen(palette().text().color());
+      p.setPen(colors.ink);
       p.drawText(QRectF(4,area.top(),padX-10,20), Qt::AlignRight,
         QString::number(high,'g',4));
       p.drawText(QRectF(4,area.bottom()-20,padX-10,20),Qt::AlignRight,
@@ -371,35 +375,35 @@ protected:
       };
       if(panel==1) {
         const double zero=area.bottom()-(0.0-low)/(high-low)*area.height();
-        p.setPen(QPen(palette().mid().color(),1,Qt::DashLine));
+        p.setPen(QPen(colors.muted,1,Qt::DashLine));
         p.drawLine(QPointF(area.left(),zero),QPointF(area.right(),zero));
         const double fx=d.peakFrequencyHz;
         if(fx>=f0 && fx<=f1) {
           const double x=area.left()+(fx-f0)/(f1-f0)*area.width();
-          p.setPen(QPen(QColor("#c75b44"),1,Qt::DotLine));
+          p.setPen(QPen(colors.ng,1,Qt::DotLine));
           p.drawLine(QPointF(x,area.top()),QPointF(x,area.bottom()));
         }
       }
       if(panel==0) {
-        drawSeries(d.insertionLossDb,QColor("#176eae"));
-        drawSeries(d.fittedLossDb,QColor("#e26c32"));
-      } else drawSeries(d.deviationDb,QColor("#8b4cb8"));
+        drawSeries(d.insertionLossDb,colors.trace(3));
+        drawSeries(d.fittedLossDb,colors.trace(2));
+      } else drawSeries(d.deviationDb,colors.trace(1));
       p.restore();
       if(detailView) {
         // Keep the clipped endpoint conspicuous in both the live plot and PNG.
         const auto notice=sparamview::ui_language::textFor(this,
             QStringLiteral("Detail view: first point outside Y range"));
-        p.setPen(palette().text().color());
+        p.setPen(colors.ng);
         const qreal noticeWidth=std::min(area.width()-10.0,
             qreal(p.fontMetrics().horizontalAdvance(notice)+12));
         const QRectF banner(area.right()-noticeWidth-5,area.top()+4,noticeWidth,22);
-        p.fillRect(banner,palette().base());
+        p.fillRect(banner,colors.canvas);
         p.drawText(banner,Qt::AlignRight|Qt::AlignVCenter,
             p.fontMetrics().elidedText(notice,Qt::ElideRight,int(banner.width())));
         auto mark=[&](double value) {
           if(value>=low && value<=high) return;
           const double y=value>high?area.top()+2:area.bottom()-2;
-          p.setPen(QPen(QColor("#c75b44"),2));
+          p.setPen(QPen(colors.ng,2));
           p.drawLine(QPointF(area.left()+2,y),QPointF(area.left()+11,y));
         };
         mark(y0.front());
@@ -468,11 +472,13 @@ protected:
     readout_.hide();
   }
   void paintEvent(QPaintEvent *) override {
+    using sparamview::theme::ThemeManager;
+    const auto colors=ThemeManager::colors(ThemeManager::current());
     QPainter p(this);
-    p.fillRect(rect(),palette().base());
+    p.fillRect(rect(),colors.canvas);
     p.setRenderHint(QPainter::Antialiasing);
     if(!data_ || data_->frequencyHz.size()<2) {
-      p.setPen(palette().text().color());
+      p.setPen(colors.ink);
       p.drawText(rect(),Qt::AlignCenter,sparamview::ui_language::textFor(this,QStringLiteral(
         "Select NEXT/FEXT aggressors and run the generic ICN model.")));
       return;
@@ -504,9 +510,9 @@ protected:
       if(!bounds.pad(0.08,panel!=0,panel!=0,panel==0?0.05:0.0)) continue;
       const double low=bounds.low,high=bounds.high;
       recordPaintedAxes(this,panel,f0,f1,low,high);
-      p.setPen(QPen(palette().mid().color(),1));
+      p.setPen(QPen(colors.edge,1));
       p.drawRect(area);
-      p.setPen(palette().text().color());
+      p.setPen(colors.ink);
       const QString title=panel==0?sparamview::ui_language::textFor(this,QStringLiteral("Power sum (dB) — zero floor −300 dB"))
         :panel==1?sparamview::ui_language::textFor(this,QStringLiteral("Weighted PSD (mV²/GHz) — lower is better"))
                  :sparamview::ui_language::textFor(this,QStringLiteral("Cumulative RMS (mV) — lower is better"));
@@ -539,20 +545,27 @@ protected:
           else {vertex(maxi);vertex(mini);}
         }
         vertex(n-1);
-        const QColor color=which==0?QColor("#236db6"):
-          which==1?QColor("#d47a24"):
-          panel==2 && which==2?palette().text().color():
-          QColor::fromHsv((int(which)-pathOffset)*53%360,180,180);
-        p.setPen(QPen(color,which<pathOffset?1.8:1.15));
+        // PSD and RMS use different offsets but share contribution order.
+        const bool individual=which>=pathOffset;
+        const auto color=individual ? colors.trace(size_t(which-pathOffset)) :
+            which==0 ? colors.trace(3) : which==1 ? colors.trace(2) : colors.ink;
+        // Paths can reuse NEXT/FEXT colors and coincide with a sum.
+        p.setPen(QPen(color,individual?1.15:1.8,individual?Qt::DashLine:Qt::SolidLine));
         p.drawPath(path);
       }
       p.restore();
       // Compact legend that remains in the exported plot.
       const QString legend=panel==2?sparamview::ui_language::textFor(this,QStringLiteral("NEXT (blue)  |  FEXT (orange)  |  Total (foreground)")):
         sparamview::ui_language::textFor(this,QStringLiteral("NEXT (blue)  |  FEXT (orange)"));
-      p.setPen(palette().text().color());
-      if(area.width()>470)
-        p.drawText(QRectF(area.left(),area.bottom()+3,area.width(),18),Qt::AlignHCenter,legend);
+      p.setPen(colors.ink);
+      // Reserve both frequency labels even at compact window sizes.
+      const auto metrics=p.fontMetrics();
+      const int inset=8+std::max(metrics.horizontalAdvance(QString::number(f0/1e9,'g',5)+" GHz"),
+                                 metrics.horizontalAdvance(QString::number(f1/1e9,'g',5)+" GHz"));
+      const auto compact=panel==2 ? QStringLiteral("NEXT | FEXT | Σ") : QStringLiteral("NEXT | FEXT");
+      const auto &caption=metrics.horizontalAdvance(legend)<=area.width()-2*inset ? legend : compact;
+      if(metrics.horizontalAdvance(caption)<=area.width()-2*inset)
+        p.drawText(QRectF(area.left(),area.bottom()+3,area.width(),18),Qt::AlignHCenter,caption);
     }
   }
 private:
@@ -1797,6 +1810,18 @@ void AnalysisWindow::fitToScreen(QScreen *screen) {
 }
 void AnalysisWindow::setStatus(si::channel::Status status, const QString &details) {
   status_ = status;
+  if(feature_==Feature::Ild || feature_==Feature::Icn) {
+    using si::channel::Status;
+    const QString tone=status==Status::Warning ? QStringLiteral("warning") :
+        (status==Status::Error || status==Status::InvalidSource) ? QStringLiteral("error") :
+        QStringLiteral("normal");
+    if(statusLabel_->property("resultTone").toString()!=tone) {
+      statusLabel_->setProperty("resultTone",tone);
+      statusLabel_->style()->unpolish(statusLabel_);
+      statusLabel_->style()->polish(statusLabel_);
+      statusLabel_->update();
+    }
+  }
   // Even a preflight failure before worker submission retires the old result.
   // A diagnostic status cannot coexist with an exportable normal plot.
   if (status != si::channel::Status::Valid && status != si::channel::Status::Warning) {
