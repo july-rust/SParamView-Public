@@ -1508,19 +1508,39 @@ int main(int argc, char **argv) {
       // Queue a Navy raster, then change theme before delivering its completion.
       ThemeManager::apply(app,Id::Navy);
       (void)response->grab();
+      // Exercise theme changes independently of the timed view-change test.
+      QMenu viewMenu;
+      ThemeManager::installMenu(viewMenu);
+      auto *pngOption=viewMenu.findChild<QAction *>("pngFollowScreen");
+      check(pngOption && !pngOption->isChecked(),"Eye PNG option default");
+      const auto frozenPath=ildDir.filePath("eye-frozen-theme.png");
+      auto saved=std::make_shared<std::optional<ExportOutcome>>();
+      pngOption->trigger();
+      check(eyeAnalysisWindow->startEyePngExport(frozenPath,[saved](const ExportOutcome &o){*saved=o;}),
+            "Eye themed export rejected");
+      pngOption->trigger();
       ThemeManager::apply(app,Id::Forest);
       (void)response->grab();
       check(pumpUntil([&]{return response->property("eyeLiveRasterReady").toBool();},10000) &&
             response->grab().toImage().pixelColor(0,0)==ThemeManager::colors(Id::Forest).canvas &&
             visibleAxes(response,2)==responseAxes && metrics->text()==metricsBeforeMulti,
             "Eye worker published obsolete theme or changed results");
+      check(pumpUntil([&]{return saved->has_value();},15000) && (*saved)->status==ExportStatus::Saved,
+            "Eye themed save failed");
+      const QImage frozenPng(frozenPath);
+      const auto navy=ThemeManager::colors(Id::Navy).canvas;
+      check(!frozenPng.isNull() && frozenPng.pixelColor(0,0)==navy &&
+            frozenPng.pixelColor(0,421)==navy && frozenPng.pixelColor(0,850)==navy &&
+            frozenPng.pixelColor(0,frozenPng.height()-1)==navy &&
+            frozenPng.text("PlotView")=="3" && frozenPng.text("SourceSHA256")==eyeImage.text("SourceSHA256") &&
+            ThemeManager::current()==Id::Forest,"Mixed Eye panel, gap, footer or provenance");
       ThemeManager::apply(app,original);
       app.setStyleSheet(sheet);
       app.setPalette(palette);
       QCoreApplication::processEvents();
     }
     QImage multiImage(multiPngPath);
-    check(!multiImage.isNull() && multiImage.width()==1200 && multiImage.height()>=1476 &&
+    check(!multiImage.isNull() && multiImage.pixelColor(0,0)==Qt::white && multiImage.width()==1200 && multiImage.height()>=1476 &&
           multiImage.text("PlotView")=="3" &&
           multiImage.text("SourceSHA256")==eyeImage.text("SourceSHA256"),
           "Multi-view export lost plot mode or source identity");
@@ -1551,36 +1571,16 @@ int main(int argc, char **argv) {
     {
       const auto snapshotPath=ildDir.filePath("eye-async-snapshot.png");
       std::optional<ExportOutcome> completed;
-      using namespace sparamview::theme;
-      const auto originalTheme=ThemeManager::current();
-      const auto originalPalette=app.palette();
-      const auto originalSheet=app.styleSheet();
-      QMenu viewMenu;
-      ThemeManager::installMenu(viewMenu);
-      auto *pngOption=viewMenu.findChild<QAction *>("pngFollowScreen");
-      check(pngOption && multiImage.pixelColor(0,0)==Qt::white,"Eye default report canvas");
-      ThemeManager::apply(app,Id::Navy);
-      pngOption->trigger();
       gui03213::Sample sample("eye_png_snapshot_change");
       check(eyeAnalysisWindow->startEyePngExport(snapshotPath,[&](const ExportOutcome &o){completed=o;}),
             "032_15 snapshot request rejected");
       check(!eyeAnalysisWindow->startEyePngExport(ildDir.filePath("eye-duplicate.png"),[](const ExportOutcome &){}),
             "032_15 duplicate accepted");
-      pngOption->trigger();
-      ThemeManager::apply(app,Id::Forest);
       eyeView->setCurrentIndex(0);
       check(pumpUntil([&]{return completed.has_value();},15000) && completed->status==ExportStatus::Saved,
             "032_15 snapshot save failed");
       sample.finish();
       QImage snapshotImage(snapshotPath);
-      const auto navy=ThemeManager::colors(Id::Navy).canvas;
-      check(!snapshotImage.isNull() && snapshotImage.pixelColor(0,0)==navy &&
-            snapshotImage.pixelColor(0,421)==navy && snapshotImage.pixelColor(0,850)==navy &&
-            snapshotImage.pixelColor(0,snapshotImage.height()-1)==navy &&
-            ThemeManager::current()==Id::Forest,"Mixed Eye panel, gap or footer palette");
-      ThemeManager::apply(app,originalTheme);
-      app.setStyleSheet(originalSheet);
-      app.setPalette(originalPalette);
       check(!snapshotImage.isNull() && snapshotImage.text("PlotView")=="3" &&
             snapshotImage.text("SourceSHA256")==multiImage.text("SourceSHA256"),"032_15 snapshot mixed with new view");
       eyeView->setCurrentIndex(3);
