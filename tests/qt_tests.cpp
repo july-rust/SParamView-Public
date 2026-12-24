@@ -28,7 +28,7 @@ static int themePixels(const QImage &image, const QColor &color) {
 }
 
 // Render at 2x so even a 1.7 px line has opaque interior pixels.
-static QImage frequencyRaster(const PlotSnapshot &snapshot,
+static QImage plotRaster(const PlotSnapshot &snapshot,
                               const sparamview::theme::Colors &colors) {
   QImage image(2400, 1556, QImage::Format_RGB32);
   QPainter painter(&image);
@@ -36,6 +36,114 @@ static QImage frequencyRaster(const PlotSnapshot &snapshot,
   paintGraph(painter, QRectF(0, 0, 1200, 778), snapshot, true, &colors);
   painter.end();
   return image;
+}
+
+// Verify electrical display conventions separately from the analysis engine.
+static void testTdrHeatThemes(QApplication &app) {
+  using namespace sparamview::theme;
+  PlotSnapshot tdr;
+  tdr.metric = si::Metric::TDR;
+  tdr.settings.tdrLimitEnabled = true;
+  tdr.settings.tolerancePercent = 10;
+  tdr.viewStart = -1e-9;
+  tdr.viewStop = 1e-9;
+  tdr.viewBottom = 40;
+  tdr.viewTop = 60;
+  si::Result trace;
+  trace.metric = tdr.metric;
+  trace.start = 0;
+  trace.stop = 1e-9;
+  trace.targetOhm = 50;
+  trace.plotX = {0, 1e-9};
+  trace.plotY = {50, 50};
+  tdr.curves = {trace};
+  auto rho = tdr;
+  rho.settings.tdrReflection = true;
+  rho.viewBottom = -1;
+  rho.viewTop = 1;
+  rho.curves.front().plotY = {0, 0};
+  auto unavailable = tdr;
+  unavailable.curves.front().quality = "UNSUITABLE";
+  unavailable.curves.front().plotX.clear();
+  unavailable.curves.front().plotY.clear();
+
+  PlotWidget heat;
+  heat.resize(1200, 778);
+  auto &s = heat.snapshot;
+  s.heatmap = s.margin = true;
+  si::Result row;
+  row.start = 0;
+  row.stop = 4e9;
+  row.channel = "A";
+  row.heatMargin = {-1, 0, 10, si::NaN};
+  row.heatRaw = {-20, -10, 0, si::NaN};
+  s.curves = {row};
+  QString cursor;
+  heat.cursorChanged = [&](const QString &text) { cursor = text; };
+  heat.show();
+  app.processEvents();
+  const auto report = graphImage(s, QSize(1200, 700));
+  const auto wave = graphImage(tdr, QSize(1200, 700));
+  for (auto id : {Id::Graphite, Id::Navy, Id::Forest, Id::Light}) {
+    ThemeManager::apply(app, id);
+    app.processEvents();
+    const auto colors = ThemeManager::colors(id);
+    const auto image = plotRaster(tdr, colors);
+    const auto box = graphArea(QRectF(0, 0, 1200, 778), tdr);
+    auto band = [&](double fraction) {
+      return QRect(200, qRound(2 * (box.top() + fraction * box.height())) - 4, 1700, 8);
+    };
+    expect(image.pixelColor(3, 3) == colors.canvas &&
+           themePixels(image.copy(band(.5)), colors.trace(0)) > 300 &&
+           themePixels(image.copy(QRect(qRound(2 * box.center().x()) - 3, 270, 6, 1000)), colors.muted) > 100,
+           "TDR canvas, 50 ohm waveform and time zero");
+    expect(themePixels(image.copy(band(.25)), colors.ng) > 100 &&
+           themePixels(image.copy(band(.75)), colors.ng) > 100,
+           "55 and 45 ohm tolerance lines");
+    const auto reflection = plotRaster(rho, colors);
+    expect(themePixels(reflection.copy(band(.5)), colors.trace(0)) > 300 &&
+           themePixels(reflection.copy(band(.25)), colors.ng) == 0 &&
+           themePixels(reflection.copy(band(.75)), colors.ng) == 0,
+           "Reflection coefficient omits impedance limits");
+    expect(themePixels(plotRaster(unavailable, colors), colors.warning) > 10,
+           "Unsuitable TDR uses warning text");
+
+    const auto cells = plotRaster(s, colors);
+    auto sample = [](const QImage &raster, int bin) {
+      return raster.copy(300 + 540 * bin, 400, 80, 80);
+    };
+    expect(themePixels(sample(cells, 0), colors.ng) > 100 &&
+           themePixels(sample(cells, 0), colors.canvas) > 100 &&
+           themePixels(sample(cells, 3), colors.missing) > 100 &&
+           themePixels(sample(cells, 3), colors.muted) > 100,
+           "Negative margin and missing bins have distinct patterned fills");
+    expect(sample(cells, 1).pixelColor(0, 0).green() == 153 &&
+           sample(cells, 2).pixelColor(0, 0).green() >= 229,
+           "Zero is passing and green increases with margin");
+    auto raw = s;
+    raw.margin = false;
+    const auto rl = plotRaster(raw, colors);
+    raw.metric = si::Metric::IL;
+    const auto il = plotRaster(raw, colors);
+    expect(sample(rl, 0).pixelColor(0, 0).green() > sample(rl, 2).pixelColor(0, 0).green() &&
+           sample(rl, 0) == sample(il, 2) && sample(rl, 2) == sample(il, 0),
+           "IL reverses the RL color scale");
+    expect(heat.grab().toImage().pixelColor(3, 3) == colors.canvas,
+           "Live heatmap follows theme");
+    const auto count = heat.graphRenderCount();
+    const auto area = graphArea(heat.rect(), s);
+    int bin = 0;
+    for (const auto *expected : {"-1.000 dB  NG", "0.000 dB  OK", "+10.000 dB  OK", "N/A"}) {
+      const QPointF pos(area.left() + (bin++ + .5) * area.width() / 4, area.center().y());
+      QMouseEvent move(QEvent::MouseMove, pos, pos, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+      QApplication::sendEvent(&heat, &move);
+      expect(cursor.contains(expected), "Heatmap margin sign, unit and missing readout");
+    }
+    heat.repaint();
+    expect(heat.graphRenderCount() == count, "Heatmap hover reuses its layer");
+    expect(report == graphImage(s, QSize(1200, 700)) && wave == graphImage(tdr, QSize(1200, 700)),
+           "Default heatmap and TDR reports stay unchanged across themes");
+  }
 }
 
 // Exercise real cursor events and a cached plot across live theme changes.
@@ -68,7 +176,7 @@ static void testInteractionThemes(QApplication &app) {
     ThemeManager::apply(app, id);
     app.processEvents();
     const auto colors = ThemeManager::colors(id);
-    const auto image = frequencyRaster(s, colors);
+    const auto image = plotRaster(s, colors);
     const int y = qRound(2 * (box.top() + box.height() / 3));
     expect(image.pixelColor(qRound(2 * box.center().x()), y) == colors.trace(0) &&
            image.pixelColor(qRound(2 * (box.right() - box.width() / 4)),
@@ -154,7 +262,7 @@ static void testFrequencyThemes(QApplication &app) {
       auto sample = s;
       sample.metric = metric;
       for (auto &curve : sample.curves) curve.metric = metric;
-      const auto image = frequencyRaster(sample, colors);
+      const auto image = plotRaster(sample, colors);
       expect(themePixels(image.copy(200, 286, 1600, 4), colors.ng) > 100,
              "Constant and mask limits use the NG color");
       for (int row = 0; row < 14; ++row) {
@@ -179,7 +287,7 @@ static void testFrequencyThemes(QApplication &app) {
       }
       sample.curves[2].aggressorId = "source";
       sample.highlightChannelIds.insert("source");
-      const auto focus = frequencyRaster(sample, colors);
+      const auto focus = plotRaster(sample, colors);
       expect(focus.pixelColor(300, 420) == colors.trace(1) &&
              focus.pixelColor(300, 244) != colors.trace(0) &&
              focus.pixelColor(1990, 216) != colors.trace(0),
@@ -664,6 +772,7 @@ int main(int argc, char **argv) {
     testCommonControls(app);
     testFrequencyThemes(app);
     testInteractionThemes(app);
+    testTdrHeatThemes(app);
     PlotWidget navigation;
     navigation.resize(1200,700);
     navigation.snapshot.metric=si::Metric::TDR;

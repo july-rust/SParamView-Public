@@ -3,7 +3,7 @@
 #include <cmath>
 #include <set>
 #include <map>
-// Original palette for default reports and plots awaiting theme support.
+// Original palette for default reports.
 static QColor legacyTrace(int i) {
   static const char *c[] = {"#008f91", "#7c5ce7", "#ee8652", "#3178c6",
                             "#e05273", "#88942c", "#269c70", "#995ca4",
@@ -359,8 +359,7 @@ static void paintScreenPeak(QPainter &p, const QRectF &box, QPointF point,
 }
 
 void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive,
-                const sparamview::theme::Colors *screen) {
-  const auto *theme = !s.heatmap && s.metric != si::Metric::TDR ? screen : nullptr;
+                const sparamview::theme::Colors *theme) {
   const QColor ink = theme ? theme->ink : QColor("#172e47");
   const QColor muted = theme ? theme->muted : QColor("#64758b");
   const QColor tick = theme ? ink : muted;
@@ -410,7 +409,7 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive,
       std::all_of(s.curves.begin(), s.curves.end(), [](const auto &c) {
         return c.quality == "UNSUITABLE" && c.plotX.empty();
       })) {
-    p.setPen(QColor("#a43f38"));
+    p.setPen(theme ? theme->warning : QColor("#a43f38"));
     p.setFont(QFont(plotFontFamily, 12));
     p.drawText(r.adjusted(40, 110, -40, -35),
                Qt::AlignCenter | Qt::TextWordWrap,
@@ -473,25 +472,25 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive,
         if (b < lo || a > hi)
           continue;
         double v = values[i];
-        QColor fill("#e9eef4");
-        if (!std::isnan(v)) {
-          if (s.margin)
-            fill = v < 0
-                       ? QColor("#d44851")
-                       : QColor::fromRgbF(
-                             0.25f, float(0.60 + 0.30 * std::clamp(v / 10., 0., 1.)), 0.60f);
-          else {
-            double z = std::clamp((v - mn) / (mx - mn), 0., 1.);
-            if (s.metric == si::Metric::IL)
-              z = 1 - z;
-            fill = QColor::fromHsvF(float((1 - z) * 0.48), 0.55f, 0.93f);
-          }
+        const QRectF cell(px(std::max(a, lo)), box.top() + j * rowHeight,
+                          std::max(1., px(std::min(b, hi)) - px(std::max(a, lo))),
+                          rowHeight + .2);
+        // Keep patterns aligned across bins, including subpixel-width cells.
+        if (std::isnan(v)) {
+          p.fillRect(cell, theme ? theme->missing : QColor("#e9eef4"));
+          if (theme) p.fillRect(cell, QBrush(theme->muted, Qt::DiagCrossPattern));
+        } else if (s.margin && v < 0) {
+          p.fillRect(cell, theme ? theme->ng : QColor("#d44851"));
+          if (theme) p.fillRect(cell, QBrush(theme->canvas, Qt::BDiagPattern));
+        } else if (s.margin) {
+          const auto green = float(0.60 + 0.30 * std::clamp(v / 10., 0., 1.));
+          p.fillRect(cell, QColor::fromRgbF(0.25f, green, 0.60f));
+        } else {
+          double z = std::clamp((v - mn) / (mx - mn), 0., 1.);
+          if (s.metric == si::Metric::IL)
+            z = 1 - z;
+          p.fillRect(cell, QColor::fromHsvF(float((1 - z) * 0.48), 0.55f, 0.93f));
         }
-        p.fillRect(
-            QRectF(px(std::max(a, lo)), box.top() + j * rowHeight,
-                   std::max(1., px(std::min(b, hi)) - px(std::max(a, lo))),
-                   rowHeight + .2),
-            fill);
       }
       if (rowHeight >= 12) {
         p.setPen(ink);
@@ -501,11 +500,18 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive,
             Qt::AlignRight | Qt::AlignVCenter, qs(c.channel));
       }
     }
-    p.setPen(muted);
-    p.drawText(QRectF(box.left(), box.bottom() + 38, box.width(), 20),
-               Qt::AlignCenter,
-               s.margin ? plotText(s,"Worst margin per cell • Red = NG • Gray = N/A")
-                        : plotText(s,"Worst value per cell • Teal = better • Red = worse"));
+    if (theme) {
+      // Share one footer with the frequency axis to avoid overlapping labels.
+      unit += "   •   " + (s.margin
+          ? plotText(s,"Worst margin [dB]   / < 0 (NG)   ≥ 0 (OK)   × N/A")
+          : plotText(s,"Worst value [dB]   Teal → Red = Better → Worse   × N/A"));
+    } else {
+      p.setPen(muted);
+      p.drawText(QRectF(box.left(), box.bottom() + 38, box.width(), 20),
+                 Qt::AlignCenter,
+                 s.margin ? plotText(s,"Worst margin per cell • Red = NG • Gray = N/A")
+                          : plotText(s,"Worst value per cell • Teal = better • Red = worse"));
+    }
   } else {
     auto [ymin, ymax] = graphYRange(s);
     const auto &limit = s.settings.limit(s.metric);
@@ -526,7 +532,7 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive,
     p.save();
     p.setClipRect(box);
     if (s.metric == si::Metric::TDR && lo <= 0 && hi >= 0) {
-      p.setPen(QPen(QColor("#8396aa"), 1, Qt::DashLine));
+      p.setPen(QPen(theme ? muted : QColor("#8396aa"), 1, Qt::DashLine));
       p.drawLine(QPointF(px(0), box.top()), QPointF(px(0), box.bottom()));
     }
     auto line = [&](double a, double b, double ya, double yb) {
