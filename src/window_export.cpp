@@ -72,10 +72,13 @@ void MainWindow::savePng() {
                     ".png");
   if (path.isEmpty())
     return;
+  const auto colors = sparamview::theme::ThemeManager::pngColors();
   auto snap = plot->snapshot;
   const auto protectedPaths = protectedOutputPaths();
   task(
-      [path, snap, protectedPaths](si::Control *c) { savePngFile(path, graphImage(snap), c, protectedPaths); },
+      [path, snap, protectedPaths, colors](si::Control *c) {
+        savePngFile(path, graphImage(snap, QSize(2400, 1400), colors ? &*colors : nullptr), c, protectedPaths);
+      },
       [path] { sparamview::preferences::rememberFile(path); });
 }
 void MainWindow::saveCsv() {

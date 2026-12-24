@@ -17,6 +17,7 @@ struct EyePlotSnapshot {
   int view=0;
   double threshold=0,zoom=1,shift=0;
   QString title,warning,emptyText,relativeText,axisText;
+  bool report=false; // Export only, never part of the live cache.
 };
 struct EyeLiveKey {
   QSize logicalSize;

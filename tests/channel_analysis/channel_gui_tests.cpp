@@ -4,6 +4,7 @@
 #include "../../src/gui/analysis/plot_axis.hpp"
 #include "../gui_responsiveness_03213.hpp"
 #include <QApplication>
+#include <QMenu>
 #include "gui/theme_manager.hpp"
 #include "gui/analysis/eye_raster.hpp"
 #include <QPixmap>
@@ -161,6 +162,28 @@ void checkChannelThemes(QApplication &app,AnalysisWindow *window,QWidget *plot,i
         }
       }
     check(found,"Missing themed fit or RMS total");
+    if(id==Id::Navy) {
+      QTemporaryDir out;
+      QMenu view;
+      ThemeManager::installMenu(view);
+      auto *toggle=view.findChild<QAction *>("pngFollowScreen");
+      check(out.isValid() && toggle && !toggle->isChecked(),"Channel PNG default selection");
+      const auto save=[&](const QString &file) {
+        const auto path=out.filePath(file);
+        check(panel==0 ? saveIldPng(window,path) : window->saveIcnPng(path),"Channel PNG write");
+        return QImage(path);
+      };
+      const auto light=save("light.png");
+      toggle->trigger();
+      const auto current=save("current.png");
+      toggle->trigger();
+      check(light.size()==image.size() && current.size()==image.size() &&
+            light.pixelColor(0,0)==Qt::white && current.pixelColor(0,0)==colors.canvas &&
+            light.textKeys()==current.textKeys() && ThemeManager::current()==id &&
+            paintedAxes(plot,panel)==axes,"Channel PNG palette, size, metadata or axes");
+      for(const auto &key:light.textKeys())
+        check(light.text(key)==current.text(key),"Channel PNG provenance changed");
+    }
   }
   app.setStyleSheet(sheet);
   app.setPalette(palette);
@@ -1528,16 +1551,36 @@ int main(int argc, char **argv) {
     {
       const auto snapshotPath=ildDir.filePath("eye-async-snapshot.png");
       std::optional<ExportOutcome> completed;
+      using namespace sparamview::theme;
+      const auto originalTheme=ThemeManager::current();
+      const auto originalPalette=app.palette();
+      const auto originalSheet=app.styleSheet();
+      QMenu viewMenu;
+      ThemeManager::installMenu(viewMenu);
+      auto *pngOption=viewMenu.findChild<QAction *>("pngFollowScreen");
+      check(pngOption && multiImage.pixelColor(0,0)==Qt::white,"Eye default report canvas");
+      ThemeManager::apply(app,Id::Navy);
+      pngOption->trigger();
       gui03213::Sample sample("eye_png_snapshot_change");
       check(eyeAnalysisWindow->startEyePngExport(snapshotPath,[&](const ExportOutcome &o){completed=o;}),
             "032_15 snapshot request rejected");
       check(!eyeAnalysisWindow->startEyePngExport(ildDir.filePath("eye-duplicate.png"),[](const ExportOutcome &){}),
             "032_15 duplicate accepted");
+      pngOption->trigger();
+      ThemeManager::apply(app,Id::Forest);
       eyeView->setCurrentIndex(0);
       check(pumpUntil([&]{return completed.has_value();},15000) && completed->status==ExportStatus::Saved,
             "032_15 snapshot save failed");
       sample.finish();
       QImage snapshotImage(snapshotPath);
+      const auto navy=ThemeManager::colors(Id::Navy).canvas;
+      check(!snapshotImage.isNull() && snapshotImage.pixelColor(0,0)==navy &&
+            snapshotImage.pixelColor(0,421)==navy && snapshotImage.pixelColor(0,850)==navy &&
+            snapshotImage.pixelColor(0,snapshotImage.height()-1)==navy &&
+            ThemeManager::current()==Id::Forest,"Mixed Eye panel, gap or footer palette");
+      ThemeManager::apply(app,originalTheme);
+      app.setStyleSheet(originalSheet);
+      app.setPalette(originalPalette);
       check(!snapshotImage.isNull() && snapshotImage.text("PlotView")=="3" &&
             snapshotImage.text("SourceSHA256")==multiImage.text("SourceSHA256"),"032_15 snapshot mixed with new view");
       eyeView->setCurrentIndex(3);
