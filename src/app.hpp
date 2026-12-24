@@ -64,7 +64,8 @@ std::vector<QPolygonF> tdrDisplaySegments(const std::vector<double> &,
                                          const std::vector<double> &, double,
                                          double, double, double, QRectF,
                                          double tolerancePixels = .12);
-QImage graphImage(const PlotSnapshot &, QSize size = QSize(2400, 1400));
+QImage graphImage(const PlotSnapshot &, QSize size = QSize(2400, 1400),
+                  const sparamview::theme::Colors *colors = nullptr);
 void savePngFile(const QString &, const QImage &, si::Control * = nullptr,
                  const si::ProtectedPaths & = {});
 class PlotWidget : public QWidget {

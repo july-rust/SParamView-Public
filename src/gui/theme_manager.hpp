@@ -4,6 +4,7 @@
 #include <QPalette>
 #include <QString>
 #include <array>
+#include <optional>
 #include <cstddef>
 
 class QApplication;
@@ -41,6 +42,8 @@ public:
   // GUI thread only. Application initialization is separate from style changes.
   [[nodiscard]] static Id saved();
   [[nodiscard]] static Id current();
+  // Empty selects the original report palette, even on a Light screen.
+  [[nodiscard]] static std::optional<Colors> pngColors();
   static void initialize(QApplication &app, Id id);
   static void installMenu(QMenu &view);
   static void apply(QApplication &app, Id id);

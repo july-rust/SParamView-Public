@@ -1656,6 +1656,7 @@ struct WorkspaceProbe {
     {"Theme", "Graphite", "Graphite", "Graphite"},
     {"Theme", "Navy", "Navy", "Navy"},
     {"Theme", "Forest", "Forest", "Forest"},
+    {"View", "Use current theme for PNG", "PNG에 현재 테마 사용", "PNGに現在のテーマを使用"},
     {"", "Analysis", "분석", "解析"},
     {"Analysis", "ILD", "ILD", "ILD"},
     {"Analysis", "ICN", "ICN", "ICN"},

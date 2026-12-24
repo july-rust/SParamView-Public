@@ -202,6 +202,39 @@ QRectF icnArea(QSize size,int slot,int panels) {
   return {80.,25+h*slot,double(std::max(60,size.width()-100)),std::max(28.,h-45)};
 }
 
+// v1.5.0 report colors are independent of the application palette.
+using sparamview::theme::Colors;
+using sparamview::theme::ThemeManager;
+Colors reportColors(Feature feature) {
+  auto c=ThemeManager::colors();
+  c.canvas=Qt::white;
+  c.ink=QColor("#20374f");
+  c.edge=c.muted=QColor("#a5b4c3");
+  c.ng=QColor("#c75b44");
+  c.warning=QColor("#aa6b24");
+  c.traces[0]=QColor("#128b76");
+  c.traces[1]=QColor("#8b4cb8");
+  c.traces[2]=QColor(feature==Feature::Ild?"#e26c32":"#d47a24");
+  c.traces[3]=QColor(feature==Feature::Ild?"#176eae":feature==Feature::Icn?"#236db6":"#246cad");
+  return c;
+}
+
+// Paint only the graph, without grabbing child widgets or altering the readout.
+template<class Plot>
+QImage channelPng(Plot &plot,Feature feature) {
+  const auto selected=ThemeManager::pngColors();
+  const auto ratio=plot.devicePixelRatioF();
+  QImage image(plot.size()*ratio,QImage::Format_ARGB32_Premultiplied);
+  if(image.isNull()) return {};
+  image.setDevicePixelRatio(ratio);
+  image.fill(selected ? selected->canvas : QColor(Qt::white));
+  QPainter painter(&image);
+  painter.setFont(plot.font());
+  plot.drawGraph(painter,selected.value_or(reportColors(feature)),!selected);
+  painter.end();
+  return image;
+}
+
 class IldPlotWidget final : public QWidget {
 public:
   explicit IldPlotWidget(QWidget *parent = nullptr) : QWidget(parent) {
@@ -209,7 +242,6 @@ public:
     setMinimumHeight(260);
     setMouseTracking(true);
   }
-  void hideReadout() { readout_.hide(); }
   void setDetailYRange(bool enabled) {
     detailYRange_=enabled;
     readout_.hide();
@@ -287,9 +319,11 @@ protected:
     } else QWidget::mouseDoubleClickEvent(e);
   }
   void paintEvent(QPaintEvent *) override {
-    using sparamview::theme::ThemeManager;
-    const auto colors=ThemeManager::colors(ThemeManager::current());
     QPainter p(this);
+    drawGraph(p,ThemeManager::colors(ThemeManager::current()),false);
+  }
+public:
+  void drawGraph(QPainter &p,const Colors &colors,bool report) {
     p.fillRect(rect(), colors.canvas);
     p.setRenderHint(QPainter::Antialiasing);
     if (!data_ || data_->frequencyHz.size() < 2) {
@@ -308,7 +342,7 @@ protected:
     const auto endIndex=std::min(d.frequencyHz.size(),size_t(last-d.frequencyHz.begin())+1);
     if(endIndex<=beginIndex) return;
     const qulonglong visibleSamples=endIndex-beginIndex;
-    if(property("ildVisibleSampleCount").toULongLong()!=visibleSamples)
+    if(p.device()==this && property("ildVisibleSampleCount").toULongLong()!=visibleSamples)
       setProperty("ildVisibleSampleCount",visibleSamples);
     for (int panel=0;panel<2;++panel) {
       const auto area=ildArea(size(),panel);
@@ -334,7 +368,7 @@ protected:
       if(detailView) bounds=focused;
       else if(!bounds.pad(0.08,panel==1,false,0.05)) continue;
       const double low=bounds.low,high=bounds.high;
-      recordPaintedAxes(this,panel,f0,f1,low,high);
+      if(p.device()==this) recordPaintedAxes(this,panel,f0,f1,low,high);
       p.setPen(QPen(colors.edge,1));
       p.drawRect(area);
       p.setPen(colors.ink);
@@ -394,7 +428,7 @@ protected:
         // Keep the clipped endpoint conspicuous in both the live plot and PNG.
         const auto notice=sparamview::ui_language::textFor(this,
             QStringLiteral("Detail view: first point outside Y range"));
-        p.setPen(colors.ng);
+        p.setPen(report ? colors.ink : colors.ng);
         const qreal noticeWidth=std::min(area.width()-10.0,
             qreal(p.fontMetrics().horizontalAdvance(notice)+12));
         const QRectF banner(area.right()-noticeWidth-5,area.top()+4,noticeWidth,22);
@@ -441,7 +475,6 @@ public:
     updateGeometry();
     update();
   }
-  void hideReadout() { readout_.hide(); }
 protected:
   void mouseMoveEvent(QMouseEvent *e) override {
     const int count=panel_==0?3:1;
@@ -473,9 +506,11 @@ protected:
     readout_.hide();
   }
   void paintEvent(QPaintEvent *) override {
-    using sparamview::theme::ThemeManager;
-    const auto colors=ThemeManager::colors(ThemeManager::current());
     QPainter p(this);
+    drawGraph(p,ThemeManager::colors(ThemeManager::current()),false);
+  }
+public:
+  void drawGraph(QPainter &p,const Colors &colors,bool report) {
     p.fillRect(rect(),colors.canvas);
     p.setRenderHint(QPainter::Antialiasing);
     if(!data_ || data_->frequencyHz.size()<2) {
@@ -510,7 +545,7 @@ protected:
       // Linear PSD/RMS are nonnegative; dB power is not forced toward 0 dB.
       if(!bounds.pad(0.08,panel!=0,panel!=0,panel==0?0.05:0.0)) continue;
       const double low=bounds.low,high=bounds.high;
-      recordPaintedAxes(this,panel,f0,f1,low,high);
+      if(p.device()==this) recordPaintedAxes(this,panel,f0,f1,low,high);
       p.setPen(QPen(colors.edge,1));
       p.drawRect(area);
       p.setPen(colors.ink);
@@ -548,10 +583,11 @@ protected:
         vertex(n-1);
         // PSD and RMS use different offsets but share contribution order.
         const bool individual=which>=pathOffset;
-        const auto color=individual ? colors.trace(size_t(which-pathOffset)) :
+        const auto color=individual ?
+            (report ? QColor::fromHsv((which-pathOffset)*53%360,180,180) : colors.trace(size_t(which-pathOffset))) :
             which==0 ? colors.trace(3) : which==1 ? colors.trace(2) : colors.ink;
         // Paths can reuse NEXT/FEXT colors and coincide with a sum.
-        p.setPen(QPen(color,individual?1.15:1.8,individual?Qt::DashLine:Qt::SolidLine));
+        p.setPen(QPen(color,individual?1.15:1.8,individual && !report?Qt::DashLine:Qt::SolidLine));
         p.drawPath(path);
       }
       p.restore();
@@ -578,7 +614,6 @@ private:
 using detail::EyePlotSnapshot;
 using detail::EyeLiveKey;
 using detail::EyeLiveRaster;
-using sparamview::theme::ThemeManager;
 // Shared renderer: immutable analysis data, colors, font and translated labels
 // are captured before worker dispatch. The optional axes callback is supplied
 // only by the live widget; export workers paint a QImage without GUI objects.
@@ -597,7 +632,7 @@ void drawEyeStaticPlot(QPainter &p, const EyePlotSnapshot &snapshot, const QSize
     const QString &title=snapshot.title;
     p.drawText(QRectF(8,1,size.width()-16,20),Qt::AlignCenter,title);
     const auto &warning=snapshot.warning;
-    p.setPen(colors.warning);
+    p.setPen(snapshot.report ? colors.ink : colors.warning);
     p.drawText(QRectF(4,21,size.width()-8,19),Qt::AlignCenter,p.fontMetrics().elidedText(warning,Qt::ElideRight,std::max(0,size.width()-8)));
     p.setPen(colors.ink);
     if(!data_) {
@@ -672,23 +707,28 @@ void drawEyeStaticPlot(QPainter &p, const EyePlotSnapshot &snapshot, const QSize
     if(view_==0) {
       if(d.overlayPhaseUI.size()>1) {
         const double step=d.overlayPhaseUI[1]-d.overlayPhaseUI[0];
-        auto overlay=colors.trace(3);
+        auto overlay=snapshot.report ? QColor(38,126,197,95) : colors.trace(3);
         if(d.overlayV.size()>1) overlay.setAlpha(95);
         for(const auto &v:d.overlayV)series(v,step,1000,overlay);
       }
       const auto guide=[&](QLineF line,const QColor &color,qreal width,Qt::PenStyle style) {
+        if(snapshot.report) {
+          p.setPen(QPen(color,width,Qt::DashLine));
+          p.drawLine(line);
+          return;
+        }
         p.setPen(QPen(colors.canvas,width+2,Qt::SolidLine));
         p.drawLine(line);
         p.setPen(QPen(color,width,style));
         p.drawLine(line);
       };
       for(double y:{d.minimumHighV,d.maximumLowV})
-        guide({area.left(),yp(y*1000),area.right(),yp(y*1000)},colors.trace(0),1.5,Qt::DashLine);
+        guide({area.left(),yp(y*1000),area.right(),yp(y*1000)},colors.trace(0),snapshot.report?1.2:1.5,Qt::DashLine);
       const double thresholdY=yp(thresholdV_*1000);
       guide({area.left(),thresholdY,area.right(),thresholdY},colors.ng,1.5,Qt::DashDotLine);
       if(d.samplingPhaseThresholdOpen) {
         for(double x:{d.samplingPhaseUI,d.samplingPhaseUI+1.0})
-          guide({xp(x),area.top(),xp(x),area.bottom()},colors.warning,1.5,Qt::DotLine);
+          guide({xp(x),area.top(),xp(x),area.bottom()},colors.warning,snapshot.report?1.4:1.5,Qt::DotLine);
       }
     } else if(view_==1) {
       series(d.transmittedV,d.timeStepSeconds*1e12,1000,colors.trace(2));
@@ -2258,8 +2298,7 @@ bool AnalysisWindow::startIldPngExport(const QString &name,ExportCompletion comp
   }
   QElapsedTimer capture;
   capture.start();
-  static_cast<IldPlotWidget *>(ildGraph_)->hideReadout();
-  auto image=ildGraph_->grab().toImage();
+  auto image=channelPng(*static_cast<IldPlotWidget *>(ildGraph_),Feature::Ild);
   if(image.isNull()) {
     exportError_=QStringLiteral("ILD PNG capture failed");
     return false;
@@ -2640,8 +2679,11 @@ bool AnalysisWindow::saveIcnPng(const QString &name) {
       status_!=si::channel::Status::Warning)) return false;
   if (!safeExport(name)) return false;
   ProtectedSaveFile file(name, context_.protectedPaths);
-  static_cast<IcnPlotWidget *>(icnGraph_)->hideReadout();
-  auto image=icnGraph_->grab().toImage();
+  auto image=channelPng(*static_cast<IcnPlotWidget *>(icnGraph_),Feature::Icn);
+  if(image.isNull()) {
+    exportError_=QStringLiteral("ICN PNG capture failed");
+    return false;
+  }
   image.setText(QStringLiteral("AnalysisMode"),QString::fromStdString(icnResult_->analysisMode));
   image.setText(QStringLiteral("ConfigurationReason"),QString::fromStdString(icnResult_->configurationReason));
   image.setText(QStringLiteral("SymbolRateBaud"),QString::number(icnResult_->settings.symbolRateHz,'g',17));
@@ -3232,7 +3274,14 @@ bool AnalysisWindow::startEyePngExport(const QString &name, ExportCompletion com
   }
   QElapsedTimer capture;capture.start();
   const auto &d=*eyeResult_;
-  const auto panel=static_cast<EyePlotPanel *>(eyeGraph_)->snapshot();
+  auto panel=static_cast<EyePlotPanel *>(eyeGraph_)->snapshot();
+  const auto selected=ThemeManager::pngColors();
+  const auto outputColors=selected.value_or(reportColors(Feature::Eye));
+  panel.background=outputColors.canvas;
+  for(auto &plot:panel.plots) {
+    plot.colors=outputColors;
+    plot.report=!selected;
+  }
   const auto background=panel.background, foreground=panel.plots[0].colors.ink;
   const auto paths=context_.protectedPaths;
   const auto destination=QFileInfo(name).absoluteFilePath();

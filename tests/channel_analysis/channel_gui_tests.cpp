@@ -4,6 +4,7 @@
 #include "../../src/gui/analysis/plot_axis.hpp"
 #include "../gui_responsiveness_03213.hpp"
 #include <QApplication>
+#include <QMenu>
 #include "gui/theme_manager.hpp"
 #include "gui/analysis/eye_raster.hpp"
 #include <QPixmap>
@@ -161,6 +162,28 @@ void checkChannelThemes(QApplication &app,AnalysisWindow *window,QWidget *plot,i
         }
       }
     check(found,"Missing themed fit or RMS total");
+    if(id==Id::Navy) {
+      QTemporaryDir out;
+      QMenu view;
+      ThemeManager::installMenu(view);
+      auto *toggle=view.findChild<QAction *>("pngFollowScreen");
+      check(out.isValid() && toggle && !toggle->isChecked(),"Channel PNG default selection");
+      const auto save=[&](const QString &file) {
+        const auto path=out.filePath(file);
+        check(panel==0 ? saveIldPng(window,path) : window->saveIcnPng(path),"Channel PNG write");
+        return QImage(path);
+      };
+      const auto light=save("light.png");
+      toggle->trigger();
+      const auto current=save("current.png");
+      toggle->trigger();
+      check(light.size()==image.size() && current.size()==image.size() &&
+            light.pixelColor(0,0)==Qt::white && current.pixelColor(0,0)==colors.canvas &&
+            light.textKeys()==current.textKeys() && ThemeManager::current()==id &&
+            paintedAxes(plot,panel)==axes,"Channel PNG palette, size, metadata or axes");
+      for(const auto &key:light.textKeys())
+        check(light.text(key)==current.text(key),"Channel PNG provenance changed");
+    }
   }
   app.setStyleSheet(sheet);
   app.setPalette(palette);
@@ -1485,19 +1508,39 @@ int main(int argc, char **argv) {
       // Queue a Navy raster, then change theme before delivering its completion.
       ThemeManager::apply(app,Id::Navy);
       (void)response->grab();
+      // Exercise theme changes independently of the timed view-change test.
+      QMenu viewMenu;
+      ThemeManager::installMenu(viewMenu);
+      auto *pngOption=viewMenu.findChild<QAction *>("pngFollowScreen");
+      check(pngOption && !pngOption->isChecked(),"Eye PNG option default");
+      const auto frozenPath=ildDir.filePath("eye-frozen-theme.png");
+      auto saved=std::make_shared<std::optional<ExportOutcome>>();
+      pngOption->trigger();
+      check(eyeAnalysisWindow->startEyePngExport(frozenPath,[saved](const ExportOutcome &o){*saved=o;}),
+            "Eye themed export rejected");
+      pngOption->trigger();
       ThemeManager::apply(app,Id::Forest);
       (void)response->grab();
       check(pumpUntil([&]{return response->property("eyeLiveRasterReady").toBool();},10000) &&
             response->grab().toImage().pixelColor(0,0)==ThemeManager::colors(Id::Forest).canvas &&
             visibleAxes(response,2)==responseAxes && metrics->text()==metricsBeforeMulti,
             "Eye worker published obsolete theme or changed results");
+      check(pumpUntil([&]{return saved->has_value();},15000) && (*saved)->status==ExportStatus::Saved,
+            "Eye themed save failed");
+      const QImage frozenPng(frozenPath);
+      const auto navy=ThemeManager::colors(Id::Navy).canvas;
+      check(!frozenPng.isNull() && frozenPng.pixelColor(0,0)==navy &&
+            frozenPng.pixelColor(0,421)==navy && frozenPng.pixelColor(0,850)==navy &&
+            frozenPng.pixelColor(0,frozenPng.height()-1)==navy &&
+            frozenPng.text("PlotView")=="3" && frozenPng.text("SourceSHA256")==eyeImage.text("SourceSHA256") &&
+            ThemeManager::current()==Id::Forest,"Mixed Eye panel, gap, footer or provenance");
       ThemeManager::apply(app,original);
       app.setStyleSheet(sheet);
       app.setPalette(palette);
       QCoreApplication::processEvents();
     }
     QImage multiImage(multiPngPath);
-    check(!multiImage.isNull() && multiImage.width()==1200 && multiImage.height()>=1476 &&
+    check(!multiImage.isNull() && multiImage.pixelColor(0,0)==Qt::white && multiImage.width()==1200 && multiImage.height()>=1476 &&
           multiImage.text("PlotView")=="3" &&
           multiImage.text("SourceSHA256")==eyeImage.text("SourceSHA256"),
           "Multi-view export lost plot mode or source identity");

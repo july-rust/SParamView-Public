@@ -715,12 +715,12 @@ void paintGraph(QPainter &p, QRectF r, const PlotSnapshot &s, bool interactive,
              QFontMetricsF(p.font()).elidedText(unit, Qt::ElideRight, box.width()));
   p.restore();
 }
-QImage graphImage(const PlotSnapshot &s, QSize size) {
+QImage graphImage(const PlotSnapshot &s, QSize size, const sparamview::theme::Colors *colors) {
   QImage image(size, QImage::Format_ARGB32_Premultiplied);
   image.fill(Qt::white);
   QPainter painter(&image);
   painter.scale(size.width() / 1200., size.height() / 700.);
-  paintGraph(painter, QRectF(0, 0, 1200, 700), s);
+  paintGraph(painter, QRectF(0, 0, 1200, 700), s, false, colors);
   return image;
 }
 void savePngFile(const QString &path, const QImage &image,

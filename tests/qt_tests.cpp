@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "gui/theme_manager.hpp"
 #include <QImage>
+#include <QMenu>
 #include <QToolTip>
 #include <QToolButton>
 #include <QFileDialog>
@@ -91,6 +92,9 @@ static void testTdrHeatThemes(QApplication &app) {
     ThemeManager::apply(app, id);
     app.processEvents();
     const auto colors = ThemeManager::colors(id);
+    expect(graphImage(tdr, wave.size(), &colors).pixelColor(3,3)==colors.canvas &&
+           graphImage(s, report.size(), &colors).pixelColor(3,3)==colors.canvas,
+           "TDR and heatmap PNG use the captured theme");
     const auto image = plotRaster(tdr, colors);
     const auto box = graphArea(QRectF(0, 0, 1200, 778), tdr);
     // Use narrow strips inside the doubled plot, excluding tick labels
@@ -230,6 +234,10 @@ static void testInteractionThemes(QApplication &app) {
 static void testFrequencyThemes(QApplication &app) {
   using namespace sparamview::theme;
   PlotWidget widget;
+  QMenu view;
+  ThemeManager::installMenu(view);
+  auto *png = view.findChild<QAction *>("pngFollowScreen");
+  expect(png && !png->isChecked() && !ThemeManager::pngColors(), "PNG defaults to report colors");
   widget.resize(1200, 778);
   auto &s = widget.snapshot;
   s.viewBottom = -616;
@@ -265,11 +273,18 @@ static void testFrequencyThemes(QApplication &app) {
     const auto count = widget.graphRenderCount();
     widget.repaint();
     expect(count == widget.graphRenderCount(), "Reuse unchanged frequency layer");
-    expect(graphImage(s, QSize(1200, 700)) == report, "Stable default report palette");
+    png->trigger();
+    const auto frozen = ThemeManager::pngColors();
+    expect(frozen && frozen->id == id, "PNG option captures the selected screen theme");
+    png->trigger();
+    expect(!ThemeManager::pngColors() && graphImage(s, report.size()) == report, "Stable default report palette");
     for (auto metric : {si::Metric::RL, si::Metric::IL, si::Metric::NEXT, si::Metric::FEXT}) {
       auto sample = s;
       sample.metric = metric;
       for (auto &curve : sample.curves) curve.metric = metric;
+      const auto output = graphImage(sample, report.size(), &*frozen);
+      expect(output.pixelColor(3,3)==colors.canvas && output!=graphImage(sample,report.size()),
+             "Explicit PNG palette remains distinct from report colors including Light");
       const auto image = plotRaster(sample, colors);
       expect(themePixels(image.copy(200, 286, 1600, 4), colors.ng) > 100,
              "Constant and mask limits use the NG color");

@@ -95,6 +95,7 @@ inline const auto &catalogEntries() {
     {"Channel List", "Channel 목록", "チャネル一覧"},
     {"Analysis Settings", "분석 설정", "解析設定"},
     {"Full Screen", "전체 화면", "全画面"},
+    {"Use current theme for PNG", "PNG에 현재 테마 사용", "PNGに現在のテーマを使用"},
     {"Theme", "테마", "テーマ"},
     {"Reset Layout", "레이아웃 초기화", "レイアウトをリセット"},
     {"Analysis", "분석", "解析"},

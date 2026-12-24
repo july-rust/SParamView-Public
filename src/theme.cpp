@@ -281,6 +281,7 @@ QToolTip { background:@base; color:@ink; border:1px solid @edge; padding:5px; }
 
 namespace {
 constexpr char themeKey[] = "ui/v1/theme";
+constexpr char followScreen[] = "sparamview.pngFollowScreen";
 constexpr char activeTheme[] = "sparamview.theme";
 struct Choice { Id id; const char *name; };
 constexpr Choice choices[] = {{Id::Light, "Light"}, {Id::Graphite, "Graphite"},
@@ -314,8 +315,20 @@ Id ThemeManager::current() {
   return static_cast<Id>(qApp->property(activeTheme).toInt());
 }
 
+std::optional<Colors> ThemeManager::pngColors() {
+  if (!qApp->property(followScreen).toBool()) return std::nullopt;
+  return colors(current());
+}
+
 void ThemeManager::installMenu(QMenu &view) {
   auto *menu = view.addMenu(QStringLiteral("Theme"));
+  auto *png = view.addAction(QStringLiteral("Use current theme for PNG"));
+  png->setObjectName(QStringLiteral("pngFollowScreen"));
+  png->setCheckable(true);
+  png->setChecked(pngColors().has_value());
+  QObject::connect(png, &QAction::toggled, &view, [](bool enabled) {
+    qApp->setProperty(followScreen, enabled);
+  });
   menu->setObjectName(QStringLiteral("uiThemeMenu"));
   auto *group = new QActionGroup(menu);
   group->setExclusive(true);
