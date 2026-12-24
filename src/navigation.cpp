@@ -135,7 +135,18 @@ void PlotWidget::mouseMoveEvent(QMouseEvent *e) {
       text+="  |  "+qs(curve.channel);
       if (!values.empty() && x>=curve.start && x<=curve.stop && curve.stop>curve.start) {
         size_t bin=std::min(values.size()-1,size_t((x-curve.start)/(curve.stop-curve.start)*values.size()));
-        text+="  "+num(values[bin],3)+" dB  ("+(snapshot.margin?QString("cell worst margin"):QString("cell worst value"))+")";
+        const double value = values[bin];
+        if (std::isnan(value)) {
+          text += "  N/A";
+        } else {
+          text += "  ";
+          if (snapshot.margin && std::isfinite(value) && value > 0) text += "+";
+          text += num(value,3) + " dB";
+          if (snapshot.margin) text += value < 0 ? "  NG" : "  OK";
+          text += snapshot.margin ? "  (cell worst margin)" : "  (cell worst value)";
+        }
+      } else {
+        text += "  N/A";
       }
       if(cursorChanged)cursorChanged(text);
       readout.display(pointer,QString(text).replace("  |  ","\n"));
@@ -283,10 +294,7 @@ void PlotWidget::paintEvent(QPaintEvent *) {
   QPainter p(this);p.drawPixmap(0,0,graphLayer);
   auto box=graphArea(rect(),snapshot);p.setClipRect(box);
   if (!pointerInside && selection.isEmpty()) return;
-  // Match the backing layer while TDR and heatmaps still use light canvases.
-  using namespace sparamview::theme;
-  const auto colors = ThemeManager::colors(
-      snapshot.heatmap || snapshot.metric == si::Metric::TDR ? Id::Light : cachedTheme);
+  const auto colors = sparamview::theme::ThemeManager::colors(cachedTheme);
   if (pointerInside && !snapshot.curves.empty() && !dragging) {
     sparamview::drawCursorGuide(p, QLineF(pointer.x(), box.top(), pointer.x(), box.bottom()),
                                 colors.ink, colors.canvas);

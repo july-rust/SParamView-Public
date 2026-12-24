@@ -533,6 +533,8 @@ inline const auto &catalogEntries() {
     {"value ≥ ", "값 ≥ ", "値 ≥ "},
     {"value ≤ ", "값 ≤ ", "値 ≤ "},
     {"Frequency mask", "주파수 Mask", "周波数マスク"},
+    {"Worst margin [dB]   / < 0 (NG)   ≥ 0 (OK)   × N/A", "최악 마진 [dB]   / < 0 (NG)   ≥ 0 (OK)   × N/A", "最悪マージン [dB]   / < 0 (NG)   ≥ 0 (OK)   × N/A"},
+    {"Worst value [dB]   Teal → Red = Better → Worse   × N/A", "최악값 [dB]   청록 → 빨강 = 양호 → 불량   × N/A", "最悪値 [dB]   青緑 → 赤 = 良好 → 悪化   × N/A"},
     {"Worst margin per cell • Red = NG • Gray = N/A", "셀별 최악 Margin • 빨강 = NG • 회색 = N/A", "セルごとの最悪マージン • 赤 = NG • 灰色 = N/A"},
     {"Worst value per cell • Teal = better • Red = worse", "셀별 최악값 • 청록 = 양호 • 빨강 = 불량", "セルごとの最悪値 • 青緑 = 良好 • 赤 = 悪化"},
     {"+ %1 traces; select result rows", "+ Trace %1개; 결과 행 선택", "+ %1トレース、結果行を選択"},
