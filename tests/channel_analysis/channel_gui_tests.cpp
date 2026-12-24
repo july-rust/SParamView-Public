@@ -196,6 +196,9 @@ void checkEyeRasters() {
         stale=key;
         stale.plot.colors=ThemeManager::colors(id==Id::Light?Id::Navy:Id::Light);
         check(!(key==stale),"Eye raster key ignored theme");
+        stale=key;
+        ++stale.paletteKey;
+        check(!(key==stale),"Eye raster key ignored palette");
         const auto raster=si::gui::detail::renderEyeRaster(key);
         const auto &image=raster.image;
         check(raster.axesValid && (!axes || *axes==raster.axes),"Eye raster axes changed");

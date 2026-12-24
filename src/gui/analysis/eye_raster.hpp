@@ -22,9 +22,10 @@ struct EyeLiveKey {
   QSize logicalSize;
   qreal dpr=1;
   EyePlotSnapshot plot;
+  qint64 paletteKey=0;
   bool operator==(const EyeLiveKey &o) const {
     return logicalSize==o.logicalSize && si::exactValue(dpr,o.dpr) && plot.data==o.plot.data &&
-      plot.font==o.plot.font && plot.colors.id==o.plot.colors.id &&
+      paletteKey==o.paletteKey && plot.font==o.plot.font && plot.colors.id==o.plot.colors.id &&
       plot.view==o.plot.view && si::exactValue(plot.threshold,o.plot.threshold) &&
       si::exactValue(plot.zoom,o.plot.zoom) && si::exactValue(plot.shift,o.plot.shift) &&
       plot.title==o.plot.title && plot.warning==o.plot.warning &&

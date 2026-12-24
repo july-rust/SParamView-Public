@@ -847,7 +847,7 @@ protected:
       if(staticLayer_.isNull() || staticLayer_.size()!=pixels ||
          !si::exactValue(staticLayer_.devicePixelRatio(), dpr) || cachedLogicalSize_!=size() ||
          !si::exactValue(cachedZoom_, zoom_) || !si::exactValue(cachedShift_, shift_) ||
-         cachedTheme_!=themeId || cachedFont_!=p.font() ||
+         cachedTheme_!=themeId || cachedPalette_!=palette().cacheKey() || cachedFont_!=p.font() ||
          cachedLanguage_!=language) {
         staticLayer_=QPixmap(pixels);
         if(!staticLayer_.isNull()) {
@@ -857,7 +857,7 @@ protected:
           layerPainter.setFont(p.font());
           drawStaticPlot(layerPainter);
           cachedLogicalSize_=size();cachedZoom_=zoom_;cachedShift_=shift_;
-          cachedTheme_=themeId;cachedFont_=p.font();
+          cachedTheme_=themeId;cachedPalette_=palette().cacheKey();cachedFont_=p.font();
           cachedLanguage_=language;
           setProperty("eyeStaticRenderCount",++staticRenderCount_);
         }
@@ -929,7 +929,7 @@ private:
     liveRaster_={};
     setProperty("eyeLiveRasterReady",false);
   }
-  EyeLiveKey liveKey() const { return {size(),devicePixelRatioF(),snapshot()}; }
+  EyeLiveKey liveKey() const { return {size(),devicePixelRatioF(),snapshot(),palette().cacheKey()}; }
   void drawLiveRaster(QPainter &p) {
     const auto key=liveKey();
     if(liveKey_ && *liveKey_==key && !liveRaster_.image.isNull()) {
@@ -981,6 +981,7 @@ private:
   QSize cachedLogicalSize_;
   double cachedZoom_=0,cachedShift_=0;
   sparamview::theme::Id cachedTheme_=sparamview::theme::Id::Light;
+  qint64 cachedPalette_=0;
   QFont cachedFont_;
   QString cachedLanguage_;
   quint64 staticRenderCount_=0,paintCount_=0;
