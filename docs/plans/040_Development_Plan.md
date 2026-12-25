@@ -225,3 +225,9 @@ Workspace.json의 040_15_displays에서 부모 프로세스의 플랫폼·빌드
 - [Windows x64 검증 기록](https://github.com/july-rust/SParamView-Public/actions/runs/51711690987/job/159859954439)에서 ILD CSV의 이벤트 처리 간격은 네이티브 3회 중 9.230, 6.466, 404.389 ms였다. 지연 원인은 확인되지 않았다.
 - Windows 네이티브 3회 시험의 동기 ILD·ICN CSV 저장에 한해 각 항목별로 이벤트 처리 간격 또는 큐 전달 시간이 200 ms를 넘으면 기록하고 3회 중 2회 이상 초과하면 실패한다. 한 번이라도 500 ms를 초과하거나 측정이 누락되거나 기능 오류가 있으면 실패한다. 단독 실행, offscreen, Eye 및 PNG 판정과 제품 코드는 유지한다.
 - 공식 게시와 게시 후 검증은 040_17에서 수행한다.
+
+### 후보 재검증과 게시 전 확인
+
+- [macOS 종료 경계와 Windows ARM64 구성 실패](https://github.com/july-rust/SParamView-Public/actions/runs/51716796876) 이후 macOS 측정기는 두 번 연속 RSS와 VMS가 모두 0이고 상태가 running일 때 한 번 더 작업 소멸 여부를 확인한다. 이 경로에서는 같은 PID의 NoSuchProcess와 커널 ESRCH, 자식 프로세스 회수가 모두 필요하다. 0 자체를 유효 표본으로 세지 않는다. 일본어 글꼴은 원본 HTTP 요청 실패 시 고정된 Git 객체를 요청하고 동일한 blob ID를 검사한다.
+- [동일 실행 재시도 사례](https://github.com/july-rust/SParamView-Public/actions/runs/51718434673)에서 이전 회차와 같은 이름의 검증 자료가 함께 조회됐다. 게시 전 scripts/promote_candidate.py 기준으로 패키지 3개, 검증 자료 6개, 후보 매니페스트 1개가 각각 유일하며 만료되지 않았는지 확인한다. 중복되면 최신 파일을 임의로 고르지 않는다.
+- 040_17은 검증한 PR의 HEAD와 main 기준점, 병합 트리, 후보 실행 ID와 회차, SHA-256을 확인한 뒤 게시한다. 게시 전에는 태그를 만들지 않는다.
