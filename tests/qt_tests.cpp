@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "gui/theme_manager.hpp"
+#include "custom_plot_theme.hpp"
 #include <QImage>
 #include <QTemporaryFile>
 #include <QTemporaryDir>
@@ -91,10 +92,9 @@ static void testTdrHeatThemes(QApplication &app) {
   app.processEvents();
   const auto report = graphImage(s, QSize(1200, 700));
   const auto wave = graphImage(tdr, QSize(1200, 700));
-  for (auto id : {Id::Graphite, Id::Navy, Id::Forest, Id::Light}) {
-    ThemeManager::apply(app, id);
+  for (auto base : plot_test::cases(Id::Light)) {
+    const auto colors = plot_test::applyCase(app, base);
     app.processEvents();
-    const auto colors = ThemeManager::colors(id);
     expect(graphImage(tdr, wave.size(), &colors).pixelColor(3,3)==colors.canvas &&
            graphImage(s, report.size(), &colors).pixelColor(3,3)==colors.canvas,
            "TDR and heatmap PNG use the captured theme");
@@ -187,10 +187,9 @@ static void testInteractionThemes(QApplication &app) {
   const QPointF pos(box.left() + box.width() / 4, box.center().y());
   auto *label = plot.findChild<QLabel *>(QStringLiteral("plotReadout"));
   const auto report = graphImage(s, QSize(1200, 700));
-  for (auto id : {Id::Graphite, Id::Navy, Id::Forest, Id::Light}) {
-    ThemeManager::apply(app, id);
+  for (auto base : plot_test::cases(Id::Light)) {
+    const auto colors = plot_test::applyCase(app, base);
     app.processEvents();
-    const auto colors = ThemeManager::colors(id);
     const auto image = plotRaster(s, colors);
     const int y = qRound(2 * (box.top() + box.height() / 3));
     expect(image.pixelColor(qRound(2 * box.center().x()), y) == colors.trace(0) &&
@@ -267,18 +266,24 @@ static void testFrequencyThemes(QApplication &app) {
   widget.show();
   app.processEvents();
   const auto report = graphImage(s, QSize(1200, 700));
-  for (auto id : {Id::Graphite, Id::Navy, Id::Forest, Id::Light}) {
-    ThemeManager::apply(app, id);
-    const auto colors = ThemeManager::colors(id);
+  for (auto base : plot_test::cases(Id::Light)) {
+    QElapsedTimer transition;
+    transition.start();
+    const auto colors = plot_test::applyCase(app, base);
     app.processEvents();
     const auto live = widget.grab().toImage();
     expect(live.pixelColor(3, 3) == colors.canvas, "Refresh cached frequency canvas");
+    if (!base) {
+      const auto elapsed = transition.elapsed();
+      std::cout << "041_04 INI to frequency frame (ms) " << elapsed << std::endl;
+      expect(elapsed < 2000, "Custom frequency transition stalled");
+    }
     const auto count = widget.graphRenderCount();
     widget.repaint();
     expect(count == widget.graphRenderCount(), "Reuse unchanged frequency layer");
     png->trigger();
     const auto frozen = ThemeManager::pngColors();
-    expect(frozen && frozen->id == id, "PNG option captures the selected screen theme");
+    expect(frozen && *frozen == colors, "PNG option captures the selected screen theme");
     png->trigger();
     expect(!ThemeManager::pngColors() && graphImage(s, report.size()) == report, "Stable default report palette");
     for (auto metric : {si::Metric::RL, si::Metric::IL, si::Metric::NEXT, si::Metric::FEXT}) {

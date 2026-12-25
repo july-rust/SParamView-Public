@@ -6,6 +6,7 @@
 #include <QApplication>
 #include <QMenu>
 #include "gui/theme_manager.hpp"
+#include "../custom_plot_theme.hpp"
 #include "gui/analysis/eye_raster.hpp"
 #include <QPixmap>
 #include <QLabel>
@@ -138,9 +139,9 @@ void checkChannelThemes(QApplication &app,AnalysisWindow *window,QWidget *plot,i
   const auto *label=window->findChild<QLabel *>("analysisStatus");
   check(label!=nullptr,"Missing channel status");
   const auto summary=label->text();
-  for(auto id:{Id::Light,Id::Graphite,Id::Navy,Id::Forest,original}) {
-    ThemeManager::apply(app,id);
-    const auto colors=ThemeManager::colors(id);
+  for(auto base:std::array<std::optional<Id>,6>{Id::Light,Id::Graphite,Id::Navy,std::nullopt,Id::Forest,original}) {
+    const auto colors=plot_test::applyCase(app,base);
+    const auto id=colors.id;
     const auto image=plot->grab().toImage();
     check(!image.isNull() && image.pixelColor(0,0)==colors.canvas,
           "Channel graph canvas did not follow theme");
@@ -219,6 +220,9 @@ void checkEyeRasters() {
         stale=key;
         stale.plot.colors=ThemeManager::colors(id==Id::Light?Id::Navy:Id::Light);
         check(!(key==stale),"Eye raster key ignored theme");
+        stale=key;
+        stale.plot.colors.traces[3]=QColor("#123456");
+        check(!(key==stale),"Eye raster key ignored a single trace edit");
         stale=key;
         ++stale.paletteKey;
         check(!(key==stale),"Eye raster key ignored palette");
@@ -1345,9 +1349,9 @@ int main(int argc, char **argv) {
       const auto palette=app.palette();
       const auto sheet=app.styleSheet();
       const auto summary=metrics->text();
-      for(auto id:{Id::Graphite,Id::Navy,Id::Forest,Id::Light,original}) {
-        ThemeManager::apply(app,id);
-        check(eyeGraph->grab().toImage().pixelColor(0,0)==ThemeManager::colors(id).canvas &&
+      for(auto base:std::array<std::optional<Id>,6>{Id::Graphite,Id::Navy,std::nullopt,Id::Forest,Id::Light,original}) {
+        const auto colors=plot_test::applyCase(app,base);
+        check(eyeGraph->grab().toImage().pixelColor(0,0)==colors.canvas &&
               paintedAxes(eyeGraph,0)==eyeOverlayAxes && metrics->text()==summary,
               "Eye static layer theme or metrics mismatch");
       }
@@ -1505,8 +1509,8 @@ int main(int argc, char **argv) {
       const auto original=ThemeManager::current();
       const auto palette=app.palette();
       const auto sheet=app.styleSheet();
-      // Queue a Navy raster, then change theme before delivering its completion.
-      ThemeManager::apply(app,Id::Navy);
+      // Queue a custom raster, then return to the same built-in base during export.
+      const auto custom=plot_test::applyCase(app,std::nullopt);
       (void)response->grab();
       // Exercise theme changes independently of the timed view-change test.
       QMenu viewMenu;
@@ -1519,21 +1523,21 @@ int main(int argc, char **argv) {
       check(eyeAnalysisWindow->startEyePngExport(frozenPath,[saved](const ExportOutcome &o){*saved=o;}),
             "Eye themed export rejected");
       pngOption->trigger();
-      ThemeManager::apply(app,Id::Forest);
+      ThemeManager::apply(app,Id::Navy);
       (void)response->grab();
       check(pumpUntil([&]{return response->property("eyeLiveRasterReady").toBool();},10000) &&
-            response->grab().toImage().pixelColor(0,0)==ThemeManager::colors(Id::Forest).canvas &&
+            response->grab().toImage().pixelColor(0,0)==ThemeManager::colors(Id::Navy).canvas &&
             visibleAxes(response,2)==responseAxes && metrics->text()==metricsBeforeMulti,
             "Eye worker published obsolete theme or changed results");
       check(pumpUntil([&]{return saved->has_value();},15000) && (*saved)->status==ExportStatus::Saved,
             "Eye themed save failed");
       const QImage frozenPng(frozenPath);
-      const auto navy=ThemeManager::colors(Id::Navy).canvas;
-      check(!frozenPng.isNull() && frozenPng.pixelColor(0,0)==navy &&
-            frozenPng.pixelColor(0,421)==navy && frozenPng.pixelColor(0,850)==navy &&
-            frozenPng.pixelColor(0,frozenPng.height()-1)==navy &&
+      const auto frozenCanvas=custom.canvas;
+      check(!frozenPng.isNull() && frozenPng.pixelColor(0,0)==frozenCanvas &&
+            frozenPng.pixelColor(0,421)==frozenCanvas && frozenPng.pixelColor(0,850)==frozenCanvas &&
+            frozenPng.pixelColor(0,frozenPng.height()-1)==frozenCanvas &&
             frozenPng.text("PlotView")=="3" && frozenPng.text("SourceSHA256")==eyeImage.text("SourceSHA256") &&
-            ThemeManager::current()==Id::Forest,"Mixed Eye panel, gap, footer or provenance");
+            ThemeManager::currentUser().isNull() && ThemeManager::current()==Id::Navy,"Mixed Eye panel, gap, footer or provenance");
       ThemeManager::apply(app,original);
       app.setStyleSheet(sheet);
       app.setPalette(palette);
