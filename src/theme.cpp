@@ -668,6 +668,11 @@ std::optional<Colors> ThemeManager::pngColors() {
   return activeColors();
 }
 
+// Install the View menu actions once, before the language manager captures
+// their English labels. Built-ins use stable names and user copies use UUIDs.
+// The submenu reads the store on demand so external edits appear on next open.
+// Only a validated selection replaces the live palette and persisted choice.
+// The PNG preference remains independent of both kinds of screen theme.
 void ThemeManager::installMenu(QMenu &view) {
   auto *menu = view.addMenu(QStringLiteral("Theme"));
   auto *png = view.addAction(QStringLiteral("Use current theme for PNG"));
@@ -696,6 +701,8 @@ void ThemeManager::installMenu(QMenu &view) {
   reload->setObjectName("uiReloadTheme");
   auto *folder = menu->addAction("Open theme folder");
   auto *remove = menu->addAction("Remove current theme…");
+  // A user palette inherits a base ID but must not check its built-in action.
+  // Reconcile the checks even if the user clicks the current entry again.
   const auto refresh = [builtins, reload, remove] {
     const bool custom = !currentUser().isNull();
     for (auto *item : builtins)
@@ -716,6 +723,8 @@ void ThemeManager::installMenu(QMenu &view) {
       refresh();
     });
   }
+  // Share the same validation path for import, selection and explicit reload.
+  // If the file changed since enumeration, retain the last good live snapshot.
   const auto select = [menu, refresh](const QUuid &id) {
     QString error;
     if (!selectUser(id, error)) showThemeError(menu, error);
@@ -755,6 +764,8 @@ void ThemeManager::installMenu(QMenu &view) {
     if (entry) select(entry->id);
     else showThemeError(menu, error);
   });
+  // The store only creates new files. Avoid offering an overwrite that would
+  // be rejected, and never use an untrusted display name as a suggested path.
   QObject::connect(exportAction, &QAction::triggered, menu, [menu, exportAction] {
     auto path = QFileDialog::getSaveFileName(menu, exportAction->text(),
         preferences::saveSuggestion("Theme.ini"), "INI (*.ini)", nullptr, QFileDialog::DontConfirmOverwrite);
@@ -773,6 +784,8 @@ void ThemeManager::installMenu(QMenu &view) {
         !QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
       showThemeError(menu, ui_language::textFor(menu, "Cannot open theme folder"));
   });
+  // Capture the UUID before showing the modal confirmation. Switch to Light
+  // only after removal succeeds, leaving the original external INI untouched.
   QObject::connect(remove, &QAction::triggered, menu, [menu, remove, refresh] {
     const auto id = currentUser();
     if (QMessageBox::question(menu, remove->text(),
