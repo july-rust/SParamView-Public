@@ -5,7 +5,7 @@ SParamView is a desktop tool for Touchstone-based S-parameter analysis and visua
 > **Important Notice**
 > SParamView calculates and visualizes the provided Touchstone data as a reference tool. Depending on the input data, frequency range, port/channel mapping, interpolation or approximation, and other analysis conditions, displayed graphs and calculated results may differ from the actual system or measurement results. Do not treat the output as 100% accurate or authoritative. Use it as a reference for engineering review, and independently verify important decisions against the original data and trusted measurement or analysis results.
 
-Release for this source: **[v1.5.0](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.0)**. [Release notes](docs/Release_1.5.0.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest). [COM is archived](archive/com/README.md) and excluded from builds and calculations. (Version link active upon publication.)
+Release for this source: **[v1.5.1](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1)**. [Release notes](docs/Release_1.5.1.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest). [COM is archived](archive/com/README.md) and excluded from builds and calculations. (Version link active upon publication.)
 
 The release-specific links refer to this source version; the latest published release link reflects actual publication status. Previous tagged binaries and original assets remain unchanged.
 
@@ -14,7 +14,7 @@ Supported release targets:
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
-For v1.5.0, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
+For v1.5.1, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
 
 Documentation:
 - [Documentation index — current guides, release evidence and historical records](docs/README.md)
@@ -23,10 +23,16 @@ Documentation:
 - [v1.4.7 Eye numerical qualification](docs/qualification/031_02_Eye_Accuracy_Qualification.md)
 - [English User Guide](docs/USER_GUIDE_EN.md)
 - [한국어 사용설명서](docs/USER_GUIDE_KO.md)
-- [v1.5.0 release notes](docs/Release_1.5.0.md) · [v1.4.10 release notes](docs/Release_1.4.10.md) · [v1.4.9 release notes](docs/Release_1.4.9.md) · [v1.4.8 release notes](docs/Release_1.4.8.md) · [v1.4.7 release notes](docs/Release_1.4.7.md) · [v1.4.6 release notes](docs/Release_1.4.6.md) · [v1.4.5 release notes](docs/Release_1.4.5.md) · [v1.4.4 release notes](docs/Release_1.4.4.md) · [v1.4.3 final record](docs/Final_Release_1.4.3.md)
+- [v1.5.1 release notes](docs/Release_1.5.1.md) · [v1.5.0 release notes](docs/Release_1.5.0.md) · [v1.4.10 release notes](docs/Release_1.4.10.md) · [v1.4.9 release notes](docs/Release_1.4.9.md) · [v1.4.8 release notes](docs/Release_1.4.8.md) · [v1.4.7 release notes](docs/Release_1.4.7.md) · [v1.4.6 release notes](docs/Release_1.4.6.md) · [v1.4.5 release notes](docs/Release_1.4.5.md) · [v1.4.4 release notes](docs/Release_1.4.4.md) · [v1.4.3 final record](docs/Final_Release_1.4.3.md)
 - [Revision history](docs/Revision_History.md)
 - [Historical channel-analysis development plan (COM archived)](docs/Channel_Analysis_Development_Plan.md)
 - [Development history and release closeout (012_62)](docs/Development_Plan_012_v1.4.0.md)
+
+### What's new in v1.5.1
+
+- Choose Light (default), Graphite, Navy or Forest in View → Theme. Open plots update immediately and the app remembers the selection on restart.
+- For a dark PNG, select a dark theme and enable View → Use current theme for PNG before saving. This option resets on restart. By default PNG files use the light report palette. Excel images always use that palette. Theme changes leave CSV and spreadsheet values unchanged.
+- [Release notes](docs/Release_1.5.1.md)
 
 ### What's new in v1.5.0
 

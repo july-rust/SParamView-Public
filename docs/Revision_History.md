@@ -1,8 +1,16 @@
 # SParamView Revision History
 
-**Release for this source: [v1.5.0](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.0)**. [Release notes](Release_1.5.0.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest). (Version link active upon publication.)
+**Release for this source: [v1.5.1](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1)**. [Release notes](Release_1.5.1.md). [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest). (Version link active upon publication.)
 
 The sections below record the state at each historical development stage. Earlier labels such as unreleased, pending and previous release are historical, not the current product status. See the [documentation index](README.md) for the current scope.
+
+## v1.5.1 — Display themes
+
+Choose Light (default), Graphite, Navy or Forest in View → Theme. Open plots update immediately and the app remembers the selection on restart.
+
+For a dark PNG, select a dark theme and enable View → Use current theme for PNG before saving. This option resets on restart. By default PNG files use the light report palette. Excel images always use that palette. Theme changes leave CSV and spreadsheet values unchanged.
+
+[Release notes](Release_1.5.1.md)
 
 ## v1.5.0 — Qt 6.12.1
 
