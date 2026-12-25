@@ -2,6 +2,8 @@
 
 #include <QByteArray>
 #include <QColor>
+#include <QUuid>
+#include <QStringList>
 #include <QPalette>
 #include <QString>
 #include <array>
@@ -38,6 +40,29 @@ struct Colors {
 struct Definition {
   QString name;
   Colors colors;
+};
+
+// User-owned copies only. A stable UUID survives display-name and color edits.
+struct StoredTheme {
+  QUuid id;
+  Definition definition;
+};
+
+class ThemeStore final {
+public:
+  ThemeStore();
+  explicit ThemeStore(const QString &directory);
+  [[nodiscard]] QString directory() const { return root_; }
+  [[nodiscard]] QList<StoredTheme> list(QStringList &errors) const;
+  [[nodiscard]] std::optional<Definition> load(const QUuid &id, QString &error) const;
+  [[nodiscard]] std::optional<StoredTheme> importIni(const QString &source, QString &error) const;
+  [[nodiscard]] bool exportIni(const QUuid &id, const QString &destination, QString &error) const;
+  [[nodiscard]] static bool exportBuiltin(Id id, const QString &destination, QString &error);
+  [[nodiscard]] bool remove(const QUuid &id, QString &error) const;
+
+private:
+  QString root_;
+  [[nodiscard]] QString pathFor(const QUuid &id, QString &error) const;
 };
 
 class ThemeManager final {

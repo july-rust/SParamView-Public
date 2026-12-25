@@ -3,6 +3,9 @@
 #include "gui/window_geometry.hpp"
 #include <algorithm>
 #include <QFile>
+#include <QDir>
+#include <QStandardPaths>
+#include <QTemporaryFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QStringConverter>
@@ -219,18 +222,164 @@ std::optional<Definition> ThemeManager::parseIni(const QByteArray &bytes, QStrin
   return result;
 }
 
-std::optional<Definition> ThemeManager::loadIni(const QString &path, QString &error) {
+namespace {
+// Read and validate the very bytes that will be copied, including comments and BOM.
+std::optional<Definition> readTheme(const QString &path, QByteArray &bytes, QString &error) {
   QFile file(path);
   if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly)) {
     error = QStringLiteral("Cannot open theme file");
     return std::nullopt;
   }
-  const auto bytes = file.read(maxIniBytes + 1);
+  bytes = file.read(maxIniBytes + 1);
   if (file.error() != QFileDevice::NoError) {
     error = QStringLiteral("Cannot read theme file");
     return std::nullopt;
   }
-  return parseIni(bytes, error);
+  return ThemeManager::parseIni(bytes, error);
+}
+
+// Publish a complete file in the same directory. Never replace an existing file.
+bool writeNewTheme(const QString &path, const QByteArray &bytes, QString &error) {
+  const QFileInfo target(path);
+  if (path.isEmpty() || target.suffix().compare(QStringLiteral("ini"), Qt::CaseInsensitive) != 0 ||
+      target.exists() || target.isSymLink()) {
+    error = QStringLiteral("Choose a new .ini file");
+    return false;
+  }
+  QTemporaryFile temp(target.absoluteDir().filePath(QStringLiteral(".theme-XXXXXX")));
+  if (!temp.open() || temp.write(bytes) != bytes.size() || !temp.flush()) {
+    error = temp.errorString();
+    return false;
+  }
+  temp.close();
+  if (temp.error() != QFileDevice::NoError || !temp.rename(target.absoluteFilePath())) {
+    error = temp.errorString();
+    return false;
+  }
+  temp.setAutoRemove(false);
+  error.clear();
+  return true;
+}
+
+// Validate both user and embedded files before exporting.
+bool copyTheme(const QString &source, const QString &destination, QString &error) {
+  QByteArray bytes;
+  return readTheme(source, bytes, error) && writeNewTheme(destination, bytes, error);
+}
+
+QString defaultThemeDirectory() {
+  const auto data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+  return data.isEmpty() ? QString{} : QDir(data).filePath(QStringLiteral("Themes"));
+}
+} // namespace
+
+std::optional<Definition> ThemeManager::loadIni(const QString &path, QString &error) {
+  QByteArray bytes;
+  return readTheme(path, bytes, error);
+}
+
+ThemeStore::ThemeStore() : ThemeStore(defaultThemeDirectory()) {}
+
+ThemeStore::ThemeStore(const QString &directory)
+    : root_(QDir::isAbsolutePath(directory) ? QDir::cleanPath(directory) : QString{}) {}
+
+// Never derive paths from INI text or an external filename.
+QString ThemeStore::pathFor(const QUuid &id, QString &error) const {
+  error.clear();
+  if (root_.isEmpty() || id.isNull() || QFileInfo(root_).isSymLink()) {
+    error = QStringLiteral("Invalid theme directory or identifier");
+    return {};
+  }
+  const auto path = QDir(root_).filePath(id.toString(QUuid::WithoutBraces) + QStringLiteral(".ini"));
+  if (QFileInfo(path).isSymLink()) {
+    error = QStringLiteral("Linked theme files are not supported");
+    return {};
+  }
+  return path;
+}
+
+std::optional<Definition> ThemeStore::load(const QUuid &id, QString &error) const {
+  const auto path = pathFor(id, error);
+  if (path.isEmpty()) return std::nullopt;
+  return ThemeManager::loadIni(path, error);
+}
+
+// A single damaged entry must not hide other themes.
+QList<StoredTheme> ThemeStore::list(QStringList &errors) const {
+  errors.clear();
+  QList<StoredTheme> result;
+  const QFileInfo info(root_);
+  if (root_.isEmpty() || info.isSymLink() || (info.exists() && (!info.isDir() || !info.isReadable()))) {
+    errors.append(QStringLiteral("Cannot access theme directory"));
+    return result;
+  }
+  if (!info.exists()) return result;
+  const QDir dir(root_);
+  const auto files = dir.entryInfoList({QStringLiteral("*.ini")}, QDir::Files, QDir::Name);
+  for (const auto &file : files) {
+    const QUuid id(file.completeBaseName());
+    if (id.isNull() || file.fileName() != id.toString(QUuid::WithoutBraces) + QStringLiteral(".ini"))
+      continue;
+    QString error;
+    if (const auto value = load(id, error))
+      result.append(StoredTheme{id, *value});
+    else
+      errors.append(file.fileName() + QStringLiteral(" - ") + error);
+  }
+  return result;
+}
+
+// Reuse identical bytes. Equal display names alone never authorize replacement.
+std::optional<StoredTheme> ThemeStore::importIni(const QString &source, QString &error) const {
+  QByteArray bytes;
+  const auto value = readTheme(source, bytes, error);
+  if (!value) return std::nullopt;
+  const auto id = QUuid::createUuid();
+  const auto path = pathFor(id, error);
+  if (path.isEmpty()) return std::nullopt;
+  if (!QDir().mkpath(root_)) {
+    error = QStringLiteral("Cannot create theme directory");
+    return std::nullopt;
+  }
+  const QDir dir(root_);
+  const auto files = dir.entryInfoList({QStringLiteral("*.ini")}, QDir::Files | QDir::NoSymLinks);
+  for (const auto &file : files) {
+    const QUuid existing(file.completeBaseName());
+    if (existing.isNull() || file.filePath() != pathFor(existing, error) || file.size() != bytes.size())
+      continue;
+    QFile stored(file.filePath());
+    if (stored.open(QIODevice::ReadOnly) && stored.read(maxIniBytes + 1) == bytes &&
+        stored.error() == QFileDevice::NoError)
+      return StoredTheme{existing, *value};
+  }
+  if (!writeNewTheme(path, bytes, error)) return std::nullopt;
+  return StoredTheme{id, *value};
+}
+
+bool ThemeStore::exportIni(const QUuid &id, const QString &destination, QString &error) const {
+  const auto path = pathFor(id, error);
+  return !path.isEmpty() && copyTheme(path, destination, error);
+}
+
+bool ThemeStore::exportBuiltin(Id id, const QString &destination, QString &error) {
+  for (const auto &choice : choices) {
+    if (choice.id == id)
+      return copyTheme(QStringLiteral(":/themes/%1.ini").arg(QString::fromLatin1(choice.name)),
+                       destination, error);
+  }
+  error = QStringLiteral("Unknown built-in theme");
+  return false;
+}
+
+bool ThemeStore::remove(const QUuid &id, QString &error) const {
+  const auto path = pathFor(id, error);
+  if (path.isEmpty()) return false;
+  QFile file(path);
+  if (!file.remove()) {
+    error = file.errorString();
+    return false;
+  }
+  return true;
 }
 
 Colors ThemeManager::colors(Id id) {

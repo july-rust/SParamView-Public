@@ -2,6 +2,8 @@
 #include "gui/theme_manager.hpp"
 #include <QImage>
 #include <QTemporaryFile>
+#include <QTemporaryDir>
+#include <QDir>
 #include <QMenu>
 #include <QToolTip>
 #include <QToolButton>
@@ -386,6 +388,63 @@ static void testCommonControls(QApplication &app) {
     }
     testIndicators(colors, box, list);
   }
+}
+
+// Use a disposable store, never the signed-in user's settings or files.
+static void testThemeStore() {
+  using namespace sparamview::theme;
+  QTemporaryDir dir;
+  expect(dir.isValid(), "Temporary store");
+  const auto root = dir.filePath("Themes");
+  const ThemeStore store(root);
+  QString error;
+  QStringList errors;
+  expect(store.list(errors).isEmpty() && errors.isEmpty() && !QFileInfo::exists(root),
+         "Listing does not create the store");
+  const auto source = dir.filePath("original.ini");
+  QFile file(source);
+  const QByteArray bytes = QByteArray::fromHex("efbbbf") +
+      "; preserve\r\n[Theme]\r\nFormatVersion=1\r\nName=../Sample\r\nBase=Navy\r\n";
+  expect(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "Theme fixture");
+  file.close();
+  const auto first = store.importIni(source, error);
+  expect(first && !first->id.isNull() && first->definition.name == "../Sample", "Opaque ID");
+  const auto again = store.importIni(source, error);
+  expect(again && again->id == first->id && store.list(errors).size() == 1, "Duplicate import");
+  expect(file.open(QIODevice::Append) && file.write("[Graph]\nGrid=#123456\n") > 0, "Edit fixture");
+  file.close();
+  const auto second = store.importIni(source, error);
+  expect(second && second->id != first->id && store.list(errors).size() == 2, "Same name retained");
+  expect(file.remove(), "Remove external source");
+  const ThemeStore reopened(root);
+  const auto restored = reopened.load(first->id, error);
+  expect(restored && restored->colors == ThemeManager::colors(Id::Navy), "Independent copy");
+  const auto output = dir.filePath("saved.ini");
+  expect(reopened.exportIni(first->id, output, error) &&
+         !store.exportIni(second->id, output, error) && !error.isEmpty(), "No overwrite");
+  QFile saved(output);
+  expect(saved.open(QIODevice::ReadOnly) && saved.readAll() == bytes, "Lossless export");
+  saved.close();
+  int index = 0;
+  for (const auto id : {Id::Light, Id::Graphite, Id::Navy, Id::Forest}) {
+    const auto path = dir.filePath(QStringLiteral("base%1.ini").arg(++index));
+    expect(ThemeStore::exportBuiltin(id, path, error), "Export embedded theme");
+    const auto base = ThemeManager::loadIni(path, error);
+    expect(base && base->colors == ThemeManager::colors(id), "Exported palette");
+  }
+  QFile bad(QDir(root).filePath(first->id.toString(QUuid::WithoutBraces) + ".ini"));
+  expect(bad.open(QIODevice::WriteOnly) && bad.write("invalid") > 0, "Corrupt local file");
+  bad.close();
+  const auto remaining = reopened.list(errors);
+  expect(errors.size() == 1 && remaining.size() == 1 && remaining.front().id == second->id,
+         "Bad file isolated");
+  expect(!store.importIni(bad.fileName(), error) && !store.exportIni(first->id, source, error) &&
+         !QFileInfo::exists(source), "Reject invalid import and export");
+  expect(!store.remove(QUuid{}, error) && store.remove(first->id, error) &&
+         !store.remove(first->id, error) && store.remove(second->id, error) &&
+         store.list(errors).isEmpty() && errors.isEmpty() && QFileInfo::exists(output),
+         "Only managed copies removed");
+  expect(!ThemeStore(output).importIni(output, error) && !error.isEmpty(), "Unusable directory");
 }
 
 // Verify packaged templates against the original palette, including every trace.
@@ -847,6 +906,7 @@ int main(int argc, char **argv) {
              "Selected item foreground/background are specified together");
     }
     testThemeIni();
+    testThemeStore();
     testThemeManager(app);
     testCommonControls(app);
     testFrequencyThemes(app);
