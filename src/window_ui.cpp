@@ -241,7 +241,7 @@ protected:
     const bool failed = option->backgroundBrush.style() != Qt::NoBrush;
     if (!failed && index.column() != 9) return;
     using sparamview::theme::ThemeManager;
-    const auto colors = ThemeManager::colors(ThemeManager::current());
+    const auto colors = ThemeManager::activeColors();
     option->backgroundBrush = Qt::NoBrush;
     if (option->state & QStyle::State_Selected) {
       option->palette.setColor(QPalette::HighlightedText, colors.onAccent);

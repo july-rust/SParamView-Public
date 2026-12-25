@@ -28,7 +28,7 @@ void PlotWidget::rememberView() {
 }
 void PlotWidget::invalidateGraph() { readout.hide(); graphLayer = {}; update(); }
 bool PlotWidget::graphLayerValid() const {
-  return cachedTheme == sparamview::theme::ThemeManager::current() &&
+  return cachedTheme == sparamview::theme::ThemeManager::activeColors() &&
     !graphLayer.isNull() && cachedSize == size() && si::exactValue(cachedDpr, devicePixelRatioF()) &&
     si::sameViewBound(cachedAxes.left,snapshot.viewStart) && si::sameViewBound(cachedAxes.right,snapshot.viewStop) &&
     si::sameViewBound(cachedAxes.bottom,snapshot.viewBottom) && si::sameViewBound(cachedAxes.top,snapshot.viewTop);
@@ -285,8 +285,8 @@ void PlotWidget::paintEvent(QPaintEvent *) {
     cachedView = {l,r,b,t};
     graphLayer = QPixmap((QSizeF(size()) * cachedDpr).toSize());
     graphLayer.setDevicePixelRatio(cachedDpr);
-    cachedTheme = sparamview::theme::ThemeManager::current();
-    const auto colors = sparamview::theme::ThemeManager::colors(cachedTheme);
+    cachedTheme = sparamview::theme::ThemeManager::activeColors();
+    const auto &colors = cachedTheme;
     QPainter layer(&graphLayer);
     paintGraph(layer, rect(), snapshot, true, &colors);
     ++renderCount;
@@ -294,7 +294,7 @@ void PlotWidget::paintEvent(QPaintEvent *) {
   QPainter p(this);p.drawPixmap(0,0,graphLayer);
   auto box=graphArea(rect(),snapshot);p.setClipRect(box);
   if (!pointerInside && selection.isEmpty()) return;
-  const auto colors = sparamview::theme::ThemeManager::colors(cachedTheme);
+  const auto &colors = cachedTheme;
   if (pointerInside && !snapshot.curves.empty() && !dragging) {
     sparamview::drawCursorGuide(p, QLineF(pointer.x(), box.top(), pointer.x(), box.bottom()),
                                 colors.ink, colors.canvas);

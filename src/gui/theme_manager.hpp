@@ -77,9 +77,13 @@ public:
   // GUI thread only. Application initialization is separate from style changes.
   [[nodiscard]] static Id saved();
   [[nodiscard]] static Id current();
+  [[nodiscard]] static Colors activeColors();
+  [[nodiscard]] static QUuid currentUser();
+  static bool selectUser(const QUuid &id, QString &error);
+  static void restore(QApplication &app);
   // Empty selects the original report palette, even on a Light screen.
   [[nodiscard]] static std::optional<Colors> pngColors();
-  static void initialize(QApplication &app, Id id);
+  static void initialize(QApplication &app, Id id, const std::optional<StoredTheme> &user = {});
   static void installMenu(QMenu &view);
   static void apply(QApplication &app, Id id);
 };
