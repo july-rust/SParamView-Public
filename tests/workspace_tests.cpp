@@ -44,6 +44,7 @@ public:
 };
 void applyCompactAnalysisSettings(MainWindow &window);
 static void check(bool ok, const char *message) { if (!ok) throw si::Error(message); }
+#include "display_probe.hpp"
 static void fileDialogNavigationQualification(const QString &out) {
   using namespace sparamview::ui_language;
   QTemporaryDir fixture;
@@ -2006,6 +2007,12 @@ int main(int argc,char**argv){
  check(!app.styleSheet().contains("Segoe UI"),"Non-Windows stylesheet requires a native font");
 #endif
  try{
+  if(QString::fromLocal8Bit(argv[1])=="--display-probe") {
+    const auto data=QJsonDocument(displayProbe::moveWindow()).toJson();
+    QFile file(out+"/moves.json");
+    check(file.open(QIODevice::WriteOnly) && file.write(data)==data.size(),"040_15 save samples");
+    return 0;
+  }
   QSize size(argc>3?QString::fromLocal8Bit(argv[3]).toInt():1440,argc>4?QString::fromLocal8Bit(argv[4]).toInt():980);
   WorkspaceProbe::widgetOwnershipQualification();
   localizationCatalogQualification();
@@ -2026,6 +2033,7 @@ int main(int argc,char**argv){
   {MainWindow w;WorkspaceProbe::stage("MainWindow constructed");applyCompactAnalysisSettings(w);w.installHeaderProjectButtons();result=WorkspaceProbe::run(w,QString::fromLocal8Bit(argv[1]),out,size);}
   {MainWindow w;WorkspaceProbe::persistence(w);}
   result["040_14_theme_ms"]=themeTimings;
+  result["040_15_displays"]=displayProbe::qualify();
   result["031_04_widget_ownership_qualified"]=true;result["file_dialog_navigation_qualified"]=true;result["preferences_restored"]=true;result["012_47_preferences_qualified"]=true;result["012_48_file_workflow_qualified"]=true;result["012_49_integration_qualified"]=true;QFile f(out+"/Workspace.json");check(f.open(QIODevice::WriteOnly),"Cannot save QA");f.write(QJsonDocument(result).toJson());std::cout<<QJsonDocument(result).toJson().constData();check(gui03213::withinBudget,"032_13 GUI measurement missing or exceeds stage limit");return 0;
  }catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}
 }
