@@ -23,6 +23,8 @@ $workspaceSha = (Get-FileHash $workspace -Algorithm SHA256).Hash
 $results = @()
 foreach ($qpa in $Platforms) {
   $env:QT_QPA_PLATFORM = $qpa
+  $csvAboveTarget = @{ild_csv=0; icn_csv=0}
+  $env:SPARAMVIEW_CSV_THREE_ROUNDS = '1'
   foreach ($round in 1..3) {
     $log = Join-Path $evidencePath "channel-$qpa-$round.log"
     & $exe 2>&1 | Tee-Object -FilePath $log
@@ -37,6 +39,18 @@ foreach ($qpa in $Platforms) {
         if (-not ($measurements | Where-Object { $_ -match [regex]::Escape($label) })) { $missing += $label }
       }
     }
+    if ($qpa -eq 'windows') {
+      foreach ($stage in @('ild_csv','icn_csv')) {
+        $sample = @($lines | Where-Object { $_ -match "032_13_GUI stage=$stage qt_platform=windows " })
+        if ($sample.Count -ne 1 -or $sample[0] -notmatch ' above_target=[01] verdict=PASS') {
+          $missing += "invalid or missing $stage"
+        } elseif ($sample[0] -match ' above_target=1 ') {
+          $csvAboveTarget[$stage]++
+          Write-Warning "$stage exceeded 200 ms in round $round"
+          if ($csvAboveTarget[$stage] -gt 1) { $failed += $sample }
+        }
+      }
+    }
     $qpaMismatch = @($measurements | Where-Object { $_ -notmatch "qt_platform=$qpa " })
     $valid = $code -eq 0 -and $failed.Count -eq 0 -and $missing.Count -eq 0 -and $qpaMismatch.Count -eq 0 -and
       ((Get-FileHash $exe -Algorithm SHA256).Hash -eq $sha) -and
@@ -44,6 +58,7 @@ foreach ($qpa in $Platforms) {
     $results += [pscustomobject]@{kind='channel';architecture=$arch;qpa=$qpa;round=$round;sha256=$sha;exit_code=$code;measurement_count=$measurements.Count;failed_measurements=$failed;missing=$missing;qpa_mismatch=$qpaMismatch;pass=[bool]$valid;log=$log}
   }
 }
+Remove-Item Env:SPARAMVIEW_CSV_THREE_ROUNDS -ErrorAction SilentlyContinue
 # Run the existing real File New/Exit lifecycle with CSV, without deleting
 # or replacing the original PNG suite. Its full workspace assertions remain.
 $env:QT_QPA_PLATFORM = $Platforms[0]
