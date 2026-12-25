@@ -425,6 +425,11 @@ static void testThemeStore() {
   QFile saved(output);
   expect(saved.open(QIODevice::ReadOnly) && saved.readAll() == bytes, "Lossless export");
   saved.close();
+  expect(!store.exportIni(first->id, dir.filePath("missing/out.ini"), error) &&
+         !error.isEmpty() && !store.exportIni(first->id, dir.filePath("wrong.txt"), error),
+         "Reject missing directory and wrong suffix");
+  expect(!ThemeStore(QString{}).importIni(output, error) && !error.isEmpty(),
+         "Empty store cannot fall back to the working directory");
   int index = 0;
   for (const auto id : {Id::Light, Id::Graphite, Id::Navy, Id::Forest}) {
     const auto path = dir.filePath(QStringLiteral("base%1.ini").arg(++index));

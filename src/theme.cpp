@@ -286,7 +286,7 @@ ThemeStore::ThemeStore(const QString &directory)
 // Never derive paths from INI text or an external filename.
 QString ThemeStore::pathFor(const QUuid &id, QString &error) const {
   error.clear();
-  if (root_.isEmpty() || id.isNull() || QFileInfo(root_).isSymLink()) {
+  if (root_.isEmpty() || id.isNull() || (QFileInfo(root_).isSymLink() || QFileInfo(root_).isJunction())) {
     error = QStringLiteral("Invalid theme directory or identifier");
     return {};
   }
@@ -309,7 +309,7 @@ QList<StoredTheme> ThemeStore::list(QStringList &errors) const {
   errors.clear();
   QList<StoredTheme> result;
   const QFileInfo info(root_);
-  if (root_.isEmpty() || info.isSymLink() || (info.exists() && (!info.isDir() || !info.isReadable()))) {
+  if (root_.isEmpty() || info.isSymLink() || info.isJunction() || (info.exists() && (!info.isDir() || !info.isReadable()))) {
     errors.append(QStringLiteral("Cannot access theme directory"));
     return result;
   }
