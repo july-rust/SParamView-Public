@@ -381,13 +381,15 @@ def require_022_release_qualification(version, receipt_path=None):
 
 RSS_REQUIRED_RELEASES = frozenset(("1.4.8", "1.4.9"))
 RSS_REQUIRED_JOBS = tuple("Stress-test RSS regression (" + runner + ")" for runner in
-                          ("ubuntu-latest", "windows-latest", "macos-15"))
+                          ("ubuntu-latest", "windows-latest"))
+MAC_PACKAGE_JOB = "macOS Apple Silicon arm64"
+MAC_RSS_STEP = "Stress-test RSS regression (macos-15)"
 
 
 def require_rss_gates(jobs, run_id, head_sha, run_attempt):
     """Require each exact RSS matrix job from the current run, attempt and head."""
     gates = {}
-    for name in RSS_REQUIRED_JOBS:
+    for name in (*RSS_REQUIRED_JOBS, MAC_PACKAGE_JOB):
         matching = [job for job in jobs if job.get("name") == name]
         if len(matching) != 1:
             raise RuntimeError("Required RSS gate missing or duplicated: " + name)
@@ -396,7 +398,14 @@ def require_rss_gates(jobs, run_id, head_sha, run_attempt):
                 or job.get("run_id") != run_id or job.get("head_sha") != head_sha
                 or job.get("run_attempt") != run_attempt):
             raise RuntimeError("Required RSS gate did not succeed for exact run/commit/attempt: " + name)
-        gates[name] = dict(conclusion="success", url=job["html_url"])
+        if name == MAC_PACKAGE_JOB:
+            steps = [step for step in (job.get("steps") or []) if step.get("name") == MAC_RSS_STEP]
+            if (len(steps) != 1 or steps[0].get("status") != "completed"
+                    or steps[0].get("conclusion") != "success"):
+                raise RuntimeError("Required RSS gate missing or unsuccessful: " + MAC_RSS_STEP)
+            gates[MAC_RSS_STEP] = dict(conclusion="success", url=job["html_url"])
+        else:
+            gates[name] = dict(conclusion="success", url=job["html_url"])
     return gates
 
 

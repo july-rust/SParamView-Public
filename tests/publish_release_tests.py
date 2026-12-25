@@ -465,8 +465,11 @@ class ReleaseSafety(unittest.TestCase):
         rss = source.split("  rss-measurement:", 1)[1].split("  release-codeql:", 1)[0]
         mac = source.split("  macos-arm64:", 1)[1].split("  rss-measurement:", 1)[0]
         self.assertIn("runs-on: macos-15", mac)
-        runners = ("ubuntu-latest", "windows-latest", "macos-15")
-        self.assertIn("os: [" + ", ".join(runners) + "]", rss)
+        runners = ("ubuntu-latest", "windows-latest")
+        self.assertIn('["ubuntu-latest","windows-latest"]', rss)
+        self.assertIn('["ubuntu-latest","windows-latest","macos-15"]', rss)
+        self.assertIn("name: " + publisher.MAC_RSS_STEP, mac)
+        self.assertIn('python -m unittest discover -s tests -p "test_stress_test.py"', mac)
         self.assertEqual(publisher.RSS_REQUIRED_JOBS,
                          tuple(f"Stress-test RSS regression ({os_name})" for os_name in runners))
 
@@ -474,8 +477,15 @@ class ReleaseSafety(unittest.TestCase):
         jobs = [dict(name=name, status="completed", conclusion="success", run_id=42,
                      head_sha="a"*40, run_attempt=1, html_url="https://example.invalid")
                 for name in publisher.RSS_REQUIRED_JOBS]
+        step = dict(name=publisher.MAC_RSS_STEP, status="completed", conclusion="success")
+        mac = dict(jobs[0], name=publisher.MAC_PACKAGE_JOB, steps=[step])
+        for steps in (None, [], [step, step], [dict(step, status="in_progress")],
+                      [dict(step, conclusion="skipped")], [dict(step, conclusion="failure")]):
+            with self.assertRaisesRegex(RuntimeError, "Required RSS gate"):
+                publisher.require_rss_gates(jobs + [dict(mac, steps=steps)], 42, "a"*40, 1)
+        jobs.append(mac)
         self.assertEqual(set(publisher.require_rss_gates(jobs, 42, "a"*40, 1)),
-                         set(publisher.RSS_REQUIRED_JOBS))
+                         set(publisher.RSS_REQUIRED_JOBS) | {publisher.MAC_RSS_STEP})
         for index, job in enumerate(jobs):
             for changes in ({"conclusion": "failure"}, {"conclusion": "cancelled"},
                             {"conclusion": "skipped"}, {"conclusion": None},
@@ -511,6 +521,9 @@ class ReleaseSafety(unittest.TestCase):
                 rss = [dict(name=n, status="completed", conclusion="success", run_id=42,
                             head_sha=head, run_attempt=1, html_url="https://example.invalid")
                        for n in publisher.RSS_REQUIRED_JOBS]
+                mac = next(j for j in existing_jobs if j["name"] == publisher.MAC_PACKAGE_JOB)
+                mac.update(status="completed", run_id=42, head_sha=head, run_attempt=1,
+                           steps=[dict(name=publisher.MAC_RSS_STEP, status="completed", conclusion="success")])
                 with patch.dict(os.environ, env, clear=True), \
                      patch.object(publisher.subprocess, "check_output", return_value="a"*40), \
                      patch.object(publisher, "gh") as gh:
