@@ -381,7 +381,7 @@ def require_022_release_qualification(version, receipt_path=None):
 
 RSS_REQUIRED_RELEASES = frozenset(("1.4.8", "1.4.9"))
 RSS_REQUIRED_JOBS = tuple("Stress-test RSS regression (" + runner + ")" for runner in
-                          ("ubuntu-latest", "windows-latest", "macos-latest"))
+                          ("ubuntu-latest", "windows-latest", "macos-15"))
 
 
 def require_rss_gates(jobs, run_id, head_sha, run_attempt):

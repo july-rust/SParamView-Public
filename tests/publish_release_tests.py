@@ -459,6 +459,17 @@ class ReleaseSafety(unittest.TestCase):
                 publisher.main()
             gh.assert_not_called()
 
+    def test_rss_runners_match_release_gate_and_mac_package(self):
+        workflow = Path(__file__).resolve().parents[1] / ".github/workflows/release-3platform.yml"
+        source = workflow.read_text(encoding="utf-8")
+        rss = source.split("  rss-measurement:", 1)[1].split("  release-codeql:", 1)[0]
+        mac = source.split("  macos-arm64:", 1)[1].split("  rss-measurement:", 1)[0]
+        self.assertIn("runs-on: macos-15", mac)
+        runners = ("ubuntu-latest", "windows-latest", "macos-15")
+        self.assertIn("os: [" + ", ".join(runners) + "]", rss)
+        self.assertEqual(publisher.RSS_REQUIRED_JOBS,
+                         tuple(f"Stress-test RSS regression ({os_name})" for os_name in runners))
+
     def test_032_16b_rss_gate_exact_matrix_and_identity(self):
         jobs = [dict(name=name, status="completed", conclusion="success", run_id=42,
                      head_sha="a"*40, run_attempt=1, html_url="https://example.invalid")
