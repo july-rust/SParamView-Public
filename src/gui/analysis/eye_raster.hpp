@@ -9,7 +9,7 @@
 #include <memory>
 
 namespace si::gui::detail {
-// One immutable color table per theme ID. Capture it on the GUI thread.
+// Capture the complete palette on the GUI thread. Custom themes can share a base ID.
 struct EyePlotSnapshot {
   std::shared_ptr<const si::channel::EyeData> data;
   QFont font;
@@ -26,7 +26,7 @@ struct EyeLiveKey {
   qint64 paletteKey=0;
   bool operator==(const EyeLiveKey &o) const {
     return logicalSize==o.logicalSize && si::exactValue(dpr,o.dpr) && plot.data==o.plot.data &&
-      paletteKey==o.paletteKey && plot.font==o.plot.font && plot.colors.id==o.plot.colors.id &&
+      paletteKey==o.paletteKey && plot.font==o.plot.font && plot.colors==o.plot.colors &&
       plot.view==o.plot.view && si::exactValue(plot.threshold,o.plot.threshold) &&
       si::exactValue(plot.zoom,o.plot.zoom) && si::exactValue(plot.shift,o.plot.shift) &&
       plot.title==o.plot.title && plot.warning==o.plot.warning &&
