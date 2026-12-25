@@ -412,8 +412,9 @@ static void testThemeIni() {
   expected.hover = QColor(0x123abc);
   expected.traces.back() = QColor(0x456def);
   QTemporaryFile file;
-  const QByteArray bytes = QByteArray::fromHex("efbbbf") + "; comment\r\n" +
-                           (header + patch).replace("\n", "\r\n");
+  QByteArray body = header + patch;
+  body.replace("\n", "\r\n");
+  const QByteArray bytes = QByteArray::fromHex("efbbbf") + "; comment\r\n" + body;
   expect(file.open() && file.write(bytes) == bytes.size(), "External theme fixture");
   file.close();
   const auto custom = ThemeManager::loadIni(file.fileName(), error);
