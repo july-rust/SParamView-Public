@@ -1,0 +1,8 @@
+<RCC>
+  <qresource prefix="/">
+    <file>themes/Light.ini</file>
+    <file>themes/Graphite.ini</file>
+    <file>themes/Navy.ini</file>
+    <file>themes/Forest.ini</file>
+  </qresource>
+</RCC>

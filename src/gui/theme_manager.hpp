@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QColor>
 #include <QPalette>
 #include <QString>
@@ -22,6 +23,7 @@ struct Colors {
   QColor canvas, grid, readout, missing;
   std::array<QColor, 12> traces;
 
+  bool operator==(const Colors &) const = default;
   [[nodiscard]] QColor trace(std::size_t logicalIndex) const {
     return traces[logicalIndex % traces.size()];
   }
@@ -33,10 +35,18 @@ struct Colors {
   }
 };
 
+struct Definition {
+  QString name;
+  Colors colors;
+};
+
 class ThemeManager final {
 public:
   ThemeManager() = delete;
   [[nodiscard]] static Colors colors(Id id = Id::Light);
+  // Pure import: a failed read never mutates the active theme or settings.
+  [[nodiscard]] static std::optional<Definition> parseIni(const QByteArray &bytes, QString &error);
+  [[nodiscard]] static std::optional<Definition> loadIni(const QString &path, QString &error);
   [[nodiscard]] static QPalette palette(const Colors &colors);
   [[nodiscard]] static QString styleSheet(const Colors &colors);
   // GUI thread only. Application initialization is separate from style changes.

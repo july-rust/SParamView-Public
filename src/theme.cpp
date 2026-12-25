@@ -1,6 +1,11 @@
 #include "app.hpp"
 #include "gui/theme_manager.hpp"
 #include "gui/window_geometry.hpp"
+#include <algorithm>
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QStringConverter>
 #include <QFontDatabase>
 #include <QFileDialog>
 #include <QToolButton>
@@ -95,6 +100,139 @@ protected:
 }
 
 namespace sparamview::theme {
+namespace {
+struct Choice { Id id; const char *name; };
+constexpr Choice choices[] = {{Id::Light, "Light"}, {Id::Graphite, "Graphite"},
+                              {Id::Navy, "Navy"}, {Id::Forest, "Forest"}};
+constexpr qsizetype maxIniBytes = 64 * 1024;
+
+// Restrict colors to opaque RGB literals. Never pass INI text to the stylesheet.
+bool validRgb(const QString &value) {
+  if (value.size() != 7 || !value.startsWith('#')) return false;
+  for (const auto ch : QStringView(value).sliced(1))
+    if (!QStringLiteral("0123456789abcdefABCDEF").contains(ch)) return false;
+  return true;
+}
+
+bool readEntries(const QString &text, QHash<QString, QString> &entries, QString &error) {
+  const QStringList sections = {"Theme", "Window", "Text", "Border", "Selection",
+                                "Result", "Graph", "Trace"};
+  QString section;
+  QStringList seen;
+  int number = 0;
+  for (const auto &raw : text.split('\n')) {
+    ++number;
+    const auto line = raw.trimmed();
+    if (line.isEmpty() || line.startsWith(';')) continue;
+    if (line.startsWith('[') && line.endsWith(']')) {
+      section = line.mid(1, line.size() - 2);
+      if (sections.contains(section) && !seen.contains(section)) {
+        seen.append(section);
+        continue;
+      }
+    } else {
+      const auto separator = line.indexOf('=');
+      const auto key = line.left(separator).trimmed();
+      const auto path = section + '/' + key;
+      if (!section.isEmpty() && separator > 0 && !key.isEmpty() && !entries.contains(path)) {
+        entries.insert(path, line.mid(separator + 1).trimmed());
+        continue;
+      }
+    }
+    error = QStringLiteral("Invalid or duplicate entry at line %1").arg(number);
+    return false;
+  }
+  return true;
+}
+} // namespace
+
+std::optional<Definition> ThemeManager::parseIni(const QByteArray &bytes, QString &error) {
+  error.clear();
+  if (bytes.size() > maxIniBytes || bytes.contains('\0')) {
+    error = QStringLiteral("Invalid theme size or NUL byte");
+    return std::nullopt;
+  }
+  QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
+  const QString text = decoder(bytes);
+  if (decoder.hasError()) {
+    error = QStringLiteral("Invalid UTF-8");
+    return std::nullopt;
+  }
+  QHash<QString, QString> entries;
+  if (!readEntries(text, entries, error)) return std::nullopt;
+  const auto name = entries.take(QStringLiteral("Theme/Name"));
+  const auto base = entries.take(QStringLiteral("Theme/Base"));
+  if (entries.take(QStringLiteral("Theme/FormatVersion")) != QStringLiteral("1") ||
+      name.isEmpty() || name.size() > 64 ||
+      !std::all_of(name.begin(), name.end(), [](QChar c) { return c.isPrint(); })) {
+    error = QStringLiteral("Expected FormatVersion=1 and a printable Name (1-64)");
+    return std::nullopt;
+  }
+  std::optional<Id> id;
+  for (const auto &choice : choices)
+    if (base == QLatin1String(choice.name)) id = choice.id;
+  if (!id) {
+    error = QStringLiteral("Invalid Theme/Base");
+    return std::nullopt;
+  }
+  Definition result{name, colors(*id)};
+  const QHash<QString, QColor *> fields{
+      {QStringLiteral("Window/Window"), &result.colors.window},
+      {QStringLiteral("Window/Base"), &result.colors.base},
+      {QStringLiteral("Window/Alternate"), &result.colors.alt},
+      {QStringLiteral("Window/Hover"), &result.colors.hover},
+      {QStringLiteral("Text/Primary"), &result.colors.ink},
+      {QStringLiteral("Text/Muted"), &result.colors.muted},
+      {QStringLiteral("Border/Edge"), &result.colors.edge},
+      {QStringLiteral("Border/Divider"), &result.colors.divider},
+      {QStringLiteral("Selection/Accent"), &result.colors.accent},
+      {QStringLiteral("Selection/OnAccent"), &result.colors.onAccent},
+      {QStringLiteral("Result/NgRow"), &result.colors.ngRow},
+      {QStringLiteral("Result/Ok"), &result.colors.ok},
+      {QStringLiteral("Result/Ng"), &result.colors.ng},
+      {QStringLiteral("Result/Warning"), &result.colors.warning},
+      {QStringLiteral("Graph/Canvas"), &result.colors.canvas},
+      {QStringLiteral("Graph/Grid"), &result.colors.grid},
+      {QStringLiteral("Graph/Readout"), &result.colors.readout},
+      {QStringLiteral("Graph/Missing"), &result.colors.missing},
+      {QStringLiteral("Trace/T01"), &result.colors.traces[0]},
+      {QStringLiteral("Trace/T02"), &result.colors.traces[1]},
+      {QStringLiteral("Trace/T03"), &result.colors.traces[2]},
+      {QStringLiteral("Trace/T04"), &result.colors.traces[3]},
+      {QStringLiteral("Trace/T05"), &result.colors.traces[4]},
+      {QStringLiteral("Trace/T06"), &result.colors.traces[5]},
+      {QStringLiteral("Trace/T07"), &result.colors.traces[6]},
+      {QStringLiteral("Trace/T08"), &result.colors.traces[7]},
+      {QStringLiteral("Trace/T09"), &result.colors.traces[8]},
+      {QStringLiteral("Trace/T10"), &result.colors.traces[9]},
+      {QStringLiteral("Trace/T11"), &result.colors.traces[10]},
+      {QStringLiteral("Trace/T12"), &result.colors.traces[11]},
+  };
+  for (auto it = entries.cbegin(); it != entries.cend(); ++it) {
+    auto *field = fields.value(it.key(), nullptr);
+    if (!field || !validRgb(it.value())) {
+      error = QStringLiteral("Unknown key or invalid RGB: %1").arg(it.key().left(80));
+      return std::nullopt;
+    }
+    *field = QColor::fromString(it.value());
+  }
+  return result;
+}
+
+std::optional<Definition> ThemeManager::loadIni(const QString &path, QString &error) {
+  QFile file(path);
+  if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly)) {
+    error = QStringLiteral("Cannot open theme file");
+    return std::nullopt;
+  }
+  const auto bytes = file.read(maxIniBytes + 1);
+  if (file.error() != QFileDevice::NoError) {
+    error = QStringLiteral("Cannot read theme file");
+    return std::nullopt;
+  }
+  return parseIni(bytes, error);
+}
+
 Colors ThemeManager::colors(Id id) {
   // Field order follows docs/plans/040_02_Theme_Design.md, then T01..T12.
   static const Colors light{
@@ -283,10 +421,6 @@ namespace {
 constexpr char themeKey[] = "ui/v1/theme";
 constexpr char followScreen[] = "sparamview.pngFollowScreen";
 constexpr char activeTheme[] = "sparamview.theme";
-struct Choice { Id id; const char *name; };
-constexpr Choice choices[] = {{Id::Light, "Light"}, {Id::Graphite, "Graphite"},
-                              {Id::Navy, "Navy"}, {Id::Forest, "Forest"}};
-
 void rememberTheme(const QString &name) {
   if (preferences::automated()) return;
   auto prefs = preferences::store();

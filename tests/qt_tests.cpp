@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "gui/theme_manager.hpp"
 #include <QImage>
+#include <QTemporaryFile>
 #include <QMenu>
 #include <QToolTip>
 #include <QToolButton>
@@ -385,6 +386,59 @@ static void testCommonControls(QApplication &app) {
     }
     testIndicators(colors, box, list);
   }
+}
+
+// Verify packaged templates against the original palette, including every trace.
+static void testThemeIni() {
+  using namespace sparamview::theme;
+  const auto before = ThemeManager::current();
+  QString error;
+  const struct { Id id; const char *name; } cases[] = {
+      {Id::Light, "Light"}, {Id::Graphite, "Graphite"},
+      {Id::Navy, "Navy"}, {Id::Forest, "Forest"}};
+  for (const auto &item : cases) {
+    const auto name = QString::fromLatin1(item.name);
+    const auto path = QStringLiteral(":/themes/%1.ini").arg(name);
+    const auto parsed = ThemeManager::loadIni(path, error);
+    expect(parsed && error.isEmpty() && parsed->name == name &&
+           parsed->colors == ThemeManager::colors(item.id), "Embedded theme parity");
+    QFile file(path);
+    expect(file.open(QIODevice::ReadOnly) && file.readAll().count("=#") == 30,
+           "All 30 color keys supplied");
+  }
+  const QByteArray header = "[Theme]\nFormatVersion=1\nName=Custom\nBase=Navy\n";
+  const QByteArray patch = "[Window]\nHover = #123abc\n[Trace]\nT12=#456DEF\n";
+  auto expected = ThemeManager::colors(Id::Navy);
+  expected.hover = QColor(0x123abc);
+  expected.traces.back() = QColor(0x456def);
+  QTemporaryFile file;
+  const QByteArray bytes = QByteArray::fromHex("efbbbf") + "; comment\r\n" +
+                           (header + patch).replace("\n", "\r\n");
+  expect(file.open() && file.write(bytes) == bytes.size(), "External theme fixture");
+  file.close();
+  const auto custom = ThemeManager::loadIni(file.fileName(), error);
+  expect(custom && custom->colors == expected &&
+         ThemeManager::styleSheet(custom->colors).contains("#123abc"), "Sparse INI inheritance");
+  const auto invalid = [&error](const QByteArray &data) {
+    expect(!ThemeManager::parseIni(data, error) && !error.isEmpty(), "Invalid theme rejected");
+  };
+  invalid(QByteArray(header).replace("Version=1", "Version=2"));
+  invalid(QByteArray(header).replace("Navy", "Other"));
+  invalid(QByteArray(header).replace("Custom", ""));
+  invalid(header + "Name=Again");
+  invalid(header + "[Theme]");
+  invalid(header + "[Unknown]");
+  invalid(header + "[Trace]\nT13=#123456");
+  invalid(header + "[Graph]\nGrid=#12345z");
+  invalid(header + "[Text]\nPrimary=#fff");
+  invalid(header + "[Graph]\nGrid=#112233; url(test)");
+  invalid(header + QByteArray(1, '\0'));
+  invalid(header + ";\xc3");
+  invalid(header + QByteArray(65536, ' '));
+  expect(!ThemeManager::loadIni(":/themes/missing.ini", error) && !error.isEmpty(),
+         "Missing file rejected");
+  expect(ThemeManager::parseIni(header, error).has_value() && error.isEmpty() &&
+         ThemeManager::current() == before, "Theme import is isolated");
 }
 
 static void testThemeManager(QApplication &app) {
@@ -791,6 +845,7 @@ int main(int argc, char **argv) {
              palette.color(group,QPalette::Highlight)==QColor("#006c70"),
              "Selected item foreground/background are specified together");
     }
+    testThemeIni();
     testThemeManager(app);
     testCommonControls(app);
     testFrequencyThemes(app);
