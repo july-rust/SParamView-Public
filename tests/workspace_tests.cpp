@@ -1152,7 +1152,7 @@ struct WorkspaceProbe {
    {auto p=sparamview::preferences::store();p.remove("workspace/v1/lastDirectory");p.sync();}
  }
 
- static void integratedAnalysisQualification(const QString &out) {
+ static void integratedAnalysisQualification(const QString &out,QJsonObject &themeTimings) {
    using si::gui::Feature;
    using si::channel::Status;
    stage("012_49 integrated application workflow");
@@ -1444,6 +1444,52 @@ struct WorkspaceProbe {
            saveEyeCsv(eye,parityPrefix+"eye.csv"),"Localized CSV export failed");
      check(read(parityPrefix+"ild.csv")==ildBefore && read(parityPrefix+"icn.csv")==icnBefore &&
            read(parityPrefix+"eye.csv")==eyeBefore,"Language switch changed canonical CSV bytes");
+     // Exercise each language once on the same loaded analysis fixture.
+     if(themeTimings.size()<3) {
+       using sparamview::theme::Id;
+       using sparamview::theme::ThemeManager;
+       QJsonObject timings;
+       check(ThemeManager::current()==Id::Light,"Unexpected initial theme");
+       const auto metricText=w.table->item(0,2)->text();
+       const auto localizedEye=eyeMetrics->text();
+       struct Step { Id id; const char *label; };
+       constexpr Step steps[]={{Id::Graphite,"Graphite"},{Id::Navy,"Navy"},
+                               {Id::Forest,"Forest"},{Id::Light,"Light"}};
+       for(const auto &[target,label]:steps) {
+         const auto name=QString::fromLatin1(label);
+         auto *choice=w.findChild<QAction *>(QStringLiteral("uiTheme_")+name);
+         check(choice && choice->isEnabled() && !choice->isChecked(),"Theme action unavailable");
+         QElapsedTimer elapsed;
+         elapsed.start();
+         choice->trigger();
+         QApplication::processEvents();
+         const auto ms=elapsed.elapsed();
+         timings.insert(name,static_cast<double>(ms));
+         std::cout<<"040_14 "<<lang<<" "<<label<<" "<<ms<<" ms"<<std::endl;
+         check(ms<2000,"Theme transition stalled for at least two seconds");
+         const auto colors=ThemeManager::colors(target);
+         const auto palette=qApp->palette();
+         check(choice->isChecked() && ThemeManager::current()==target &&
+               palette.color(QPalette::Window)==colors.window &&
+               palette.color(QPalette::Text)==colors.ink &&
+               palette.color(QPalette::Highlight)==colors.accent &&
+               palette.color(QPalette::HighlightedText)==colors.onAccent,
+               "Theme selection and application palette disagree");
+         check(action->isChecked() && w.resultRows==rowOrderBefore &&
+               w.table->selectionModel()->selectedRows()==selectionBefore &&
+               w.table->item(0,2) && w.table->item(0,2)->text()==metricText &&
+               eyeMetrics->text()==localizedEye && eye->status()==statusBefore &&
+               values(w)==legacy && manager.context().generation==contextBefore &&
+               manager.scheduler().inFlight()==0,"Theme changed localization, selection or analysis");
+         for(auto *panel:{ild,icn,eye}) {
+           auto *runButton=panel->findChild<QPushButton *>("analysisRun");
+           check(panel->isVisible() && runButton && runButton->isVisible() &&
+                 panel->rect().contains(QRect(runButton->mapTo(panel,QPoint(0,0)),runButton->size())),
+                 "Theme hid an analysis window or clipped Run");
+         }
+       }
+       themeTimings.insert(QString::fromLatin1(lang),timings);
+     }
      int featureIndex=0;
      for(auto *window:{ild,icn,eye}) {
        window->resize(984,688);
@@ -1971,12 +2017,15 @@ int main(int argc,char**argv){
     check(gui03213::withinBudget,"032_13 focused GUI measurement missing or exceeds stage limit");
     return 0;
   }
-  WorkspaceProbe::integratedAnalysisQualification(out);
+  QJsonObject themeTimings;
+  WorkspaceProbe::integratedAnalysisQualification(out,themeTimings);
+  check(themeTimings.size()==3,"Missing theme language coverage");
   WorkspaceProbe::tdrCompareQualification(out);
   QJsonObject result;
   WorkspaceProbe::stage("construct MainWindow");
   {MainWindow w;WorkspaceProbe::stage("MainWindow constructed");applyCompactAnalysisSettings(w);w.installHeaderProjectButtons();result=WorkspaceProbe::run(w,QString::fromLocal8Bit(argv[1]),out,size);}
   {MainWindow w;WorkspaceProbe::persistence(w);}
+  result["040_14_theme_ms"]=themeTimings;
   result["031_04_widget_ownership_qualified"]=true;result["file_dialog_navigation_qualified"]=true;result["preferences_restored"]=true;result["012_47_preferences_qualified"]=true;result["012_48_file_workflow_qualified"]=true;result["012_49_integration_qualified"]=true;QFile f(out+"/Workspace.json");check(f.open(QIODevice::WriteOnly),"Cannot save QA");f.write(QJsonDocument(result).toJson());std::cout<<QJsonDocument(result).toJson().constData();check(gui03213::withinBudget,"032_13 GUI measurement missing or exceeds stage limit");return 0;
  }catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}
 }
