@@ -47,7 +47,7 @@ New in v1.4.0: ILD, Generic ICN, simulated NRZ Eye Diagram; Auto/Manual settings
 Windows ZIP layout:
 - SParamView.exe is the only root-level EXE; required DLLs remain alongside it.
 - tools/si_cli.exe contains the optional command-line analyzer.
-- The separate Windows QA ZIP contains tests/ and Run_Windows_Verification.cmd for optional full validation.
+- Check your download against SHA256SUMS.txt. Windows QA ZIPs and validation reports are retained in GitHub Actions.
 - The user ZIP retains the application, optional CLI, runtime, examples, documentation and license.
 
 Packages for v1.5.1: https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1 (Version link active upon publication.)

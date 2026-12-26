@@ -13,6 +13,40 @@ publisher=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
 
 class ReleaseSafety(unittest.TestCase):
+    def test_public_inventory_and_checksums(self):
+        qt = 'SParamView_Qt_6.12.1_Corresponding_Source.tar.gz'
+        downloads = {qt, 'SParamView_Windows_x64_v1.5.1.zip',
+                     'SParamView_Windows_ARM64_v1.5.1.zip',
+                     'SParamView_macOS_AppleSilicon_arm64_v1.5.1.dmg'}
+        evidence = {qt+'.json', 'SParamView_Windows_x64_QA_v1.5.1.zip',
+                    'SParamView_macOS_AppleSilicon_arm64_v1.5.1.zip',
+                    'report.json', 'unexpected.sha256'}
+        with tempfile.TemporaryDirectory() as temp:
+            internal, public = Path(temp)/'internal', Path(temp)/'public'
+            internal.mkdir()
+            for name in downloads | evidence:
+                (internal/name).write_bytes(name.encode())
+            with self.assertRaises(RuntimeError):
+                publisher.stage_public_assets(internal, public, '1.5.1', 'missing.tar.gz')
+            self.assertFalse(public.exists())
+            result = publisher.stage_public_assets(internal, public, '1.5.1', qt)
+            self.assertEqual(set(result), downloads | {'SHA256SUMS.txt'})
+            self.assertEqual(result, {p.name: publisher.sha(p) for p in public.iterdir()})
+            self.assertEqual({p.name for p in internal.iterdir()}, evidence)
+            self.assertEqual((public/'SHA256SUMS.txt').read_bytes(),
+                             ''.join(f'{result[n]}  {n}\n' for n in sorted(downloads)).encode())
+
+    def test_reject_extra_duplicate_and_missing_remote_assets(self):
+        expected = {'app.zip': 'digest'}
+        app = {'name': 'app.zip'}
+        publisher.check_remote_inventory([], expected, complete=False)
+        publisher.check_remote_inventory([app], expected, complete=True)
+        for items in ([app, {'name': 'qa.zip'}], [app, app], []):
+            with self.assertRaises(RuntimeError):
+                publisher.check_remote_inventory(items, expected, complete=True)
+        with self.assertRaises(RuntimeError):
+            publisher.check_remote_inventory([{'name': 'qa.zip'}], expected, complete=False)
+
     def test_022_missing_receipt_blocks_new_version_before_remote_write(self):
         with tempfile.TemporaryDirectory() as folder:
             missing = str(Path(folder)/'absent-receipt.json')

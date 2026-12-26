@@ -21,13 +21,15 @@ Windows x64, Windows ARM64 and macOS 15+ on Apple Silicon use shared Qt Base and
 | --- | --- |
 | Windows x64 | SParamView_Windows_x64_v1.5.1.zip |
 | Windows ARM64 | SParamView_Windows_ARM64_v1.5.1.zip |
-| macOS Apple Silicon | SParamView_macOS_AppleSilicon_arm64_v1.5.1.dmg or .zip |
+| macOS Apple Silicon | SParamView_macOS_AppleSilicon_arm64_v1.5.1.dmg |
+| Qt corresponding source | SParamView_Qt_6.12.1_Corresponding_Source.tar.gz |
+| SHA-256 for the four downloads above | SHA256SUMS.txt |
 
-Check the SHA-256 before installation. Windows QA archives add test tools. The Mac app is ad-hoc signed. See the [English guide](USER_GUIDE_EN.md) or [한국어 설명서](USER_GUIDE_KO.md) for startup and verification.
+Compare your download with its line in `SHA256SUMS.txt` before installation. Windows QA archives, the macOS validation ZIP and verification reports stay in GitHub Actions. The Mac app is ad-hoc signed. See the [English guide](USER_GUIDE_EN.md) or [한국어 설명서](USER_GUIDE_KO.md) for startup and verification.
 
 ## Qt source and notices
 
-Keep SParamView_Qt_6.12.1_Corresponding_Source.tar.gz and its .json receipt with these packages. Match the archive hash to third_party/NOTICE.txt. The archive README explains offline reconstruction and shared library replacement.
+Keep the Qt source archive with these packages. Its JSON receipt is included in the application’s third_party directory. Match the archive hash to third_party/NOTICE.txt. The archive README explains offline reconstruction and shared library replacement.
 
 ## 한국어 안내
 
@@ -37,4 +39,4 @@ Windows는 실행 파일 옆 Themes 폴더에, macOS는 앱 내부 Contents/Reso
 
 어두운 PNG가 필요하면 어두운 테마를 선택하고 보기 → PNG에 현재 테마 사용을 켠 뒤 저장하세요. 이 옵션은 앱을 다시 실행하면 꺼집니다. PNG 기본 출력과 Excel 삽입 그림에는 밝은 보고서용 색상을 사용합니다. 테마를 변경해도 CSV와 Excel의 수치는 그대로 유지됩니다.
 
-세 플랫폼 모두 보안 패치 3개를 반영한 Qt 6.12.1을 사용합니다. v1.4.10에서 추가한 그래프 커서 표시와 NRZ Eye 계산 방식은 유지됩니다. Windows에서는 CPU에 맞는 일반 ZIP을 선택하고 macOS에서는 Apple Silicon용 DMG 또는 ZIP을 사용하세요. 설치 전에 SHA-256을 확인하세요. Qt 대응 소스의 복원 절차는 압축 파일 안의 README에 있습니다.
+세 플랫폼 모두 보안 패치 3개를 반영한 Qt 6.12.1을 사용합니다. v1.4.10에서 추가한 그래프 커서 표시와 NRZ Eye 계산 방식은 유지됩니다. Windows에서는 CPU에 맞는 일반 ZIP을 선택하고 macOS에서는 Apple Silicon용 DMG를 사용하세요. 설치 전에 `SHA256SUMS.txt`에서 파일명에 해당하는 해시를 확인하세요. 검증용 ZIP과 보고서는 GitHub Actions에 보관합니다. Qt 대응 소스의 복원 절차는 압축 파일 안의 README에 있습니다.
