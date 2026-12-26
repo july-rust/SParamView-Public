@@ -103,7 +103,7 @@ private:
   sparamview::PlotReadout readout{this};
   QPixmap graphLayer;
   View cachedAxes{}, cachedView{};
-  sparamview::theme::Id cachedTheme = sparamview::theme::Id::Light;
+  sparamview::theme::Colors cachedTheme{};
   QSize cachedSize;
   qreal cachedDpr = 0;
   size_t renderCount = 0;

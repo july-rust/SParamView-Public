@@ -19,14 +19,23 @@ for guide in guides:
             raise SystemExit('Unexpected guide target '+ref)
         paths.add(path)
 required={path.relative_to(repo).as_posix():path.read_bytes() for path in paths}
+themes={'Themes/'+name+'.ini':(repo/'assets/themes'/(name+'.ini')).read_bytes()
+        for name in ('Light','Graphite','Navy','Forest')}
+if not all(themes.values()):raise SystemExit('Empty theme template')
+def check_themes(names):
+    files=[name for name in names if name.casefold().startswith('themes/') and not name.endswith('/')]
+    if sorted(files)!=sorted(themes):raise SystemExit('Unexpected theme inventory '+str(files))
+required.update(themes)
 modules=[]
 if a.mode=='stage':
     for name,data in required.items():
         dest=target/name;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data)
+    check_themes(p.relative_to(target).as_posix() for p in (target/'Themes').rglob('*') if p.is_file())
     actual={name:(target/name).read_bytes() for name in required}
 elif a.mode=='windows-zip':
     import pefile
     with zipfile.ZipFile(target) as z:
+        check_themes(z.namelist())
         actual={name:z.read(name) for name in required}
         names={pathlib.PurePosixPath(name).name.lower() for name in z.namelist() if not name.startswith('tests/')}
         for name in z.namelist():
@@ -55,10 +64,13 @@ else:
         modules.append(dict(path=str(f.relative_to(target)),architecture=arch,sha256=digest(f.read_bytes()),
                             linked=subprocess.check_output(['otool','-L',str(f)],text=True).splitlines()[1:]))
     if not modules:raise SystemExit('No Mach-O runtime modules')
+    resources=target/'Contents/Resources'
+    check_themes(p.relative_to(resources).as_posix() for p in (resources/'Themes').rglob('*') if p.is_file())
     actual={name:(target/'Contents/Resources'/name).read_bytes() for name in required}
 for name,data in required.items():
-    if actual[name]!=data:raise SystemExit('Guide target byte mismatch: '+name)
-a.evidence.write_text(json.dumps(dict(mode=a.mode,status='PASS',direct_guide_targets=len(required),
-    guide_target_hashes={n:digest(b) for n,b in sorted(required.items())},runtime_modules=modules,
-    scope='Direct guide links and actual binary inventory only; transitive source links, external links and legal compliance separate'),indent=2)+'\n')
-print('PASS:',a.mode,len(required),'guide targets;',len(modules),'binary modules inventoried')
+    if actual[name]!=data:raise SystemExit('Packaged resource byte mismatch: '+name)
+a.evidence.write_text(json.dumps(dict(mode=a.mode,status='PASS',direct_guide_targets=len(paths),
+    theme_hashes={n:digest(b) for n,b in themes.items()},
+    guide_target_hashes={n:digest(b) for n,b in sorted(required.items()) if n not in themes},runtime_modules=modules,
+    scope='Four theme templates, direct guide links and actual binary inventory only; transitive source links, external links and legal compliance separate'),indent=2)+'\n')
+print('PASS:',a.mode,len(paths),'guide targets;',len(themes),'themes;',len(modules),'binary modules inventoried')

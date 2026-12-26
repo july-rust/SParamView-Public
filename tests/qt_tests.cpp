@@ -1,6 +1,10 @@
 #include "app.hpp"
 #include "gui/theme_manager.hpp"
+#include "custom_plot_theme.hpp"
 #include <QImage>
+#include <QTemporaryFile>
+#include <QTemporaryDir>
+#include <QDir>
 #include <QMenu>
 #include <QToolTip>
 #include <QToolButton>
@@ -88,10 +92,9 @@ static void testTdrHeatThemes(QApplication &app) {
   app.processEvents();
   const auto report = graphImage(s, QSize(1200, 700));
   const auto wave = graphImage(tdr, QSize(1200, 700));
-  for (auto id : {Id::Graphite, Id::Navy, Id::Forest, Id::Light}) {
-    ThemeManager::apply(app, id);
+  for (auto base : plot_test::cases(Id::Light)) {
+    const auto colors = plot_test::applyCase(app, base);
     app.processEvents();
-    const auto colors = ThemeManager::colors(id);
     expect(graphImage(tdr, wave.size(), &colors).pixelColor(3,3)==colors.canvas &&
            graphImage(s, report.size(), &colors).pixelColor(3,3)==colors.canvas,
            "TDR and heatmap PNG use the captured theme");
@@ -184,10 +187,9 @@ static void testInteractionThemes(QApplication &app) {
   const QPointF pos(box.left() + box.width() / 4, box.center().y());
   auto *label = plot.findChild<QLabel *>(QStringLiteral("plotReadout"));
   const auto report = graphImage(s, QSize(1200, 700));
-  for (auto id : {Id::Graphite, Id::Navy, Id::Forest, Id::Light}) {
-    ThemeManager::apply(app, id);
+  for (auto base : plot_test::cases(Id::Light)) {
+    const auto colors = plot_test::applyCase(app, base);
     app.processEvents();
-    const auto colors = ThemeManager::colors(id);
     const auto image = plotRaster(s, colors);
     const int y = qRound(2 * (box.top() + box.height() / 3));
     expect(image.pixelColor(qRound(2 * box.center().x()), y) == colors.trace(0) &&
@@ -264,18 +266,24 @@ static void testFrequencyThemes(QApplication &app) {
   widget.show();
   app.processEvents();
   const auto report = graphImage(s, QSize(1200, 700));
-  for (auto id : {Id::Graphite, Id::Navy, Id::Forest, Id::Light}) {
-    ThemeManager::apply(app, id);
-    const auto colors = ThemeManager::colors(id);
+  for (auto base : plot_test::cases(Id::Light)) {
+    QElapsedTimer transition;
+    transition.start();
+    const auto colors = plot_test::applyCase(app, base);
     app.processEvents();
     const auto live = widget.grab().toImage();
     expect(live.pixelColor(3, 3) == colors.canvas, "Refresh cached frequency canvas");
+    if (!base) {
+      const auto elapsed = transition.elapsed();
+      std::cout << "041_04 INI to frequency frame (ms) " << elapsed << std::endl;
+      expect(elapsed < 2000, "Custom frequency transition stalled");
+    }
     const auto count = widget.graphRenderCount();
     widget.repaint();
     expect(count == widget.graphRenderCount(), "Reuse unchanged frequency layer");
     png->trigger();
     const auto frozen = ThemeManager::pngColors();
-    expect(frozen && frozen->id == id, "PNG option captures the selected screen theme");
+    expect(frozen && *frozen == colors, "PNG option captures the selected screen theme");
     png->trigger();
     expect(!ThemeManager::pngColors() && graphImage(s, report.size()) == report, "Stable default report palette");
     for (auto metric : {si::Metric::RL, si::Metric::IL, si::Metric::NEXT, si::Metric::FEXT}) {
@@ -385,6 +393,122 @@ static void testCommonControls(QApplication &app) {
     }
     testIndicators(colors, box, list);
   }
+}
+
+// Use a disposable store, never the signed-in user's settings or files.
+static void testThemeStore() {
+  using namespace sparamview::theme;
+  QTemporaryDir dir;
+  expect(dir.isValid(), "Temporary store");
+  const auto root = dir.filePath("Themes");
+  const ThemeStore store(root);
+  QString error;
+  QStringList errors;
+  expect(store.list(errors).isEmpty() && errors.isEmpty() && !QFileInfo::exists(root),
+         "Listing does not create the store");
+  const auto source = dir.filePath("original.ini");
+  QFile file(source);
+  const QByteArray bytes = QByteArray::fromHex("efbbbf") +
+      "; preserve\r\n[Theme]\r\nFormatVersion=1\r\nName=../Sample\r\nBase=Navy\r\n";
+  expect(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), "Theme fixture");
+  file.close();
+  const auto first = store.importIni(source, error);
+  expect(first && !first->id.isNull() && first->definition.name == "../Sample", "Opaque ID");
+  const auto again = store.importIni(source, error);
+  expect(again && again->id == first->id && store.list(errors).size() == 1, "Duplicate import");
+  expect(file.open(QIODevice::Append) && file.write("[Graph]\nGrid=#123456\n") > 0, "Edit fixture");
+  file.close();
+  const auto second = store.importIni(source, error);
+  expect(second && second->id != first->id && store.list(errors).size() == 2, "Same name retained");
+  expect(file.remove(), "Remove external source");
+  const ThemeStore reopened(root);
+  const auto restored = reopened.load(first->id, error);
+  expect(restored && restored->colors == ThemeManager::colors(Id::Navy), "Independent copy");
+  const auto output = dir.filePath("saved.ini");
+  expect(reopened.exportIni(first->id, output, error) &&
+         !store.exportIni(second->id, output, error) && !error.isEmpty(), "No overwrite");
+  QFile saved(output);
+  expect(saved.open(QIODevice::ReadOnly) && saved.readAll() == bytes, "Lossless export");
+  saved.close();
+  expect(!store.exportIni(first->id, dir.filePath("missing/out.ini"), error) &&
+         !error.isEmpty() && !store.exportIni(first->id, dir.filePath("wrong.txt"), error),
+         "Reject missing directory and wrong suffix");
+  expect(!ThemeStore(QString{}).importIni(output, error) && !error.isEmpty(),
+         "Empty store cannot fall back to the working directory");
+  int index = 0;
+  for (const auto id : {Id::Light, Id::Graphite, Id::Navy, Id::Forest}) {
+    const auto path = dir.filePath(QStringLiteral("base%1.ini").arg(++index));
+    expect(ThemeStore::exportBuiltin(id, path, error), "Export embedded theme");
+    const auto base = ThemeManager::loadIni(path, error);
+    expect(base && base->colors == ThemeManager::colors(id), "Exported palette");
+  }
+  QFile bad(QDir(root).filePath(first->id.toString(QUuid::WithoutBraces) + ".ini"));
+  expect(bad.open(QIODevice::WriteOnly) && bad.write("invalid") > 0, "Corrupt local file");
+  bad.close();
+  const auto remaining = reopened.list(errors);
+  expect(errors.size() == 1 && remaining.size() == 1 && remaining.front().id == second->id,
+         "Bad file isolated");
+  expect(!store.importIni(bad.fileName(), error) && !store.exportIni(first->id, source, error) &&
+         !QFileInfo::exists(source), "Reject invalid import and export");
+  expect(!store.remove(QUuid{}, error) && store.remove(first->id, error) &&
+         !store.remove(first->id, error) && store.remove(second->id, error) &&
+         store.list(errors).isEmpty() && errors.isEmpty() && QFileInfo::exists(output),
+         "Only managed copies removed");
+  expect(!ThemeStore(output).importIni(output, error) && !error.isEmpty(), "Unusable directory");
+}
+
+// Verify packaged templates against the original palette, including every trace.
+static void testThemeIni() {
+  using namespace sparamview::theme;
+  const auto before = ThemeManager::current();
+  QString error;
+  const struct { Id id; const char *name; } cases[] = {
+      {Id::Light, "Light"}, {Id::Graphite, "Graphite"},
+      {Id::Navy, "Navy"}, {Id::Forest, "Forest"}};
+  for (const auto &item : cases) {
+    const auto name = QString::fromLatin1(item.name);
+    const auto path = QStringLiteral(":/themes/%1.ini").arg(name);
+    const auto parsed = ThemeManager::loadIni(path, error);
+    expect(parsed && error.isEmpty() && parsed->name == name &&
+           parsed->colors == ThemeManager::colors(item.id), "Embedded theme parity");
+    QFile file(path);
+    expect(file.open(QIODevice::ReadOnly) && file.readAll().count("=#") == 30,
+           "All 30 color keys supplied");
+  }
+  const QByteArray header = "[Theme]\nFormatVersion=1\nName=Custom\nBase=Navy\n";
+  const QByteArray patch = "[Window]\nHover = #123abc\n[Trace]\nT12=#456DEF\n";
+  auto expected = ThemeManager::colors(Id::Navy);
+  expected.hover = QColor(0x123abc);
+  expected.traces.back() = QColor(0x456def);
+  QTemporaryFile file;
+  QByteArray body = header + patch;
+  body.replace("\n", "\r\n");
+  const QByteArray bytes = QByteArray::fromHex("efbbbf") + "; comment\r\n" + body;
+  expect(file.open() && file.write(bytes) == bytes.size(), "External theme fixture");
+  file.close();
+  const auto custom = ThemeManager::loadIni(file.fileName(), error);
+  expect(custom && custom->colors == expected &&
+         ThemeManager::styleSheet(custom->colors).contains("#123abc"), "Sparse INI inheritance");
+  const auto invalid = [&error](const QByteArray &data) {
+    expect(!ThemeManager::parseIni(data, error) && !error.isEmpty(), "Invalid theme rejected");
+  };
+  invalid(QByteArray(header).replace("Version=1", "Version=2"));
+  invalid(QByteArray(header).replace("Navy", "Other"));
+  invalid(QByteArray(header).replace("Custom", ""));
+  invalid(header + "Name=Again");
+  invalid(header + "[Theme]");
+  invalid(header + "[Unknown]");
+  invalid(header + "[Trace]\nT13=#123456");
+  invalid(header + "[Graph]\nGrid=#12345z");
+  invalid(header + "[Text]\nPrimary=#fff");
+  invalid(header + "[Graph]\nGrid=#112233; url(test)");
+  invalid(header + QByteArray(1, '\0'));
+  invalid(header + ";\xc3");
+  invalid(header + QByteArray(65536, ' '));
+  expect(!ThemeManager::loadIni(":/themes/missing.ini", error) && !error.isEmpty(),
+         "Missing file rejected");
+  expect(ThemeManager::parseIni(header, error).has_value() && error.isEmpty() &&
+         ThemeManager::current() == before, "Theme import is isolated");
 }
 
 static void testThemeManager(QApplication &app) {
@@ -791,6 +915,8 @@ int main(int argc, char **argv) {
              palette.color(group,QPalette::Highlight)==QColor("#006c70"),
              "Selected item foreground/background are specified together");
     }
+    testThemeIni();
+    testThemeStore();
     testThemeManager(app);
     testCommonControls(app);
     testFrequencyThemes(app);

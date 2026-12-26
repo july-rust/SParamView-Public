@@ -5,10 +5,16 @@ set(SPARAMVIEW_JP_FONT "${CMAKE_BINARY_DIR}/fonts/NotoSansJP-Variable.ttf")
 set(_jp_blob "cdd8f083c1f5928ff3361f8cda4d3fc9462cbe89")
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/fonts")
 if(NOT EXISTS "${SPARAMVIEW_JP_FONT}")
-  file(DOWNLOAD
-    "https://raw.githubusercontent.com/google/fonts/295d98a7a0c17c68f1341eaeea354e7960ea70d3/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf"
-    "${SPARAMVIEW_JP_FONT}.tmp" TLS_VERIFY ON TIMEOUT 120 STATUS _jp_status)
-  list(GET _jp_status 0 _jp_code)
+  set(_jp_path "295d98a7a0c17c68f1341eaeea354e7960ea70d3/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf")
+  foreach(_jp_url IN ITEMS "https://raw.githubusercontent.com/google/fonts/${_jp_path}"
+                            "https://api.github.com/repos/google/fonts/git/blobs/${_jp_blob}")
+    file(DOWNLOAD "${_jp_url}"
+      "${SPARAMVIEW_JP_FONT}.tmp" HTTPHEADER "Accept: application/vnd.github.raw+json" TLS_VERIFY ON TIMEOUT 120 STATUS _jp_status)
+    list(GET _jp_status 0 _jp_code)
+    if(_jp_code EQUAL 0)
+      break()
+    endif()
+  endforeach()
   if(NOT _jp_code EQUAL 0)
     file(REMOVE "${SPARAMVIEW_JP_FONT}.tmp")
     message(FATAL_ERROR "Pinned Japanese font download failed: ${_jp_status}")

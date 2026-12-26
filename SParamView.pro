@@ -32,7 +32,7 @@ SOURCES += \
     src/report.cpp \
     src/theme.cpp \
     src/navigation.cpp
-RESOURCES += assets/SParamView.qrc
+RESOURCES += assets/SParamView.qrc assets/themes.qrc
 unix:QMAKE_RPATHDIR += $$[QT_INSTALL_LIBS]
 win32 {
     RC_FILE = assets/SParamView.rc

@@ -13,6 +13,40 @@ publisher=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
 
 class ReleaseSafety(unittest.TestCase):
+    def test_public_inventory_and_checksums(self):
+        qt = 'SParamView_Qt_6.12.1_Corresponding_Source.tar.gz'
+        downloads = {qt, 'SParamView_Windows_x64_v1.5.1.zip',
+                     'SParamView_Windows_ARM64_v1.5.1.zip',
+                     'SParamView_macOS_AppleSilicon_arm64_v1.5.1.dmg'}
+        evidence = {qt+'.json', 'SParamView_Windows_x64_QA_v1.5.1.zip',
+                    'SParamView_macOS_AppleSilicon_arm64_v1.5.1.zip',
+                    'report.json', 'unexpected.sha256'}
+        with tempfile.TemporaryDirectory() as temp:
+            internal, public = Path(temp)/'internal', Path(temp)/'public'
+            internal.mkdir()
+            for name in downloads | evidence:
+                (internal/name).write_bytes(name.encode())
+            with self.assertRaises(RuntimeError):
+                publisher.stage_public_assets(internal, public, '1.5.1', 'missing.tar.gz')
+            self.assertFalse(public.exists())
+            result = publisher.stage_public_assets(internal, public, '1.5.1', qt)
+            self.assertEqual(set(result), downloads | {'SHA256SUMS.txt'})
+            self.assertEqual(result, {p.name: publisher.sha(p) for p in public.iterdir()})
+            self.assertEqual({p.name for p in internal.iterdir()}, evidence)
+            self.assertEqual((public/'SHA256SUMS.txt').read_bytes(),
+                             ''.join(f'{result[n]}  {n}\n' for n in sorted(downloads)).encode())
+
+    def test_reject_extra_duplicate_and_missing_remote_assets(self):
+        expected = {'app.zip': 'digest'}
+        app = {'name': 'app.zip'}
+        publisher.check_remote_inventory([], expected, complete=False)
+        publisher.check_remote_inventory([app], expected, complete=True)
+        for items in ([app, {'name': 'qa.zip'}], [app, app], []):
+            with self.assertRaises(RuntimeError):
+                publisher.check_remote_inventory(items, expected, complete=True)
+        with self.assertRaises(RuntimeError):
+            publisher.check_remote_inventory([{'name': 'qa.zip'}], expected, complete=False)
+
     def test_022_missing_receipt_blocks_new_version_before_remote_write(self):
         with tempfile.TemporaryDirectory() as folder:
             missing = str(Path(folder)/'absent-receipt.json')
@@ -459,12 +493,33 @@ class ReleaseSafety(unittest.TestCase):
                 publisher.main()
             gh.assert_not_called()
 
+    def test_rss_runners_match_release_gate_and_mac_package(self):
+        workflow = Path(__file__).resolve().parents[1] / ".github/workflows/release-3platform.yml"
+        source = workflow.read_text(encoding="utf-8")
+        rss = source.split("  rss-measurement:", 1)[1].split("  release-codeql:", 1)[0]
+        mac = source.split("  macos-arm64:", 1)[1].split("  rss-measurement:", 1)[0]
+        self.assertIn("runs-on: macos-15", mac)
+        runners = ("ubuntu-latest", "windows-latest")
+        self.assertIn('["ubuntu-latest","windows-latest"]', rss)
+        self.assertIn('["ubuntu-latest","windows-latest","macos-15"]', rss)
+        self.assertIn("name: " + publisher.MAC_RSS_STEP, mac)
+        self.assertIn('python -m unittest discover -s tests -p "test_stress_test.py"', mac)
+        self.assertEqual(publisher.RSS_REQUIRED_JOBS,
+                         tuple(f"Stress-test RSS regression ({os_name})" for os_name in runners))
+
     def test_032_16b_rss_gate_exact_matrix_and_identity(self):
         jobs = [dict(name=name, status="completed", conclusion="success", run_id=42,
                      head_sha="a"*40, run_attempt=1, html_url="https://example.invalid")
                 for name in publisher.RSS_REQUIRED_JOBS]
+        step = dict(name=publisher.MAC_RSS_STEP, status="completed", conclusion="success")
+        mac = dict(jobs[0], name=publisher.MAC_PACKAGE_JOB, steps=[step])
+        for steps in (None, [], [step, step], [dict(step, status="in_progress")],
+                      [dict(step, conclusion="skipped")], [dict(step, conclusion="failure")]):
+            with self.assertRaisesRegex(RuntimeError, "Required RSS gate"):
+                publisher.require_rss_gates(jobs + [dict(mac, steps=steps)], 42, "a"*40, 1)
+        jobs.append(mac)
         self.assertEqual(set(publisher.require_rss_gates(jobs, 42, "a"*40, 1)),
-                         set(publisher.RSS_REQUIRED_JOBS))
+                         set(publisher.RSS_REQUIRED_JOBS) | {publisher.MAC_RSS_STEP})
         for index, job in enumerate(jobs):
             for changes in ({"conclusion": "failure"}, {"conclusion": "cancelled"},
                             {"conclusion": "skipped"}, {"conclusion": None},
@@ -500,6 +555,9 @@ class ReleaseSafety(unittest.TestCase):
                 rss = [dict(name=n, status="completed", conclusion="success", run_id=42,
                             head_sha=head, run_attempt=1, html_url="https://example.invalid")
                        for n in publisher.RSS_REQUIRED_JOBS]
+                mac = next(j for j in existing_jobs if j["name"] == publisher.MAC_PACKAGE_JOB)
+                mac.update(status="completed", run_id=42, head_sha=head, run_attempt=1,
+                           steps=[dict(name=publisher.MAC_RSS_STEP, status="completed", conclusion="success")])
                 with patch.dict(os.environ, env, clear=True), \
                      patch.object(publisher.subprocess, "check_output", return_value="a"*40), \
                      patch.object(publisher, "gh") as gh:

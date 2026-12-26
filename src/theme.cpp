@@ -1,6 +1,16 @@
 #include "app.hpp"
+#include "ui_language.hpp"
+#include <QDesktopServices>
 #include "gui/theme_manager.hpp"
 #include "gui/window_geometry.hpp"
+#include <algorithm>
+#include <QFile>
+#include <QDir>
+#include <QStandardPaths>
+#include <QTemporaryFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QStringConverter>
 #include <QFontDatabase>
 #include <QFileDialog>
 #include <QToolButton>
@@ -79,7 +89,7 @@ protected:
           {"toParentButton",FileNavGlyph::Parent},{"newFolderButton",FileNavGlyph::NewFolder},
           {"listModeButton",FileNavGlyph::List},{"detailModeButton",FileNavGlyph::Detail}};
         using sparamview::theme::ThemeManager;
-        const auto colors = ThemeManager::colors(ThemeManager::current());
+        const auto colors = ThemeManager::activeColors();
         for(const auto &entry:entries) {
           if(auto *button=dialog->findChild<QToolButton *>(QString::fromLatin1(entry.name))) {
             button->setFixedSize(34,34);
@@ -95,6 +105,285 @@ protected:
 }
 
 namespace sparamview::theme {
+namespace {
+struct Choice { Id id; const char *name; };
+constexpr Choice choices[] = {{Id::Light, "Light"}, {Id::Graphite, "Graphite"},
+                              {Id::Navy, "Navy"}, {Id::Forest, "Forest"}};
+constexpr qsizetype maxIniBytes = 64 * 1024;
+
+// Restrict colors to opaque RGB literals. Never pass INI text to the stylesheet.
+bool validRgb(const QString &value) {
+  if (value.size() != 7 || !value.startsWith('#')) return false;
+  for (const auto ch : QStringView(value).sliced(1))
+    if (!QStringLiteral("0123456789abcdefABCDEF").contains(ch)) return false;
+  return true;
+}
+
+bool readEntries(const QString &text, QHash<QString, QString> &entries, QString &error) {
+  const QStringList sections = {"Theme", "Window", "Text", "Border", "Selection",
+                                "Result", "Graph", "Trace"};
+  QString section;
+  QStringList seen;
+  int number = 0;
+  for (const auto &raw : text.split('\n')) {
+    ++number;
+    const auto line = raw.trimmed();
+    if (line.isEmpty() || line.startsWith(';')) continue;
+    if (line.startsWith('[') && line.endsWith(']')) {
+      section = line.mid(1, line.size() - 2);
+      if (sections.contains(section) && !seen.contains(section)) {
+        seen.append(section);
+        continue;
+      }
+    } else {
+      const auto separator = line.indexOf('=');
+      const auto key = line.left(separator).trimmed();
+      const auto path = section + '/' + key;
+      if (!section.isEmpty() && separator > 0 && !key.isEmpty() && !entries.contains(path)) {
+        entries.insert(path, line.mid(separator + 1).trimmed());
+        continue;
+      }
+    }
+    error = QStringLiteral("Invalid or duplicate entry at line %1").arg(number);
+    return false;
+  }
+  return true;
+}
+} // namespace
+
+std::optional<Definition> ThemeManager::parseIni(const QByteArray &bytes, QString &error) {
+  error.clear();
+  if (bytes.size() > maxIniBytes || bytes.contains('\0')) {
+    error = QStringLiteral("Invalid theme size or NUL byte");
+    return std::nullopt;
+  }
+  QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
+  const QString text = decoder(bytes);
+  if (decoder.hasError()) {
+    error = QStringLiteral("Invalid UTF-8");
+    return std::nullopt;
+  }
+  QHash<QString, QString> entries;
+  if (!readEntries(text, entries, error)) return std::nullopt;
+  const auto name = entries.take(QStringLiteral("Theme/Name"));
+  const auto base = entries.take(QStringLiteral("Theme/Base"));
+  if (entries.take(QStringLiteral("Theme/FormatVersion")) != QStringLiteral("1") ||
+      name.isEmpty() || name.size() > 64 ||
+      !std::all_of(name.begin(), name.end(), [](QChar c) { return c.isPrint(); })) {
+    error = QStringLiteral("Expected FormatVersion=1 and a printable Name (1-64)");
+    return std::nullopt;
+  }
+  std::optional<Id> id;
+  for (const auto &choice : choices)
+    if (base == QLatin1String(choice.name)) id = choice.id;
+  if (!id) {
+    error = QStringLiteral("Invalid Theme/Base");
+    return std::nullopt;
+  }
+  Definition result{name, colors(*id)};
+  const QHash<QString, QColor *> fields{
+      {QStringLiteral("Window/Window"), &result.colors.window},
+      {QStringLiteral("Window/Base"), &result.colors.base},
+      {QStringLiteral("Window/Alternate"), &result.colors.alt},
+      {QStringLiteral("Window/Hover"), &result.colors.hover},
+      {QStringLiteral("Text/Primary"), &result.colors.ink},
+      {QStringLiteral("Text/Muted"), &result.colors.muted},
+      {QStringLiteral("Border/Edge"), &result.colors.edge},
+      {QStringLiteral("Border/Divider"), &result.colors.divider},
+      {QStringLiteral("Selection/Accent"), &result.colors.accent},
+      {QStringLiteral("Selection/OnAccent"), &result.colors.onAccent},
+      {QStringLiteral("Result/NgRow"), &result.colors.ngRow},
+      {QStringLiteral("Result/Ok"), &result.colors.ok},
+      {QStringLiteral("Result/Ng"), &result.colors.ng},
+      {QStringLiteral("Result/Warning"), &result.colors.warning},
+      {QStringLiteral("Graph/Canvas"), &result.colors.canvas},
+      {QStringLiteral("Graph/Grid"), &result.colors.grid},
+      {QStringLiteral("Graph/Readout"), &result.colors.readout},
+      {QStringLiteral("Graph/Missing"), &result.colors.missing},
+      {QStringLiteral("Trace/T01"), &result.colors.traces[0]},
+      {QStringLiteral("Trace/T02"), &result.colors.traces[1]},
+      {QStringLiteral("Trace/T03"), &result.colors.traces[2]},
+      {QStringLiteral("Trace/T04"), &result.colors.traces[3]},
+      {QStringLiteral("Trace/T05"), &result.colors.traces[4]},
+      {QStringLiteral("Trace/T06"), &result.colors.traces[5]},
+      {QStringLiteral("Trace/T07"), &result.colors.traces[6]},
+      {QStringLiteral("Trace/T08"), &result.colors.traces[7]},
+      {QStringLiteral("Trace/T09"), &result.colors.traces[8]},
+      {QStringLiteral("Trace/T10"), &result.colors.traces[9]},
+      {QStringLiteral("Trace/T11"), &result.colors.traces[10]},
+      {QStringLiteral("Trace/T12"), &result.colors.traces[11]},
+  };
+  for (auto it = entries.cbegin(); it != entries.cend(); ++it) {
+    auto *field = fields.value(it.key(), nullptr);
+    if (!field || !validRgb(it.value())) {
+      error = QStringLiteral("Unknown key or invalid RGB: %1").arg(it.key().left(80));
+      return std::nullopt;
+    }
+    *field = QColor::fromString(it.value());
+  }
+  return result;
+}
+
+namespace {
+// Read and validate the very bytes that will be copied, including comments and BOM.
+std::optional<Definition> readTheme(const QString &path, QByteArray &bytes, QString &error) {
+  QFile file(path);
+  if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly)) {
+    error = QStringLiteral("Cannot open theme file");
+    return std::nullopt;
+  }
+  bytes = file.read(maxIniBytes + 1);
+  if (file.error() != QFileDevice::NoError) {
+    error = QStringLiteral("Cannot read theme file");
+    return std::nullopt;
+  }
+  return ThemeManager::parseIni(bytes, error);
+}
+
+// Publish a complete file in the same directory. Never replace an existing file.
+bool writeNewTheme(const QString &path, const QByteArray &bytes, QString &error) {
+  const QFileInfo target(path);
+  if (path.isEmpty() || target.suffix().compare(QStringLiteral("ini"), Qt::CaseInsensitive) != 0 ||
+      target.exists() || target.isSymLink()) {
+    error = QStringLiteral("Choose a new .ini file");
+    return false;
+  }
+  QTemporaryFile temp(target.absoluteDir().filePath(QStringLiteral(".theme-XXXXXX")));
+  if (!temp.open() || temp.write(bytes) != bytes.size() || !temp.flush()) {
+    error = temp.errorString();
+    return false;
+  }
+  temp.close();
+  if (temp.error() != QFileDevice::NoError || !temp.rename(target.absoluteFilePath())) {
+    error = temp.errorString();
+    return false;
+  }
+  temp.setAutoRemove(false);
+  error.clear();
+  return true;
+}
+
+// Validate both user and embedded files before exporting.
+bool copyTheme(const QString &source, const QString &destination, QString &error) {
+  QByteArray bytes;
+  return readTheme(source, bytes, error) && writeNewTheme(destination, bytes, error);
+}
+
+QString defaultThemeDirectory() {
+  const auto data = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+  return data.isEmpty() ? QString{} : QDir(data).filePath(QStringLiteral("Themes"));
+}
+} // namespace
+
+std::optional<Definition> ThemeManager::loadIni(const QString &path, QString &error) {
+  QByteArray bytes;
+  return readTheme(path, bytes, error);
+}
+
+ThemeStore::ThemeStore() : ThemeStore(defaultThemeDirectory()) {}
+
+ThemeStore::ThemeStore(const QString &directory)
+    : root_(QDir::isAbsolutePath(directory) ? QDir::cleanPath(directory) : QString{}) {}
+
+// Never derive paths from INI text or an external filename.
+QString ThemeStore::pathFor(const QUuid &id, QString &error) const {
+  error.clear();
+  if (root_.isEmpty() || id.isNull() || (QFileInfo(root_).isSymLink() || QFileInfo(root_).isJunction())) {
+    error = QStringLiteral("Invalid theme directory or identifier");
+    return {};
+  }
+  const auto path = QDir(root_).filePath(id.toString(QUuid::WithoutBraces) + QStringLiteral(".ini"));
+  if (QFileInfo(path).isSymLink()) {
+    error = QStringLiteral("Linked theme files are not supported");
+    return {};
+  }
+  return path;
+}
+
+std::optional<Definition> ThemeStore::load(const QUuid &id, QString &error) const {
+  const auto path = pathFor(id, error);
+  if (path.isEmpty()) return std::nullopt;
+  return ThemeManager::loadIni(path, error);
+}
+
+// A single damaged entry must not hide other themes.
+QList<StoredTheme> ThemeStore::list(QStringList &errors) const {
+  errors.clear();
+  QList<StoredTheme> result;
+  const QFileInfo info(root_);
+  if (root_.isEmpty() || info.isSymLink() || info.isJunction() || (info.exists() && (!info.isDir() || !info.isReadable()))) {
+    errors.append(QStringLiteral("Cannot access theme directory"));
+    return result;
+  }
+  if (!info.exists()) return result;
+  const QDir dir(root_);
+  const auto files = dir.entryInfoList({QStringLiteral("*.ini")}, QDir::Files, QDir::Name);
+  for (const auto &file : files) {
+    const QUuid id(file.completeBaseName());
+    if (id.isNull() || file.fileName() != id.toString(QUuid::WithoutBraces) + QStringLiteral(".ini"))
+      continue;
+    QString error;
+    if (const auto value = load(id, error))
+      result.append(StoredTheme{id, *value});
+    else
+      errors.append(file.fileName() + QStringLiteral(" - ") + error);
+  }
+  return result;
+}
+
+// Reuse identical bytes. Equal display names alone never authorize replacement.
+std::optional<StoredTheme> ThemeStore::importIni(const QString &source, QString &error) const {
+  QByteArray bytes;
+  const auto value = readTheme(source, bytes, error);
+  if (!value) return std::nullopt;
+  const auto id = QUuid::createUuid();
+  const auto path = pathFor(id, error);
+  if (path.isEmpty()) return std::nullopt;
+  if (!QDir().mkpath(root_)) {
+    error = QStringLiteral("Cannot create theme directory");
+    return std::nullopt;
+  }
+  const QDir dir(root_);
+  const auto files = dir.entryInfoList({QStringLiteral("*.ini")}, QDir::Files | QDir::NoSymLinks);
+  for (const auto &file : files) {
+    const QUuid existing(file.completeBaseName());
+    if (existing.isNull() || file.filePath() != pathFor(existing, error) || file.size() != bytes.size())
+      continue;
+    QFile stored(file.filePath());
+    if (stored.open(QIODevice::ReadOnly) && stored.read(maxIniBytes + 1) == bytes &&
+        stored.error() == QFileDevice::NoError)
+      return StoredTheme{existing, *value};
+  }
+  if (!writeNewTheme(path, bytes, error)) return std::nullopt;
+  return StoredTheme{id, *value};
+}
+
+bool ThemeStore::exportIni(const QUuid &id, const QString &destination, QString &error) const {
+  const auto path = pathFor(id, error);
+  return !path.isEmpty() && copyTheme(path, destination, error);
+}
+
+bool ThemeStore::exportBuiltin(Id id, const QString &destination, QString &error) {
+  for (const auto &choice : choices) {
+    if (choice.id == id)
+      return copyTheme(QStringLiteral(":/themes/%1.ini").arg(QString::fromLatin1(choice.name)),
+                       destination, error);
+  }
+  error = QStringLiteral("Unknown built-in theme");
+  return false;
+}
+
+bool ThemeStore::remove(const QUuid &id, QString &error) const {
+  const auto path = pathFor(id, error);
+  if (path.isEmpty()) return false;
+  QFile file(path);
+  if (!file.remove()) {
+    error = file.errorString();
+    return false;
+  }
+  return true;
+}
+
 Colors ThemeManager::colors(Id id) {
   // Field order follows docs/plans/040_02_Theme_Design.md, then T01..T12.
   static const Colors light{
@@ -282,11 +571,9 @@ QToolTip { background:@base; color:@ink; border:1px solid @edge; padding:5px; }
 namespace {
 constexpr char themeKey[] = "ui/v1/theme";
 constexpr char followScreen[] = "sparamview.pngFollowScreen";
+constexpr char userTheme[] = "sparamview.userTheme";
+const QString userPrefix = QStringLiteral("user:");
 constexpr char activeTheme[] = "sparamview.theme";
-struct Choice { Id id; const char *name; };
-constexpr Choice choices[] = {{Id::Light, "Light"}, {Id::Graphite, "Graphite"},
-                              {Id::Navy, "Navy"}, {Id::Forest, "Forest"}};
-
 void rememberTheme(const QString &name) {
   if (preferences::automated()) return;
   auto prefs = preferences::store();
@@ -295,14 +582,26 @@ void rememberTheme(const QString &name) {
   if (prefs.status() != QSettings::NoError)
     qWarning() << "SParamView: cannot persist theme";
 }
-} // namespace
 
-Id ThemeManager::saved() {
+// Resolve only canonical identifiers. Settings never supply a filesystem path.
+Id readSelection(std::optional<StoredTheme> &user) {
   if (preferences::automated()) return Id::Light;
   auto prefs = preferences::store();
   const auto value = prefs.value(themeKey);
   if (prefs.status() != QSettings::NoError || !value.isValid()) return Id::Light;
   if (value.metaType().id() == QMetaType::QString) {
+    const auto key = value.toString();
+    if (key.startsWith(userPrefix)) {
+      const QUuid id(key.mid(userPrefix.size()));
+      QString error;
+      if (!id.isNull() && key == userPrefix + id.toString(QUuid::WithoutBraces)) {
+        if (const auto definition = ThemeStore().load(id, error)) {
+          user = StoredTheme{id, *definition};
+          return definition->colors.id;
+        }
+        qWarning() << "SParamView: cannot restore user theme" << error;
+      }
+    }
     for (const auto &choice : choices)
       if (value.toString() == QLatin1String(choice.name)) return choice.id;
   }
@@ -311,15 +610,69 @@ Id ThemeManager::saved() {
   return Id::Light;
 }
 
+void activate(QApplication &app, Id id, const std::optional<StoredTheme> &user) {
+  const auto selected = user ? user->definition.colors : ThemeManager::colors(id);
+  app.setProperty(userTheme, user ? QVariant::fromValue(*user) : QVariant{});
+  app.setProperty(activeTheme, static_cast<int>(selected.id));
+  const auto activePalette = ThemeManager::palette(selected);
+  app.setPalette(activePalette);
+  QToolTip::setPalette(activePalette);
+  app.setStyleSheet(ThemeManager::styleSheet(selected));
+  // A trace-only edit can leave both the palette and the style sheet unchanged.
+  for (auto *widget : QApplication::topLevelWidgets()) widget->update();
+}
+
+void showThemeError(QMenu *menu, const QString &error) {
+  QMessageBox box(QMessageBox::Warning, ui_language::textFor(menu, "Theme operation failed"),
+                  {}, QMessageBox::Ok, menu);
+  box.setTextFormat(Qt::PlainText);
+  box.setText(error);
+  box.exec();
+}
+} // namespace
+
+Id ThemeManager::saved() {
+  std::optional<StoredTheme> user;
+  return readSelection(user);
+}
+
+void ThemeManager::restore(QApplication &app) {
+  std::optional<StoredTheme> user;
+  const auto base = readSelection(user);
+  initialize(app, base, user);
+}
+
+QUuid ThemeManager::currentUser() {
+  return qApp->property(userTheme).value<StoredTheme>().id;
+}
+
+Colors ThemeManager::activeColors() {
+  const auto user = qApp->property(userTheme);
+  return user.isValid() ? user.value<StoredTheme>().definition.colors : colors(current());
+}
+
+bool ThemeManager::selectUser(const QUuid &id, QString &error) {
+  const auto definition = ThemeStore().load(id, error);
+  if (!definition) return false;
+  activate(*qApp, definition->colors.id, StoredTheme{id, *definition});
+  rememberTheme(userPrefix + id.toString(QUuid::WithoutBraces));
+  return true;
+}
+
 Id ThemeManager::current() {
   return static_cast<Id>(qApp->property(activeTheme).toInt());
 }
 
 std::optional<Colors> ThemeManager::pngColors() {
   if (!qApp->property(followScreen).toBool()) return std::nullopt;
-  return colors(current());
+  return activeColors();
 }
 
+// Install the View menu actions once, before the language manager captures
+// their English labels. Built-ins use stable names and user copies use UUIDs.
+// The submenu reads the store on demand so external edits appear on next open.
+// Only a validated selection replaces the live palette and persisted choice.
+// The PNG preference remains independent of both kinds of screen theme.
 void ThemeManager::installMenu(QMenu &view) {
   auto *menu = view.addMenu(QStringLiteral("Theme"));
   auto *png = view.addAction(QStringLiteral("Use current theme for PNG"));
@@ -330,33 +683,127 @@ void ThemeManager::installMenu(QMenu &view) {
     qApp->setProperty(followScreen, enabled);
   });
   menu->setObjectName(QStringLiteral("uiThemeMenu"));
-  auto *group = new QActionGroup(menu);
-  group->setExclusive(true);
+  QList<QAction *> builtins;
   for (const auto &choice : choices) {
     const auto name = QString::fromLatin1(choice.name);
     auto *action = menu->addAction(name);
+    builtins.append(action);
     action->setObjectName(QStringLiteral("uiTheme_") + name);
     action->setCheckable(true);
-    group->addAction(action);
-    action->setChecked(choice.id == current());
-    QObject::connect(action, &QAction::triggered, menu, [id = choice.id, name] {
-      if (id == current()) return;
-      apply(*qApp, id);
-      rememberTheme(name);
+    action->setData(static_cast<int>(choice.id));
+  }
+  menu->addSeparator();
+  auto *users = menu->addMenu("User themes");
+  users->setObjectName("uiUserThemes");
+  auto *importAction = menu->addAction("Import and apply INI…");
+  auto *exportAction = menu->addAction("Export current theme…");
+  auto *reload = menu->addAction("Reload current theme");
+  reload->setObjectName("uiReloadTheme");
+  auto *folder = menu->addAction("Open theme folder");
+  auto *remove = menu->addAction("Remove current theme…");
+  // A user palette inherits a base ID but must not check its built-in action.
+  // Reconcile the checks even if the user clicks the current entry again.
+  const auto refresh = [builtins, reload, remove] {
+    const bool custom = !currentUser().isNull();
+    for (auto *item : builtins)
+      item->setChecked(!custom && item->data().toInt() == static_cast<int>(current()));
+    reload->setEnabled(custom);
+    remove->setEnabled(custom);
+  };
+  refresh();
+  QObject::connect(menu, &QMenu::aboutToShow, menu, refresh);
+  for (auto *action : builtins) {
+    const auto name = action->text();
+    const auto id = static_cast<Id>(action->data().toInt());
+    QObject::connect(action, &QAction::triggered, menu, [id, name, refresh] {
+      if (id != current() || !currentUser().isNull()) {
+        apply(*qApp, id);
+        rememberTheme(name);
+      }
+      refresh();
     });
   }
+  // Share the same validation path for import, selection and explicit reload.
+  // If the file changed since enumeration, retain the last good live snapshot.
+  const auto select = [menu, refresh](const QUuid &id) {
+    QString error;
+    if (!selectUser(id, error)) showThemeError(menu, error);
+    refresh();
+  };
+  // Populate after language binding so user text never becomes a translation key.
+  QObject::connect(users, &QMenu::aboutToShow, users, [users, menu, select] {
+    users->clear();
+    QStringList errors;
+    const auto entries = ThemeStore().list(errors);
+    for (const auto &entry : entries) {
+      const auto uuid = entry.id.toString(QUuid::WithoutBraces);
+      auto name = entry.definition.name;
+      auto *item = users->addAction(name.replace("&", "&&") + "  [" + uuid.left(8) + "]");
+      item->setStatusTip(uuid + ".ini");
+      item->setData(entry.id);
+      item->setCheckable(true);
+      item->setChecked(entry.id == currentUser());
+      QObject::connect(item, &QAction::triggered, users, [id = entry.id, select] { select(id); });
+    }
+    if (!errors.empty()) {
+      auto *details = users->addAction(ui_language::textFor(menu, "Show theme errors…"));
+      QObject::connect(details, &QAction::triggered, menu, [menu, errors] {
+        showThemeError(menu, errors.join('\n'));
+      });
+    } else if (entries.empty()) {
+      users->addAction(ui_language::textFor(menu, "No user themes"))->setEnabled(false);
+    }
+  });
+  QObject::connect(reload, &QAction::triggered, menu, [select] { select(currentUser()); });
+  QObject::connect(importAction, &QAction::triggered, menu, [menu, select, importAction] {
+    const auto path = QFileDialog::getOpenFileName(menu, importAction->text(),
+                                                  preferences::workingDirectory(), "INI (*.ini)");
+    if (path.isEmpty()) return;
+    QString error;
+    const auto entry = ThemeStore().importIni(path, error);
+    if (entry) select(entry->id);
+    else showThemeError(menu, error);
+  });
+  // The store only creates new files. Avoid offering an overwrite that would
+  // be rejected, and never use an untrusted display name as a suggested path.
+  QObject::connect(exportAction, &QAction::triggered, menu, [menu, exportAction] {
+    auto path = QFileDialog::getSaveFileName(menu, exportAction->text(),
+        preferences::saveSuggestion("Theme.ini"), "INI (*.ini)", nullptr, QFileDialog::DontConfirmOverwrite);
+    if (path.isEmpty()) return;
+    if (!path.endsWith(".ini", Qt::CaseInsensitive)) path += ".ini";
+    QString error;
+    const auto id = currentUser();
+    const bool ok = id.isNull() ? ThemeStore::exportBuiltin(current(), path, error)
+                                : ThemeStore().exportIni(id, path, error);
+    if (!ok) showThemeError(menu, error);
+  });
+  QObject::connect(folder, &QAction::triggered, menu, [menu] {
+    const auto path = ThemeStore().directory();
+    const QFileInfo info(path);
+    if (path.isEmpty() || info.isSymLink() || info.isJunction() || !QDir().mkpath(path) ||
+        !QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+      showThemeError(menu, ui_language::textFor(menu, "Cannot open theme folder"));
+  });
+  // Capture the UUID before showing the modal confirmation. Switch to Light
+  // only after removal succeeds, leaving the original external INI untouched.
+  QObject::connect(remove, &QAction::triggered, menu, [menu, remove, refresh] {
+    const auto id = currentUser();
+    if (QMessageBox::question(menu, remove->text(),
+        ui_language::textFor(menu, "Delete the stored copy and switch to Light?"),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    QString error;
+    if (!ThemeStore().remove(id, error)) return showThemeError(menu, error);
+    apply(*qApp, Id::Light);
+    rememberTheme("Light");
+    refresh();
+  });
 }
 
 void ThemeManager::apply(QApplication &app, Id id) {
-  const auto selected = colors(id);
-  app.setProperty(activeTheme, static_cast<int>(selected.id));
-  const auto activePalette = palette(selected);
-  app.setPalette(activePalette);
-  QToolTip::setPalette(activePalette);
-  app.setStyleSheet(styleSheet(selected));
+  activate(app, id, {});
 }
 
-void ThemeManager::initialize(QApplication &app, Id id) {
+void ThemeManager::initialize(QApplication &app, Id id, const std::optional<StoredTheme> &user) {
   QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
   app.setStyle("Fusion");
   const auto fontPath=QCoreApplication::applicationDirPath()+"/fonts/NotoSansJP-Variable.ttf";
@@ -376,7 +823,7 @@ void ThemeManager::initialize(QApplication &app, Id id) {
       app.setFont(base);
     }
   }
-  apply(app, id);
+  activate(app, id, user);
   // Use the existing Qt file picker consistently so the same window bounds,
   // navigation icons and translations apply across supported desktops.
   QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs,true);

@@ -381,13 +381,15 @@ def require_022_release_qualification(version, receipt_path=None):
 
 RSS_REQUIRED_RELEASES = frozenset(("1.4.8", "1.4.9"))
 RSS_REQUIRED_JOBS = tuple("Stress-test RSS regression (" + runner + ")" for runner in
-                          ("ubuntu-latest", "windows-latest", "macos-latest"))
+                          ("ubuntu-latest", "windows-latest"))
+MAC_PACKAGE_JOB = "macOS Apple Silicon arm64"
+MAC_RSS_STEP = "Stress-test RSS regression (macos-15)"
 
 
 def require_rss_gates(jobs, run_id, head_sha, run_attempt):
     """Require each exact RSS matrix job from the current run, attempt and head."""
     gates = {}
-    for name in RSS_REQUIRED_JOBS:
+    for name in (*RSS_REQUIRED_JOBS, MAC_PACKAGE_JOB):
         matching = [job for job in jobs if job.get("name") == name]
         if len(matching) != 1:
             raise RuntimeError("Required RSS gate missing or duplicated: " + name)
@@ -396,7 +398,14 @@ def require_rss_gates(jobs, run_id, head_sha, run_attempt):
                 or job.get("run_id") != run_id or job.get("head_sha") != head_sha
                 or job.get("run_attempt") != run_attempt):
             raise RuntimeError("Required RSS gate did not succeed for exact run/commit/attempt: " + name)
-        gates[name] = dict(conclusion="success", url=job["html_url"])
+        if name == MAC_PACKAGE_JOB:
+            steps = [step for step in (job.get("steps") or []) if step.get("name") == MAC_RSS_STEP]
+            if (len(steps) != 1 or steps[0].get("status") != "completed"
+                    or steps[0].get("conclusion") != "success"):
+                raise RuntimeError("Required RSS gate missing or unsuccessful: " + MAC_RSS_STEP)
+            gates[MAC_RSS_STEP] = dict(conclusion="success", url=job["html_url"])
+        else:
+            gates[name] = dict(conclusion="success", url=job["html_url"])
     return gates
 
 
@@ -418,6 +427,38 @@ def rss_workflow_head(commit, verify_candidate):
 def modern_release(version):
     """Keep all gates enabled from v1.4.8 onward, including letter suffixes."""
     return tuple(map(int, version.rstrip('abcdefghijklmnopqrstuvwxyz').split('.'))) >= (1, 4, 8)
+
+
+def stage_public_assets(internal, public, version, qt_source):
+    """Move only named downloads out of the verified staging directory."""
+    names = sorted([
+        f'SParamView_Windows_x64_v{version}.zip',
+        f'SParamView_Windows_ARM64_v{version}.zip',
+        f'SParamView_macOS_AppleSilicon_arm64_v{version}.dmg',
+        qt_source,
+    ])
+    if len(set(names)) != len(names) or any(
+            Path(name).name != name or not (internal/name).is_file()
+            or (internal/name).is_symlink() or not (internal/name).stat().st_size
+            for name in names):
+        raise RuntimeError('Invalid public package inventory')
+    public.mkdir(exist_ok=False)
+    hashes = {}
+    for name in names:
+        path = (internal/name).rename(public/name)
+        hashes[name] = sha(path)
+    checksums = public/'SHA256SUMS.txt'
+    checksums.write_bytes(''.join(f'{digest}  {name}\n' for name, digest in hashes.items()).encode())
+    hashes[checksums.name] = sha(checksums)
+    return hashes
+
+
+def check_remote_inventory(items, expected, *, complete):
+    assets = {item['name']: item for item in items}
+    if (len(assets) != len(items) or assets.keys() - expected.keys()
+            or (complete and assets.keys() != expected.keys())):
+        raise RuntimeError('Unexpected release inventory; draft retained')
+    return assets
 
 
 def main(*, verify_candidate=False, promotion=None):
@@ -495,7 +536,9 @@ def main(*, verify_candidate=False, promotion=None):
               'Existing tag, release ID, source commit and SHA-256 assets remain unchanged.')
         return
 
-    output = Path('release-assets')
+    output = Path('release-internal')
+    public = Path('release-assets')
+    SOURCE_NAME = None
     output.mkdir(exist_ok=False)
     if (version in QT_SOURCE_VERIFIED_RELEASES or modern_release(version)):
         from qt_release_runtime import SOURCE_NAME, verify_zip, qt, source as kit
@@ -556,11 +599,15 @@ def main(*, verify_candidate=False, promotion=None):
     shutil.copyfile('README_FIRST.txt', output/f'README_FIRST_v{version}.txt')
     write_validation_evidence(output/f'SParamView_v{version}_Validation_Evidence.zip',
                               [Path('package/evidence'), Path('docs/validation-v124')])
-    hashes = {path.name: sha(path) for path in sorted(output.iterdir()) if path.is_file()}
+    if not SOURCE_NAME:
+        raise RuntimeError('Publication requires a verified Qt source archive')
+    public_hashes = stage_public_assets(output, public, version, SOURCE_NAME)
+    hashes = {**public_hashes, **{path.name: sha(path) for path in sorted(output.iterdir())}}
     status = dict(application='SParamView', version=version, release_commit=commit,
                   tag=tag, workflow_run=os.environ['GITHUB_RUN_ID'],
                   platforms=['Windows x64','Windows ARM64','macOS Apple Silicon arm64'],
                   automated_platform_gates='PASS', gates=gates, asset_sha256=hashes,
+                  public_sha256=public_hashes,
                   limitations=['macOS ad-hoc signed; not notarized', 'Quick TDR remains Preview',
                                'Excel desktop round-trip UNVERIFIED: execution environment unavailable',
                                'Windows/macOS Calc interactive import/save dialogs UNVERIFIED; see per-platform results for API round-trip',
@@ -578,8 +625,6 @@ def main(*, verify_candidate=False, promotion=None):
         status['candidate'] = {k: v for k, v in promotion.items() if k != 'asset_sha256'}
     status_path = output/f'SParamView_v{version}_Release_Status_FINAL.json'
     status_path.write_text(json.dumps(status, indent=2)+'\n', encoding='utf-8')
-    for path in list(output.iterdir()):
-        path.with_name(path.name+'.sha256').write_text(f'{sha(path)}  {path.name}\n')
     if verify_candidate:
         print('PASS: exact candidate packages, provenance, required gates and SHA-256; no remote publication')
         return
@@ -589,8 +634,9 @@ def main(*, verify_candidate=False, promotion=None):
         existing = api(f'{endpoint}/releases',dict(tag_name=tag,target_commitish=commit,
             name=f'SParamView {tag} — Windows x64 + Windows ARM64 + macOS Apple Silicon',
             body=Path(f'docs/Release_{version}.md').read_text(encoding='utf-8'),draft=True,prerelease=False))
-    assets = {item['name']:item for item in existing['assets']}
-    for path in sorted(output.iterdir()):
+    assets = check_remote_inventory(existing['assets'], public_hashes, complete=False)
+    for name in public_hashes:
+        path = public/name
         if path.name in assets:
             with tempfile.TemporaryDirectory() as temp:
                 gh('release','download',tag,'--repo',repo,'--pattern',path.name,'--dir',temp)
@@ -599,17 +645,18 @@ def main(*, verify_candidate=False, promotion=None):
         else:
             gh('release','upload',tag,'--repo',repo,str(path))
     final = api(f'{endpoint}/releases/{existing["id"]}')
-    remote = {item['name']:item for item in final['assets']}
-    for path in output.iterdir():
+    remote = check_remote_inventory(final['assets'], public_hashes, complete=True)
+    for name, digest in public_hashes.items():
+        path = public/name
         item = remote.get(path.name)
-        if not item or item['size'] != path.stat().st_size or item.get('digest') != 'sha256:'+sha(path):
+        if not item or item['size'] != path.stat().st_size or item.get('digest') != 'sha256:'+digest:
             raise RuntimeError('Uploaded asset verification failed: '+path.name)
     if api(f'{endpoint}/git/ref/tags/{tag}')['object']['sha'] != commit:
         raise RuntimeError('Tag moved during publication')
     gh('api','--method','PATCH',f'{endpoint}/releases/{existing["id"]}',
        payload=dict(draft=False,prerelease=False,make_latest='true'))
     retire_v124_after_v124a_published(endpoint, repo, version, commit,
-                                     {path.name for path in output.iterdir()})
+                                     set(public_hashes))
     print(final['html_url'])
 
 

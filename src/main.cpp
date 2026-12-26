@@ -28,7 +28,7 @@ int main(int argc, char **argv) {
       qualification::afterApp(app);
 #endif
       using sparamview::theme::ThemeManager;
-      ThemeManager::initialize(app, ThemeManager::saved());
+      ThemeManager::restore(app);
       QApplication::setWindowIcon(QIcon(":/SParamView.ico"));
       QFontDatabase::addApplicationFont(QCoreApplication::applicationDirPath() +
                                         "/fonts/NanumGothic-Regular.ttf");

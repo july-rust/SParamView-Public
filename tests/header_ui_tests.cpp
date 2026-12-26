@@ -97,6 +97,56 @@ bool checkThemes(MainWindow &window, const QString &settingsRoot) {
   return ThemeManager::saved() == Id::Light &&
          prefs::store().value("ui/v1/theme").toString() == "Light";
 }
+// Exercise a managed copy, including trace-only edits with an unchanged base.
+bool checkUserTheme(MainWindow &window, const QString &root) {
+  using sparamview::theme::ThemeStore;
+  const auto write = [](const QString &path, const QByteArray &bytes) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.flush();
+  };
+  const QByteArray ini = "[Theme]\nFormatVersion=1\nName=A&B\nBase=Navy\n"
+                         "[Window]\nWindow=#123456\n[Trace]\nT01=#";
+  const auto source = QDir(root).filePath("input.ini");
+  QString error;
+  ThemeStore store;
+  if (!write(source, ini + "012345")) return false;
+  const auto item = store.importIni(source, error);
+  auto *menu = window.findChild<QMenu *>("uiUserThemes");
+  auto *reload = window.findChild<QAction *>("uiReloadTheme");
+  auto *navy = window.findChild<QAction *>("uiTheme_Navy");
+  if (!item || !menu || !reload || !navy || !QFile::remove(source)) return false;
+  menu->aboutToShow();
+  if (menu->actions().size() != 1 || menu->actions().first()->data().toUuid() != item->id ||
+      !menu->actions().first()->text().contains("A&&B")) return false;
+  menu->actions().first()->trigger();
+  QApplication::processEvents();
+  if (navy->isChecked() || !reload->isEnabled() || ThemeManager::currentUser() != item->id ||
+      window.palette().color(QPalette::Window) != QColor("#123456") ||
+      ThemeManager::activeColors().trace(0) != QColor("#012345") || ThemeManager::pngColors()) return false;
+  PlotWidget graph;
+  graph.resize(640, 480);
+  graph.grab();
+  const auto count = graph.graphRenderCount();
+  const auto uuid = item->id.toString(QUuid::WithoutBraces);
+  const auto path = QDir(store.directory()).filePath(uuid + ".ini");
+  if (!write(path, ini + "abcdef")) return false;
+  reload->trigger();
+  graph.grab();
+  if (graph.graphRenderCount() <= count || ThemeManager::activeColors().trace(0) != QColor("#abcdef") ||
+      prefs::store().value("ui/v1/theme").toString() != "user:" + uuid) return false;
+  QProcess child;
+  child.setProcessChannelMode(QProcess::ForwardedChannels);
+  child.start(QCoreApplication::applicationFilePath(), {"--restore-user", root, uuid});
+  if (!child.waitForFinished(15000) || child.exitStatus() != QProcess::NormalExit ||
+      child.exitCode() != 0) return false;
+  const auto before = ThemeManager::activeColors();
+  if (!write(path, "broken") || ThemeManager::selectUser(item->id, error) || error.isEmpty() ||
+      ThemeManager::activeColors() != before || ThemeManager::currentUser() != item->id ||
+      ThemeManager::saved() != Id::Light || prefs::store().value("ui/v1/theme") != "Light") return false;
+  navy->trigger();
+  return ThemeManager::currentUser().isNull() && navy->isChecked() && !reload->isEnabled() &&
+         ThemeManager::activeColors() == ThemeManager::colors(Id::Navy) && store.remove(item->id, error);
+}
 } // namespace
 
 void applyCompactAnalysisSettings(MainWindow &window);
@@ -204,10 +254,17 @@ int main(int argc, char **argv) {
   const bool restoring = argc == 3 && app.arguments().at(1) == "--restore-theme";
   QTemporaryDir folder;
   if (!folder.isValid()) return 13;
-  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
-                     restoring ? app.arguments().at(2) : folder.path());
+  const bool custom = argc == 4 && app.arguments().at(1) == "--restore-user";
+  const auto root = restoring || custom ? app.arguments().at(2) : folder.path();
+  QStandardPaths::setTestModeEnabled(true);
+  app.setApplicationName("ThemeTest-" + QFileInfo(root).fileName());
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, root);
   QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, folder.path());
-  ThemeManager::initialize(app, ThemeManager::saved());
+  ThemeManager::restore(app);
+  if (custom)
+    return ThemeManager::currentUser() == QUuid(app.arguments().at(3)) &&
+           ThemeManager::activeColors().trace(0) == QColor("#abcdef") &&
+           app.palette().color(QPalette::Window) == QColor("#123456") ? 0 : 18;
   if (ThemeManager::current() != (restoring ? Id::Navy : Id::Light)) return 14;
   MainWindow window;
   if (restoring) {
@@ -222,5 +279,6 @@ int main(int argc, char **argv) {
     std::cerr << "Theme switching, startup or preference isolation failed\n";
     return 16;
   }
+  if (!checkUserTheme(window, root)) return 17;
   return 0;
 }

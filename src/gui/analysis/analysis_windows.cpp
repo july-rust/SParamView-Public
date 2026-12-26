@@ -320,7 +320,7 @@ protected:
   }
   void paintEvent(QPaintEvent *) override {
     QPainter p(this);
-    drawGraph(p,ThemeManager::colors(ThemeManager::current()),false);
+    drawGraph(p,ThemeManager::activeColors(),false);
   }
 public:
   void drawGraph(QPainter &p,const Colors &colors,bool report) {
@@ -507,7 +507,7 @@ protected:
   }
   void paintEvent(QPaintEvent *) override {
     QPainter p(this);
-    drawGraph(p,ThemeManager::colors(ThemeManager::current()),false);
+    drawGraph(p,ThemeManager::activeColors(),false);
   }
 public:
   void drawGraph(QPainter &p,const Colors &colors,bool report) {
@@ -815,7 +815,7 @@ public:
   void releaseLayer() { staticLayer_=QPixmap(); invalidateLive(); }
   // Capture only implicitly shared value types and immutable numerical data.
   EyePlotSnapshot snapshot() const {
-    return {data_,font(),ThemeManager::colors(ThemeManager::current()),view_,thresholdV_,zoom_,shift_,
+    return {data_,font(),ThemeManager::activeColors(),view_,thresholdV_,zoom_,shift_,
       sparamview::ui_language::textFor(this,view_==0?QStringLiteral("Eye overlay (2 UI)"):
         view_==1?QStringLiteral("TX / RX waveform"):QStringLiteral("Impulse / Unit pulse")),
       sparamview::ui_language::textFor(this,QStringLiteral("Simulated Channel Eye — Not Measured / Not PHY Compliance")),
@@ -872,7 +872,7 @@ protected:
     // zoom, pan, data, size, DPR, theme, font and language changes rebuild.
     const qreal dpr=devicePixelRatioF();
     const QSize pixels=detail::eyePixels(size(),dpr);
-    const auto themeId=ThemeManager::current();
+    const auto screenColors=ThemeManager::activeColors();
     const QString language=sparamview::ui_language::code(sparamview::ui_language::current(this));
     const bool cacheable=data_ && !pixels.isEmpty() &&
         qint64(pixels.width())*pixels.height()<=(multi_?5:16)*1024*1024;
@@ -887,17 +887,17 @@ protected:
       if(staticLayer_.isNull() || staticLayer_.size()!=pixels ||
          !si::exactValue(staticLayer_.devicePixelRatio(), dpr) || cachedLogicalSize_!=size() ||
          !si::exactValue(cachedZoom_, zoom_) || !si::exactValue(cachedShift_, shift_) ||
-         cachedTheme_!=themeId || cachedPalette_!=palette().cacheKey() || cachedFont_!=p.font() ||
+         cachedTheme_!=screenColors || cachedPalette_!=palette().cacheKey() || cachedFont_!=p.font() ||
          cachedLanguage_!=language) {
         staticLayer_=QPixmap(pixels);
         if(!staticLayer_.isNull()) {
           staticLayer_.setDevicePixelRatio(dpr);
-          staticLayer_.fill(ThemeManager::colors(themeId).canvas);
+          staticLayer_.fill(screenColors.canvas);
           QPainter layerPainter(&staticLayer_);
           layerPainter.setFont(p.font());
           drawStaticPlot(layerPainter);
           cachedLogicalSize_=size();cachedZoom_=zoom_;cachedShift_=shift_;
-          cachedTheme_=themeId;cachedPalette_=palette().cacheKey();cachedFont_=p.font();
+          cachedTheme_=screenColors;cachedPalette_=palette().cacheKey();cachedFont_=p.font();
           cachedLanguage_=language;
           setProperty("eyeStaticRenderCount",++staticRenderCount_);
         }
@@ -912,7 +912,7 @@ protected:
       const QRectF area(75,48,std::max(50,width()-100),std::max(50,height()-100));
       p.save();p.setClipRect(area);
       const double xx=area.left()+cursor_*area.width();
-      const auto colors=ThemeManager::colors(themeId);
+      const auto colors=screenColors;
       sparamview::drawCursorGuide(p, QLineF(xx, area.top(), xx, area.bottom()),
                                   colors.ink, colors.canvas);
       p.restore();
@@ -1020,7 +1020,7 @@ private:
   QPixmap staticLayer_;
   QSize cachedLogicalSize_;
   double cachedZoom_=0,cachedShift_=0;
-  sparamview::theme::Id cachedTheme_=sparamview::theme::Id::Light;
+  sparamview::theme::Colors cachedTheme_{};
   qint64 cachedPalette_=0;
   QFont cachedFont_;
   QString cachedLanguage_;
@@ -1069,7 +1069,7 @@ public:
   }
   EyePanelSnapshot snapshot() const {
     return {{primary_->snapshot(),waveform_->snapshot(),response_->snapshot()},
-            ThemeManager::colors(ThemeManager::current()).canvas,multi_?3:1};
+            ThemeManager::activeColors().canvas,multi_?3:1};
   }
 
 protected:

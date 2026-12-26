@@ -39,6 +39,10 @@ def resources(res, receipt):
         shutil.copytree(name, res / name)
     for guide in Path("docs").glob("USER_GUIDE_*.md"):
         shutil.copy(guide, res / "docs")
+    themes = res / "Themes"
+    themes.mkdir()
+    for name in ("Light.ini", "Graphite.ini", "Navy.ini", "Forest.ini"):
+        shutil.copyfile(Path("assets/themes") / name, themes / name)
     third = res / "third_party"
     third.mkdir()
     shutil.copy("third_party/NanumGothic-OFL.txt", third)
