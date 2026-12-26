@@ -1,22 +1,32 @@
 # SParamView 사용자 설명서
 
 **적용 기준:** SParamView **v1.5.1**
-**릴리즈 안내:** [v1.5.1 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [릴리즈 노트](Release_1.5.1.md) (공식 발행 후 태그 링크 활성화)
+**릴리즈 안내:** [v1.5.1 다운로드 및 체크섬](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1) · [최신 공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/latest) · [릴리즈 노트](Release_1.5.1.md)
 
 v1.5.1 — 보기 → 테마에서 Light(기본값), Graphite, Navy, Forest 중 하나를 선택하세요. 열린 그래프에 즉시 적용되며 다시 실행해도 선택한 테마가 유지됩니다.
 
 어두운 PNG가 필요하면 어두운 테마를 선택하고 보기 → PNG에 현재 테마 사용을 켠 뒤 저장하세요. 이 옵션은 앱을 다시 실행하면 꺼집니다. PNG 기본 출력과 Excel 삽입 그림에는 밝은 보고서용 색상을 사용합니다. 테마를 변경해도 CSV와 Excel의 수치는 그대로 유지됩니다.
 
-**v1.4.10 새 기능** — 그래프에 마우스를 올리면 해당 위치의 수치를 확인할 수 있습니다. [그래프별 표시값과 마진 계산 예시](037_graph_readout.md)를 참고하세요.
+**그래프 읽기** — 그래프에 마우스를 올리면 해당 위치의 수치를 확인할 수 있습니다. [그래프별 표시값과 마진 계산 예시](037_graph_readout.md)를 참고하세요.
 
 **지원 플랫폼:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
-v1.4.5부터 macOS는 릴리즈 시점 기준 최근 3년 이내 최초 정식 출시된 주요 버전을 지원 대상으로 합니다(2026-12-12 기준 macOS 15 이상, Apple Silicon). 실제 검증 OS 버전은 릴리즈 검증 결과에 별도로 기록합니다. 기존 v1.4.7 및 이전 배포 파일은 변경하지 않습니다.
-**문서 갱신:** 2026-12-21 (KST). 버전별 출처가 명시된 화면, 상세 사용법, 구현 수식 및 계산 예시·해석 한계 반영.
+Apple Silicon Mac에서는 macOS 15 이상을 사용하세요.
+**문서 갱신:** 2026-12-26 (KST). v1.5.1 화면 및 그래프 15개, 상세 사용법, 구현 수식 및 계산 예시·해석 한계 반영.
 
 [English User Guide](USER_GUIDE_EN.md) | [한국어 README](../README_KO.md) | [v1.5.1 Release Notes](Release_1.5.1.md) | [전체 문서 색인](README.md)
 
 ---
+
+## 빠른 이동
+
+- [2. 설치 및 처음 실행](#2-설치-및-처음-실행) · [3. 빠른 시작](#3-빠른-시작) · [4. 메인 화면 구성](#4-메인-화면-구성)
+- [5. Touchstone 파일 열기](#5-touchstone-파일-열기) · [6. Channel Mapping](#6-channel-mapping) · [7. 분석 실행](#7-분석-실행)
+- [8. RL / IL / NEXT / FEXT 해석](#8-rl--il--next--fext-해석) · [9. Limit 및 OK / NG / N/A](#9-limit-및-ok--ng--na) · [10. Quick TDR](#10-quick-tdr) · [11. Plot 사용법](#11-plot-사용법)
+- [12. Results 표 읽기](#12-results-표-읽기) · [13. Revision 비교](#13-revision-비교) · [14. Project 저장과 복원](#14-project-저장과-복원) · [15. Export](#15-export)
+- [16. Advanced 설정](#16-advanced-설정) · [17. 유용한 메뉴](#17-유용한-메뉴) · [18. 문제 해결](#18-문제-해결)
+- [19. 샘플 데이터](#19-샘플-데이터) · [20. 데이터 및 개인정보](#20-데이터-및-개인정보) · [21. 지원 및 라이선스](#21-지원-및-라이선스) · [22. 그래프 커서로 원인 찾기](#22-그래프-커서로-원인-찾기)
+- [23. 분석 창과 작업 공간](#23-분석-창과-작업-공간) · [24. 분석 기능별 계산 원리 및 실무 사용법](#24-분석-기능별-계산-원리-및-실무-사용법) · [25. 파일 무결성과 경계 판정](#25-파일-무결성과-경계-판정) · [26. Eye 파형 검증과 내보내기](#26-eye-파형-검증과-내보내기)
 
 ## 1. SParamView 소개
 
@@ -34,14 +44,15 @@ SParamView는 Touchstone S-parameter 데이터를 열어 채널 단위로 분석
 - `.siproject` 프로젝트 저장/불러오기
 - Excel, PNG, CSV 및 Mapping CSV 내보내기
 
-> **중요 안내**  
+> **중요 안내**
+
 > SParamView는 제공된 Touchstone 데이터를 계산하고 시각화하는 **엔지니어링 참고 도구**입니다. 입력 데이터의 상태, 주파수 범위, 포트/채널 매핑, 보간·근사, 종단 조건 및 기타 분석 설정에 따라 표시 결과가 실제 시스템 또는 계측 결과와 다를 수 있습니다. 중요한 설계 판단은 원본 데이터와 신뢰할 수 있는 별도의 계측 또는 분석 결과로 다시 확인하십시오.
 
 특히 **Quick TDR은 제한된 주파수 대역으로부터 계산한 추정값**이며 실제 TDR 계측기를 대체하지 않습니다.
 
 ### 1.1 최신 버전의 분석 기능
 
-기존 RL / IL / NEXT / FEXT / Quick TDR 및 Revision 비교에 더해 Analysis 메뉴에서 ILD, ICN, Eye Diagram을 실행합니다. v1.4.3의 Auto-to-Manual 및 세 그래프 동시 표시와 계산 원리·수치 예시는 24장을 참조하십시오. 이전 버전 변경 사항은 부록과 [변경 이력](Revision_History.md)에 보존합니다.
+Analysis 메뉴에서 ILD, ICN, Eye Diagram을 실행합니다. 자동 설정과 수동 조정은 23장, 계산식과 예제는 24장을 참고하세요.
 
 ## 2. 설치 및 처음 실행
 
@@ -72,6 +83,12 @@ ZIP 파일의 압축을 해제한 뒤 최상위 `SParamView.exe`를 실행합니
 ### 화면 테마와 INI 편집
 
 **보기 → 테마**에서 Light(밝은 회색), Graphite(진회색), Navy(남색), Forest(녹색)를 선택합니다.
+
+![Navy 테마 적용 화면](images/12_Navy.png)
+
+**그림 1. Navy 테마 적용 화면**
+
+메뉴, 선택한 버튼, 입력란과 그래프 배경이 함께 바뀝니다. 이 화면은 분석 전입니다. 빈 그래프 중앙의 순서대로 파일을 열고 채널을 선택한 뒤 QUICK ANALYSIS를 실행하세요.
 
 1. Windows x64·ARM64는 실행 파일 옆 `Themes`, macOS는 Finder에서 패키지 내용 보기를 열고 `SParamView.app/Contents/Resources/Themes`를 찾습니다. 네 가지 INI 중 하나를 작업 폴더에 복사하거나 **현재 테마 내보내기**로 새 파일을 만듭니다. 앱 내부 파일은 수정하지 마십시오.
 2. UTF-8로 저장합니다(최대 65,536바이트). 섹션과 키는 대소문자를 구분합니다. 아래 예시는 Navy를 상속하고 그래프 배경과 첫 곡선만 바꿉니다. 전체 템플릿에서 편집할 때는 기존 키의 값을 바꾸십시오.
@@ -113,13 +130,15 @@ PNG는 기본 보고서 색상을 유지합니다. 화면 색상을 사용하려
 
 ## 4. 메인 화면 구성
 
-> **v1.4.5 배포 전 자동 검증 화면(최종 배포 패키지 검증 자료 아님)** — 메인 화면, Mapping, RL, ILD, ICN, Eye 및 TDR은 실제 Windows ARM64 Native offscreen QA 캡처이며 IL/NEXT/FEXT는 실제 Linux offscreen Export 검증 자료입니다. 후보 실행 파일의 버전 표시는 아직 1.4.4입니다. 모든 입력은 합성 데이터이며 OS, DPI와 창 크기에 따라 배치가 다를 수 있습니다. [이미지 출처](images/README.md).
+> 아래 화면과 그래프는 v1.5.1에서 합성 데이터를 사용해 생성했습니다. 그림마다 입력과 한계값이 다를 수 있습니다. [그림 출처](images/README.md)
 
-![SParamView 후보 메인 화면 (표시 버전 1.4.4)](images/01_Main_Window.png)
+![메인 화면에서 판정 원인 찾기](images/01_Main_Window.png)
+
+**그림 2. 메인 화면에서 판정 원인 찾기**
+
+왼쪽에서 REV_A와 채널을 선택하고 가운데 그래프와 아래 결과표를 함께 봅니다. DATA2의 Sdd11은 7.825 GHz에서 −9.279 dB입니다. 상한 −10 dB를 0.721 dB 넘었으므로 마진은 −0.721 dB이고 NG입니다.
 
 ### 4.1 상단 바로가기
-
-v1.5.1에는 다음 상단 버튼이 유지됩니다. 위 이미지는 후보 QA 캡처이며, OS, DPI 및 창 크기에 따라 배치가 달라질 수 있습니다.
 
 - **+ Open Touchstone**: Touchstone 파일 열기
 - **Open Project**: `.siproject` 프로젝트 열기
@@ -168,7 +187,11 @@ SParamView는 원본 Touchstone 파일을 수정하지 않고 로컬에서 읽�
 
 아래 화면은 자동 매핑을 확정할 수 없는 입력을 검증하는 테스트에서 SParamView가 자동 생성한 Channel Mapping 창입니다. 이런 경우 포트 관계를 확인한 뒤 수동 매핑 또는 Mapping CSV로 확정할 수 있습니다.
 
-![후보 Channel Mapping 화면](images/02_Channel_Mapping.png)
+![차동 포트 수동 매핑](images/02_Channel_Mapping.png)
+
+**그림 3. 차동 포트 수동 매핑**
+
+주황색 경고는 자동으로 극성을 확정하지 못했다는 뜻입니다. 예시의 1·2번은 Near+/−, 3·4번은 Far+/−입니다. 실제 연결표와 대조한 뒤 필요하면 Swap P/N 또는 Swap Near/Far로 수정하고 저장합니다.
 
 분석 정확도에서 가장 중요한 단계입니다. 잘못된 매핑은 계산 자체가 정상이어도 잘못된 RL/IL/NEXT/FEXT/TDR 결과를 만들 수 있습니다.
 
@@ -212,6 +235,12 @@ SParamView의 TDR termination 옵션에서도 두 조건을 별도로 구분합�
 
 ## 7. 분석 실행
 
+![분할 보기](images/15_Split.png)
+
+**그림 4. 분할 보기**
+
+상단의 Split을 누르면 설정과 그래프, 결과표를 동시에 볼 수 있습니다. 표에서 선택한 행의 채널 및 파라미터를 그래프 제목과 대조하세요. 자세히 볼 때는 Plot 또는 Results로 전환합니다.
+
 ### 7.1 Quick Analysis
 
 왼쪽 **Quick Analysis**에서 필요한 항목을 체크한 뒤 **QUICK ANALYSIS**를 누릅니다. 기본 항목은 다음과 같습니다.
@@ -246,32 +275,43 @@ RL/IL의 경우 양 방향 결과가 존재하면 Results의 `Max ΔDir [dB]`, `
 
 Quick RL은 일반적인 양수 Return Loss가 아니라 부호가 있는 S-parameter 크기의 dB 값을 표시합니다. Forward는 Victim Near 반사(S11/Sdd11), Reverse는 Victim Far 반사(S22/Sdd22)입니다. `-10 dB` 상한 Limit을 활성화하면 평가 지점에서 `-10 dB 이하`가 기준을 만족합니다. Near만 매핑된 반사 전용 채널은 Far 없이 Forward RL을 계산할 수 있습니다.
 
-아래 자동 검증 그래프는 synthetic differential sample의 **Sdd11 Return Loss** 예시입니다. 붉은 점선은 활성 Limit이고, 각 trace의 Worst point와 OK/NG 상태를 함께 확인할 수 있습니다.
+![확대 화면과 전체 구간 판정](images/03_RL_Analysis_Graph.png)
 
-![후보 Sdd11 Return Loss 검증 그래프 (기존 이미지와 동일 바이트)](images/03_RL_Analysis_Graph.png)
+**그림 5. 확대 화면과 전체 구간 판정**
+
+현재 보이는 곡선이 빨간 상한선 아래인데도 오른쪽 범례에는 NG가 표시됩니다. 확대 범위 밖에도 분석점이 있기 때문입니다. Fit All로 전체 구간을 복원하고 결과표의 최악 주파수를 확인하세요.
 
 ### 8.2 Insertion Loss
 
-![후보 Insertion Loss Export (합성 시험 Limit)](images/08_IL.png)
+![IL 하한 판정](images/08_IL.png)
 
+**그림 6. IL 하한 판정**
+
+이 합성 예제의 하한은 −10 dB입니다. −6.02 dB는 하한보다 높아 통과하고 −12.04 dB는 2.04 dB 부족합니다. 오른쪽 범례에서 진행 방향도 확인하세요.
 
 Quick IL은 부호가 있는 S-parameter 크기의 dB 값을 표시합니다. Forward는 S21/Sdd21(Near 입력, Far 응답), Reverse는 S12/Sdd12(Far 입력, Near 응답)입니다. 양쪽 Endpoint가 모두 매핑되어야 합니다. `-3 dB` 하한 Limit을 활성화하면 평가 지점에서 `-3 dB 이상`이 기준을 만족합니다.
 
 ### 8.3 NEXT
 
-![후보 NEXT Export (합성 시험 Limit)](images/09_NEXT.png)
+![NEXT 상한 판정](images/09_NEXT.png)
 
+**그림 7. NEXT 상한 판정**
+
+빨간 상한은 −30 dB입니다. −26.02 dB는 상한보다 3.98 dB 높아 NG입니다. 같은 쪽 단자끼리 결합한 경로에서 가해 채널과 피해 채널을 확인합니다.
 
 NEXT는 Aggressor에서 같은 쪽 Victim으로 전달되는 누화 응답입니다. Forward는 Near → Near, Reverse는 Far → Far입니다. 활성화된 Limit은 `≤` 조건입니다.
 
 ### 8.4 FEXT
 
-![후보 FEXT Export (합성 시험 Limit)](images/10_FEXT.png)
+![FEXT 방향 비교](images/10_FEXT.png)
 
+**그림 8. FEXT 방향 비교**
+
+−27.96 dB는 −30 dB 상한을 넘지만 −30.46 dB는 0.46 dB 여유가 있습니다. 범례의 N→F와 F→N을 구분해 반대쪽 단자로 전달되는 누화를 비교합니다.
 
 FEXT는 Aggressor에서 반대쪽 Victim으로 전달되는 누화 응답입니다. Forward는 Near → Far, Reverse는 Far → Near입니다. 활성화된 Limit은 `≤` 조건입니다.
 
-**AUTO (same group)**은 Victim과 같은 Group의 다른 유효 채널을 개별 Aggressor 경로로 평가하며 누화를 합산하지 않습니다. **Advanced > Aggressor**에서 특정 이름을 선택하면 해당 채널로 제한되며, 같은 Group 조건은 그대로 적용됩니다. Victim과 Aggressor는 서로 달라야 하고 둘 다 Single-ended이거나 둘 다 Differential이어야 하며, 해당 방향에 필요한 Endpoint가 매핑되어야 합니다. Quick 작업 선택에서 유효하지 않은 경로는 제외하고, 유효한 작업이 하나도 없으면 PASS trace 대신 오류를 표시합니다. 누락된 경로를 PASS로 해석하지 마십시오. 위 IL/NEXT/FEXT 그림은 합성 해석 검증 데이터를 사용한 실제 후보 Linux offscreen Export입니다. 1~8 GHz, IL 시험 Limit −10 dB 및 NEXT/FEXT 시험 Limit −30 dB는 프로그램 기본값이 아닙니다. 수평 또는 중첩 Trace는 의도된 합성 데이터 특성이며 방향과 OK/NG는 Legend를 확인하십시오.
+**AUTO (same group)**은 Victim과 같은 Group의 다른 유효 채널을 개별 Aggressor 경로로 평가하며 누화를 합산하지 않습니다. **Advanced > Aggressor**에서 특정 이름을 선택하면 해당 채널로 제한되며, 같은 Group 조건은 그대로 적용됩니다. Victim과 Aggressor는 서로 달라야 하고 둘 다 Single-ended이거나 둘 다 Differential이어야 하며, 해당 방향에 필요한 Endpoint가 매핑되어야 합니다. Quick 작업 선택에서 유효하지 않은 경로는 제외하고, 유효한 작업이 하나도 없으면 PASS trace 대신 오류를 표시합니다. 누락된 경로를 PASS로 해석하지 마십시오. 위 IL/NEXT/FEXT 그림은 합성 해석 검증 데이터를 사용한 v1.5.1 Linux offscreen Export입니다. 1~8 GHz, IL 시험 Limit −10 dB 및 NEXT/FEXT 시험 Limit −30 dB는 프로그램 기본값이 아닙니다. 수평 또는 중첩 Trace는 의도된 합성 데이터 특성이며 방향과 OK/NG는 Legend를 확인하십시오.
 
 ---
 
@@ -313,10 +353,11 @@ Limit 설정은 JSON Preset으로 저장/불러올 수 있습니다.
 
 ## 10. Quick TDR
 
-![후보 Quick TDR 확대 Navigation 화면 (Limit Off, Cursor Marker)](images/11_TDR.png)
+![TDR의 시간과 임피던스](images/11_TDR.png)
 
-이 그림은 Navigation 시험에서 100 Ω 차동 기준 및 Limit Off로 확대된 임피던스 그래프입니다. Cursor Marker는 Peak Marker 기능 또는 초기 표시 범위의 검증 증거가 아닙니다.
+**그림 9. TDR의 시간과 임피던스**
 
+가로축은 시간(ns), 세로축은 임피던스(Ω)입니다. 100 Ω 기준선과 커서 위치를 비교하세요. 이 예제는 Limit Off이므로 N/A가 표시됩니다. 시간축을 거리로 환산하려면 전파 속도와 왕복 경로를 확인해야 합니다.
 
 ### 10.1 가장 중요한 주의사항
 
@@ -410,6 +451,12 @@ Plot은 다음 조작을 지원합니다.
 
 ## 12. Results 표 읽기
 
+![결과표의 최악 마진](images/13_Results.png)
+
+**그림 10. 결과표의 최악 마진**
+
+Worst Margin 순서에서 DATA2의 RL은 −0.721 dB이지만 같은 채널의 IL은 +0.126 dB입니다. 채널명만으로 판단하지 말고 Analysis, Parameter, 주파수와 Margin을 한 행에서 읽으세요.
+
 주요 열은 다음과 같습니다.
 
 - **Channel**: 논리 채널
@@ -472,7 +519,7 @@ Schema 1의 `.siproject` JSON 파일에는 분석 설정, Revision 이름, Chann
 
 모든 원본을 검증하고 임시 Workspace에 Import한 뒤 활성 프로젝트를 교체합니다. 원본 위치 지정 취소 또는 Import 실패 시 임시 프로젝트가 활성화되지 않습니다. 단, 저장되지 않은 변경 사항 확인에서 Save를 선택하면 이전 프로젝트가 저장될 수 있습니다. 저장된 SHA-256과 현재 원본이 다르거나 저장된 포트가 유효하지 않으면 기존 Mapping을 폐기하고 자동 검출을 다시 수행하며 확인/검토 상태를 해제합니다. 분석 전 Mapping을 다시 검토하고 확인하십시오. 저장된 해시가 없는 이전 프로젝트는 현재 원본을 검증하지만 과거 원본과 동일한지는 확인할 수 없습니다.
 
-### 14.3 프로젝트 및 Limit Preset 크기 (v1.4.5)
+### 14.3 프로젝트 및 Limit Preset 크기
 
 프로젝트 JSON과 Limit Preset JSON(Rules > Save Preset... / Load Preset...)은 읽기와 저장에 16 MiB(16,777,216 bytes) 파일 크기 제한을 적용합니다. 정확히 제한 크기인 파일은 크기 검사에서 허용되지만 유효한 JSON 및 해당 형식/Schema 조건을 충족해야 합니다. 크기 초과 출력은 대상 파일을 열기 전에 거부하므로 기존 정상 파일은 보존되고 새로운 초과 크기 파일도 생성되지 않습니다. 읽기 시 크기를 확인하고 최대 제한 크기보다 1 byte 많은 양까지만 읽으며, 크기 초과·읽기 실패·잘못된 JSON 또는 객체가 아닌 JSON은 설정 적용 전에 거부합니다. Preset은 Limit, 목표 임피던스, TDR Limit 및 허용 오차를 저장하며 전체 프로젝트는 저장하지 않습니다. 자동 잘림을 기대하지 말고 저장할 설정/Mapping의 크기를 줄이십시오.
 
@@ -507,11 +554,17 @@ Raw CSV는 대상 파일시스템에 독점 생성한 Staging 디렉터리에 �
 
 ### 15.4 Mapping CSV
 
-Channel Mapping 메뉴에서 Mapping CSV를 Import/Export할 수 있어 호환되는 포트 구조의 파일에 Mapping을 재사용할 수 있습니다. 신규 출력 형식은 `v3-text-percent`이며 Channel, Group, Alias, ID 텍스트 필드에 `text:` 접두사를 사용하고 공백 문자, 제어 바이트, `%`를 Percent Escape로 기록합니다. 포트 번호는 1부터 시작하는 정수이며 사용하지 않는 Endpoint는 빈 칸입니다. 접두사 및 Escape를 유지하고 Import 후 포트 Mapping을 검토하십시오. 버전 표시 없는 v1과 v2-text-escaped 입력도 읽을 수 있지만 v1.3.4는 v3를 읽지 못합니다. Mapping CSV는 Raw CSV와 동일한 전용 Staging 방식을 사용하므로 검증된 쓰기 실패 또는 최종 교체 실패 시 기존 대상 파일을 자르거나 삭제하지 않습니다.
+Channel Mapping 메뉴에서 Mapping CSV를 Import/Export할 수 있어 호환되는 포트 구조의 파일에 Mapping을 재사용할 수 있습니다. 신규 출력 형식은 `v3-text-percent`이며 Channel, Group, Alias, ID 텍스트 필드에 `text:` 접두사를 사용하고 공백 문자, 제어 바이트, `%`를 Percent Escape로 기록합니다. 포트 번호는 1부터 시작하는 정수이며 사용하지 않는 Endpoint는 빈 칸입니다. 접두사 및 Escape를 유지하고 Import 후 포트 Mapping을 검토하십시오. 버전 표시 없는 v1과 v2-text-escaped 입력도 읽을 수 있습니다. Mapping CSV는 Raw CSV와 동일한 전용 Staging 방식을 사용하므로 검증된 쓰기 실패 또는 최종 교체 실패 시 기존 대상 파일을 자르거나 삭제하지 않습니다.
 
 ---
 
 ## 16. Advanced 설정
+
+![Advanced 설정 대조](images/14_Advanced.png)
+
+**그림 11. Advanced 설정 대조**
+
+상단에서 주파수 범위와 방향을 확인한 뒤 펼쳐진 설정 영역에서 세부 조건을 확인합니다. 같은 채널을 비교할 때는 한 번에 한 조건만 바꾸고 다시 분석하세요.
 
 **Advanced**를 펼치면 다음 항목을 사용할 수 있습니다.
 
@@ -540,7 +593,7 @@ Touchstone/Project 열기, Project 저장(Save Project As 포함), XLSX/PNG/CSV 
 Split View, Maximize Plot, Maximize Results, Channel List, Analysis Settings, Full Screen, Reset Layout을 제공합니다. `Ctrl+1 / Ctrl+2 / Ctrl+3`으로 주요 workspace 모드를 전환하고 `F11`로 Full Screen을 전환할 수 있습니다.
 
 ### Analysis
-유효한 Source Context에서 ILD, ICN 및 Eye Diagram을 별도 분석 창으로 엽니다. COM은 개발 보류 상태이며 PHY Profile은 현재 기능이 아닙니다.
+유효한 Source Context에서 ILD, ICN 및 Eye Diagram을 별도 분석 창으로 엽니다.
 
 ### Language
 메뉴와 선택 항목의 영어 명칭은 **Language**, **English**, **Korean**, **Japanese**로 유지됩니다. 선택은 화면 표시에 적용되고 Preferences에 기억되며 저장 데이터 값이나 숫자 Locale을 변경하지 않습니다. 사용자 설명서는 영문과 한글로 제공되며 Japanese UI 지원이 Japanese 설명서 제공을 뜻하지는 않습니다.
@@ -568,7 +621,7 @@ Limit Preset 저장/불러오기와 주파수별 Limit 편집을 제공합니다
 | 설정을 바꿨는데 결과가 그대로임 | 설정 변경 후 분석을 다시 실행 |
 | TDR 초기 화면에서 뒤쪽 구간이 안 보임 | **Fit All**로 전체 계산 구간 표시; 실제 분석 범위를 바꾸려면 **TDR time [ns]** 수정 후 재분석 |
 | 정상처럼 보이는 TDR 구간이 N/A | Quality, Limit, 실제 선택 시간 범위와 계산 가능 범위 확인; 그래프 확대만으로 분석 범위는 바뀌지 않음 |
-| Margin 없는 행이 표 아래에 표시됨 | v1.2.1 Worst Margin의 정상 정렬 규칙; Margin 없음과 OK는 별개 |
+| Margin 없는 행이 표 아래에 표시됨 | Worst Margin의 정상 정렬 규칙; Margin 없음과 OK는 별개 |
 | TDR가 예상과 크게 다름 | 주파수 span/spacing, mapping, target Z₀, termination, source 품질 확인 |
 | Project가 원본 파일을 찾지 못함 | Touchstone 위치를 다시 지정; 파일이 변경되었다면 mapping 재확인 |
 | CSV Export가 안 됨 | Results에서 정확히 한 행 선택 |
@@ -599,56 +652,34 @@ SParamView 소스는 MIT License로 배포됩니다. Third-party component와 fo
 
 ---
 
-## 22. 문서 검증 근거
+Qt 6.12.1 대응 소스는 [공식 릴리즈](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1)의 `SParamView_Qt_6.12.1_Corresponding_Source.tar.gz`입니다. Windows의 `third_party/`, macOS의 `SParamView.app/Contents/Resources/third_party/`에서 NOTICE.txt와 JSON을 확인하세요.
 
-v1.2.1에서 도입된 과거 기능은 [v1.2.1 릴리스 노트](Release_1.2.1.md)와 다음 소스 자료를 참고했습니다. 이 버전은 [v1.5.1 릴리즈 노트](Release_1.5.1.md), [임시 캐시 정리](Temporary_Cache_Cleanup.md), [변경 이력](Revision_History.md) 및 [v1.5.1 소스](https://github.com/july-rust/SParamView-Public/tree/v1.5.1)를 참고하십시오. 이전 v1.2.4a 검증 기록은 [이전 릴리스 노트](Release_1.2.4a.md)에 보존되어 있습니다.
+## 22. 그래프 커서로 원인 찾기
 
-- [TDR 초기 축 범위 및 자동 스케일](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/plot.cpp)
-- [그래프 조작 및 초기 화면 복귀](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/navigation.cpp)
-- [TDR 선택 구간 적합성](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/tdr.cpp)
-- [결과 정렬](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/jobs.cpp)
-- [범위 포함 여부 및 OK/NG/N/A 판정](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/analysis.cpp)
-- [정렬 및 TDR 범위 회귀시험](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/tests/v121_regression_tests.cpp)
+그래프에서 마우스를 움직이면 해당 위치의 수치가 표시됩니다. 드래그하거나 그래프 밖으로 나가면 정보창이 사라집니다. 그림 2의 DATA2처럼 한계값을 벗어난 행을 선택한 뒤, 전체 범위에서 최악 주파수를 찾고 주변을 확대하세요. 커서 위치와 결과표의 최악점은 다를 수 있습니다. [마진 계산 예시](037_graph_readout.md)
 
----
-
-### 문서 버전
-
-현재 그림은 이미지 출처 파일에 명시된 정확한 후보 소스의 실제 QA 캡처이며, 릴리즈 버전 변경 전이라 화면에는 1.4.4로 표시됩니다. 기존 v1.4.3 자료는 역사적 참고 기록으로 유지합니다: [최종 검증 기록](Final_Release_1.4.3.md), [실제 v1.4.3 Native ARM64 검증 자료](https://github.com/july-rust/SParamView-Public/actions/runs/46136603711/artifacts/15259804829). Actions 자료는 보관 기간이 제한됩니다. 현재 설명서 그림은 합성 데이터를 사용하며 실제 제품 측정이나 정식 v1.4.5 패키지 검증 자료가 아닙니다.
-
-
-
-
-## 23. v1.4.0 주요 기능과 사용법
+## 23. 분석 창과 작업 공간
 
 - Analysis 메뉴에서 ILD, Generic ICN, Eye Diagram 독립 창을 실행합니다. 매핑된 피해 채널과 경로를 선택하고 Auto Analysis/Auto Preview로 초기 조건을 설정하거나 Run Manual로 실제 조건을 입력합니다. 적용 조건, 품질 경고를 확인하고 CSV/PNG를 내보냅니다.
 - ILD는 측정 삽입 손실·적합 곡선·편차를 표시합니다. ICN은 매핑된 NEXT/FEXT 경로, 신호/필터 및 독립 경로 RSS 가정에 따른 누화 적분입니다. Eye Diagram은 대역 제한 NRZ 시뮬레이션이며 측정 BER이 아닙니다. 자동 설정은 실제 PHY 설정의 보증이 아닌 참고용 가정입니다.
 - Eye Diagram의 DC 누락 시 시작 주파수 10 kHz 이하는 주파수 기준 확인 없이, 10 kHz 초과~100 kHz 미만은 확인 후 실행하며 100 kHz 이상은 차단합니다. 다른 품질 조건은 계속 적용합니다. AC-like 단일 Pole 외삽은 실제 토폴로지나 장시간 패턴을 보증하지 않습니다.
 - Language 메뉴와 선택 항목 명칭은 영어로 유지되며 English/Korean/Japanese를 재시작 없이 전환합니다. New는 미저장 변경을 확인하고 작업 공간을 초기화합니다. 복수 Touchstone 파일은 개별 매핑과 순차 처리, 마지막 폴더 및 메인 창 상태 복원을 지원합니다. 분석 창은 화면에 적응하며 설명은 스크롤하고 그래프 영역을 유지합니다. 테이블·Overlay·렌더링을 최적화했습니다.
 - 기본 Limit: RL -10 dB, IL -3 dB, NEXT/FEXT -20 dB, TDR ±10%; 기본 체크 해제. 규격이 아닌 변경 가능한 예시입니다.
-- Windows 사용자 ZIP과 검증용 전체 QA ZIP을 분리했습니다.
 
-**적용 범위:** 엔지니어링 참고용입니다. COM은 개발 보류되어 메뉴에 없으며 IEEE/SNIA/MIPI 적합성, 측정 BER, 모든 물리 장치/HiDPI 검증을 보증하지 않습니다.
+### Auto-to-Manual / Eye Diagram
 
-[Release notes](Final_Release_1.4.3.md) · [ILD](Channel_Analysis_ILD_012_05.md) · [ICN](Channel_Analysis_ICN_012_06.md) · [Eye Diagram](Channel_Analysis_Eye_012_07.md) · [AC/Auto](qualification/012_54_AC_Auto_Analysis.md).
+Auto Analysis/Auto Preview 성공 시 실제 계산에 사용한 설정값을 Manual 영역에 반영합니다. 다른 항목을 수정해도 수정하지 않은 주파수 및 ICN 수치 설정은 계산 정밀도를 유지합니다. 가정값을 검토한 후 실제 조건을 입력하십시오. PHY Profile은 제거되었으며 Eye overlay 세로축 범위에는 비교 기준인 TX incident 전압 레벨을 포함하며 RX 파형을 추가하는 것은 아닙니다. Eye overlay는 전체 주기적 Frame에서 최대 64개의 실제 2 UI 파형을 선택하며, 존재하는 인접 비트 조합 및 Height를 결정하는 두 파형을 포함합니다. 수치 계산은 전체 Frame을 사용합니다.
 
-
-## v1.4.3 — Auto-to-Manual / Eye Diagram
-
-Auto Analysis/Auto Preview 성공 시 실제 계산에 사용한 설정값을 Manual 영역에 반영합니다. 다른 항목을 수정해도 수정하지 않은 주파수 및 ICN 수치 설정은 계산 정밀도를 유지합니다. 가정값을 검토한 후 실제 조건을 입력하십시오. PHY Profile은 제거되었으며 Eye overlay 세로축 범위에는 비교 기준인 TX incident 전압 레벨을 포함하며 RX 파형을 추가하는 것은 아닙니다. Eye overlay는 전체 주기적 Frame에서 최대 64개의 실제 2 UI 파형을 선택하며, 존재하는 인접 비트 조합 및 Height를 결정하는 두 파형을 포함합니다. 수치 계산은 전체 Frame을 사용합니다. COM은 개발 보류 상태입니다.
-
-## v1.4.2 — Eye Diagram Multi View
+### Eye Diagram Multi View
 
 Eye Diagram에 기존 개별 표시와 함께 **그래프 3개 모두** 옵션을 추가했습니다. Eye overlay (2 UI), TX/RX 파형, Impulse/Unit pulse를 같은 분석 결과에서 표시하며, 독립 축·확대·이동 및 선택한 화면의 PNG Export를 지원합니다. 좁은 화면에서는 세로 배치와 스크롤을 사용합니다. 기존 시뮬레이션 한계는 변경하지 않습니다.
 
-## v1.4.1 — 창 및 작업 공간 동작
+### 창 및 작업 공간 동작
 
-- **v1.4.1:** 파일 > 새로 만들기는 저장 확인 후 ILD·ICN·Eye Diagram 창을 닫으며 취소 또는 저장 실패 시 기존 작업을 유지합니다. 파일 > 종료는 기존 저장·캐시 정리 절차를 사용합니다. 창을 현재 모니터의 논리 작업 영역에 맞추며 사용자 정의 대화상자는 본문 스크롤과 하단 고정 버튼을 사용합니다. 파일 선택은 공통 Qt 대화상자를 사용합니다.
+- 파일 > 새로 만들기는 저장 확인 후 ILD·ICN·Eye Diagram 창을 닫으며 취소 또는 저장 실패 시 기존 작업을 유지합니다. 파일 > 종료는 기존 저장·캐시 정리 절차를 사용합니다. 창을 현재 모니터의 논리 작업 영역에 맞추며 사용자 정의 대화상자는 본문 스크롤과 하단 고정 버튼을 사용합니다. 파일 선택은 공통 Qt 대화상자를 사용합니다.
 고해상도 배율 적용 시 물리 픽셀이 아닌 논리 픽셀을 기준으로 동작합니다. 지나치게 작은 작업 영역은 플랫폼·위젯의 최소 크기 제한을 받을 수 있으며 모든 실제 모니터와 배율 조합에 대한 검증을 의미하지 않습니다.
 
-## 24. 분석 기능별 계산 원리 및 실무 사용법 (v1.4.3)
-
-이 장은 v1.4.3 수치 계산 설명을 유지하면서 명시된 범위의 v1.4.5 수정 사항(ICN 적분, Eye 검증 등)을 설명합니다. 실제 구현된 C++ 동작에 대한 설명이며 IEEE 적합성 시험 방법이 아닙니다. 계산 예시는 수식 이해를 위한 가상 수치이며 아래 화면의 측정 결과가 아닙니다. 화면은 합성 QA 데이터로 생성하며 [이미지 출처](images/README.md)를 참고하십시오. 과거 Tag 소스 링크는 v1.4.4를 포함하여 해당 공식 배포 버전을 가리킵니다. 실제 화면 캡처 버전은 별도로 명시합니다. 25장에 유지보수 변경 사항을 설명합니다. 내부 연산은 Hz, s, V, Ω를 사용하고 GUI에서는 GHz, ns/ps, mV, dB 등으로 표시합니다.
+## 24. 분석 기능별 계산 원리 및 실무 사용법
 
 ### 24.1 Touchstone 데이터와 Channel Mapping
 
@@ -665,7 +696,7 @@ $r$은 응답, $s$는 입력 Endpoint입니다. S-parameter의 행은 응답 Por
 
 측정 주파수 사이의 복소 보간은 $S(f)=(1-a)S_i+aS_{i+1}$, $a=(f-f_i)/(f_{i+1}-f_i)$입니다. dB 값만 보간하는 것이 아니며, 측정 범위를 넘어서는 분석 조건이 새로운 측정값을 만들어내지는 않습니다.
 
-구현 근거: [Trace 및 방향](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/trace.cpp), [Endpoint 및 종단](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/termination.cpp), [IBIS Touchstone 2.1 규격](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf).
+구현 근거 · [Trace 및 방향](https://github.com/july-rust/SParamView-Public/blob/v1.5.1/src/trace.cpp) · [Endpoint 및 종단](https://github.com/july-rust/SParamView-Public/blob/v1.5.1/src/termination.cpp)
 
 ### 24.2 Return Loss / Insertion Loss / NEXT / FEXT
 
@@ -684,7 +715,7 @@ Both 방향을 선택했을 때 RL/IL의 방향 차이는 공통 주파수 범�
 
 Quick 주파수 분석에서는 P/N 극성과 물리적 Near/Far 매핑을 각각 확인합니다. 물리 Port의 기준 임피던스는 유한한 양수여야 하며 각 Pair 내 P와 N의 Reference는 상대 허용 오차 1e-10 이내에서 일치해야 합니다. 다르면 매핑을 거부하며 임의의 불일치 Pair Renormalization을 수행하지 않습니다. 각 차동 Endpoint의 Reference는 P-port Reference의 두 배이며, 입력과 응답 Reference는 서로 다를 수 있습니다. 24.1장의 물리적 Projection은 +1/sqrt(2), -1/sqrt(2) 가중치를 사용하고 Single-ended Endpoint는 1을 사용합니다. 지원되는 Mixed-mode 입력은 Cache에서 물리적 Endpoint 벡터를 선언된 Basis로 Projection하며 Mixed-mode Order만으로 Near/Far 방향을 확정하지 않습니다. Quick NEXT/FEXT는 SE/Differential 간 경로를 제외합니다. 다른 Port가 원본 Reference에 정합된 조건의 산란파 비율이며 실제 부하 회로의 전압 전달비는 아닙니다.
 
-구현 근거: [trace.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/trace.cpp).
+구현 근거 · [trace.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.5.1/src/trace.cpp)
 
 ### 24.3 Limit 및 Worst Margin 계산
 
@@ -702,7 +733,7 @@ Quick 주파수 분석에서 Start = 0은 원본의 첫 주파수부터 사용�
 
 Worst Value는 RL/NEXT/FEXT에서 평가된 부호 있는 dB의 최댓값, IL에서 최솟값입니다. Worst Margin은 사용 가능한 평가 Margin의 최솟값이며 다른 주파수에서 발생할 수 있습니다. 유한 dB Margin이 8 * double Machine Epsilon * max(1, |D|, |L|) 이내에서 0에 가까우면 비교 시에만 0으로 정규화하며 표시 자릿수 반올림으로 판정하지 않습니다. 정확히 크기가 0이면 음의 무한대 dB로, 해당 지점에서 유한한 RL/NEXT/FEXT 상한은 만족하고 유한한 IL 하한은 위반합니다. 이는 데이터 누락이 아닙니다. 유효하지 않은 Trace 입력은 거부하며 개별 경로 계산 오류는 오류 설명과 함께 N/A로 처리합니다. 활성 Limit에서는 NG가 미확인 샘플이나 요청 범위 부족보다 우선합니다. 위반이 없더라도 필수 범위 부족 또는 Margin을 사용할 수 없는 조건은 OK를 허용하지 않습니다. 요청 구간 일부의 평가 Margin이 표시될 수 있지만 전체 구간 PASS로 해석하면 안 됩니다.
 
-구현 근거: [analysis.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/analysis.cpp), [Limit 보간](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/termination.cpp).
+구현 근거 · [analysis.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.5.1/src/analysis.cpp) · [Limit 보간](https://github.com/july-rust/SParamView-Public/blob/v1.5.1/src/termination.cpp)
 
 ### 24.4 Quick TDR — 반사 응답으로 임피던스 계산
 
@@ -728,13 +759,17 @@ $$S_{\rm eff}=S_{NN}+S_{NL}(I-\Gamma_L S_{LL})^{-1}\Gamma_L S_{LN}.$$
 
 단일 저항 종단은 $\Gamma_L=(R-Z_0)/(R+Z_0)$이며 Open은 +1, Short는 -1입니다. Floating P–N 100 Ω과 P/N 각각 50 Ω-to-GND는 Common-mode 경계조건이 다르므로 동일 종단으로 취급하지 않습니다. 해가 일치하지 않거나 입력 응답이 유일하지 않은 경우 차단합니다.
 
-구현 근거: [tdr.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/tdr.cpp), [termination.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/termination.cpp).
+구현 근거 · [tdr.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.5.1/src/tdr.cpp) · [termination.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.5.1/src/termination.cpp)
 
 ### 24.5 ILD (Insertion Loss Deviation)
 
 **Analysis → ILD**에서 소스 Revision, 확인된 Port Mapping의 Victim(전송 채널 하나), Direction(Forward 또는 Reverse)을 선택합니다. Worker는 원본 SHA-256과 Mapping을 검증한 뒤 복소 전송 특성 $H(f)$를 추출합니다. Single-ended는 S21/S12, Differential은 Sdd21/Sdd12(고정 물리 Port 번호가 아닌 논리적 채널 이름)입니다. Aggressor는 필요하지 않습니다. 별도로 임피던스를 재정규화한 전압 Gain이 아닌 추출된 S-parameter의 Magnitude를 사용합니다.
 
-![후보 ILD 분석 화면](images/04_ILD.png)
+![삽입 손실과 적합 곡선의 차이](images/04_ILD.png)
+
+**그림 12. 삽입 손실과 적합 곡선의 차이**
+
+위쪽 원본과 적합 곡선이 겹쳐 보여도 아래쪽 편차에는 굴곡이 남습니다. 점선 0 dB를 기준으로 가장 멀리 벗어난 지점과 대역 전체 RMS를 구분하세요.
 
 **Loss 및 모델.** 부호 있는 Quick IL과 달리 ILD는 Loss 부호 규칙 $A(f)=-20\log_{10}|H(f)|$ (dB)를 사용합니다. Magnitude 0.5는 +6.0206 dB, Magnitude 2는 -6.0206 dB입니다(Gain을 제한하지 않음). $F>0$는 선택된 측정 데이터의 마지막 주파수(Hz)이며 $x=f/F$로 정규화합니다. $x$는 무차원이고 계수 단위는 dB입니다. Fit model은 Linear, Root + linear, Root + linear + quadratic입니다.
 
@@ -752,23 +787,25 @@ $$e_{\rm RMS}=\sqrt{\frac1B\sum_i\frac{f_{i+1}-f_i}{3}(e_i^2+e_ie_{i+1}+e_{i+1}^
 
 **결과 읽는 방법.** 상단은 원본 Loss(파란색)와 Fitted Loss(주황색), 하단은 부호 있는 ILD, 0 기준선 및 Peak 점선을 표시합니다. X축은 GHz, Y축은 dB입니다. Summary는 Band RMS, Peak Absolute와 해당 주파수, Sample 수 및 실제 측정 대역을 표시합니다. Detail Y range는 보기만 변경합니다. CSV에는 요청/실제 범위, 정규화, 계수, 가중치, RMS 정의, Peak 주파수, 소스 식별 정보 및 Bin별 값(주파수 열 GHz, 범위 Metadata Hz)을 기록하며 PNG는 그래프를 Export합니다. 같은 모델과 실제 대역에서 비교하십시오. 작은 편차는 해당 추세 대비 매끄러운 손실을 의미하지만 절대 IL이 작다는 보장은 아닙니다.
 
-**유효 조건과 제한.** 주파수는 유한하고 0 이상이며 엄격하게 증가해야 하고, 복소 데이터는 유한하며 기준 임피던스는 유한한 양수여야 합니다. Fit 계수보다 많은 Bin(모델별 최소 3, 4, 5개, 최대 1,048,576개)이 필요합니다. 잘못된 범위/가중치, Fit 범위의 Zero Magnitude, Rank 부족 또는 수치적으로 불안정한 Fit, 비유한 계수/편차/RMS는 거부합니다. DC는 필수가 아닙니다. 실패하거나 무효화된 분석은 이전 결과를 Export할 수 없습니다. IEEE weighted FOM_ILD나 IEEE/MIPI 규격 검증이 아닌 Generic ILD이며 VALID는 계산 상태로 표준 PASS/FAIL이 아닙니다. 그림은 합성 ILD 데이터를 사용한 실제 후보 QA 캡처입니다. VALID는 계산 상태이며 규격 합격을 의미하지 않습니다.
+**유효 조건과 제한.** 주파수는 유한하고 0 이상이며 엄격하게 증가해야 하고, 복소 데이터는 유한하며 기준 임피던스는 유한한 양수여야 합니다. Fit 계수보다 많은 Bin(모델별 최소 3, 4, 5개, 최대 1,048,576개)이 필요합니다. 잘못된 범위/가중치, Fit 범위의 Zero Magnitude, Rank 부족 또는 수치적으로 불안정한 Fit, 비유한 계수/편차/RMS는 거부합니다. DC는 필수가 아닙니다. 실패하거나 무효화된 분석은 이전 결과를 Export할 수 없습니다. IEEE weighted FOM_ILD나 IEEE/MIPI 규격 검증이 아닌 Generic ILD이며 VALID는 계산 상태로 표준 PASS/FAIL이 아닙니다.
 
-구현 근거: [ild.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.4.4/src/channel_analysis/ild.cpp), [ILD 수치 검증 기록(012_44 수정사항 참조; 기존 012_05의 비가중 계산 및 기본 모델 설명은 과거 기록)](Channel_Analysis_ILD_012_05.md).
+구현 근거 · [ild.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.5.1/src/channel_analysis/ild.cpp)
 
 ### 24.6 ICN (Integrated Crosstalk Noise)
 
 **Analysis → ICN**에서 SHA 검증된 하나의 Source Revision과 확인된 Victim Mapping을 선택합니다. 방향 및 동일 Group/Single-ended·Differential Mode의 서로 다른 (Aggressor ID, NEXT/FEXT 유형) 경로 1~32개를 선택합니다. Forward는 Near, Reverse는 Far에서 인가하며 NEXT는 Victim의 인가측, FEXT는 반대측 응답입니다. Auto는 호환되는 다른 Channel마다 두 유형을 선택하며 0개 또는 32개 초과 시 임의로 자르지 않고 거부합니다. Auto Analysis는 참고용 조건을 사용합니다. 실제 Baud, TX Vpp, Rise Time(10~90%), RX 대역폭과 적분 범위를 알고 있으면 Run Manual을 사용합니다. 다중 경로는 Independent-path RSS 체크(초기 활성)가 필요합니다. 동일 Aggressor의 두 경로라도 독립성은 측정 결과가 아니라 가정입니다. **All three graphs**에서 Power Sum, Weighted Noise PSD, Cumulative RMS를 함께 확인할 수 있습니다. 초기 화면은 Total 포함 Cumulative RMS입니다.
 
-![후보 ICN Cumulative RMS 화면](images/05_ICN.png)
+![누적 누화 잡음](images/05_ICN.png)
 
-합성 데이터를 사용한 실제 후보 Cumulative RMS 화면입니다. 이 그림은 세 가지 그래프의 동시 표시를 보여주지는 않습니다.
+**그림 13. 누적 누화 잡음**
+
+왼쪽 목록에서 포함한 NEXT와 FEXT 경로를 확인합니다. 곡선이 가파르게 상승하는 구간이 잡음에 크게 기여합니다. 오른쪽 끝에서 전체 RMS를 읽으며 개별 mV 값을 단순 합산하지 않습니다.
 
 동일 확률의 독립적인 평균 0 NRZ Symbol에 대해 $T=1/R_s$, $\sigma_V=V_{pp}/2$, $\sigma_t=t_{10-90}/2.5631031310892007$, $\mathrm{sinc}(x)=\sin(x)/x$로 정의합니다. $R_s$는 Symbol Rate(baud, 이진 NRZ Bit Rate), $V_{pp}$는 선택한 Mode의 절대 Peak-to-Peak 전압, $t_{10-90}$은 Gaussian Rise Time(s), $f_{\rm RX}$는 1차 RX 전압 −3 dB 대역폭(Hz)입니다. 실제 구현된 단측 Weighted PSD(V²/Hz)는
 
 $$P(f)=2\sigma_V^2 T\mathrm{sinc}^2(\pi fT)\exp[-(2\pi f\sigma_t)^2]\frac1{1+(f/f_{\rm RX})^2}.$$
 
-NRZ PSD, Gaussian Edge Power Weighting 및 RX Power Response를 곱하며 0 Hz 이상의 주파수만 적분하고 계수 2를 중복 적용하지 않습니다. 각 경로의 전달 응답 $H_k(f)$에 대해 출력 PSD는 $P_k(f)=|H_k(f)|^2P(f)$입니다. Power Sum은 가중 전의 $10\log_{10}\sum_k|H_k|^2$이며 −300 dB는 화면과 CSV Power dB Curve의 하한일 뿐 Noise에 더하는 값이 아닙니다. PSD 그래프는 mV²/GHz 단위이며 1 V²/Hz = $10^{15}$ mV²/GHz입니다. v1.4.5는 과거 끝점 사다리꼴 적분 대신 연속 Weighted PSD를 적응형 Gauss–Legendre 적분합니다. H의 실수부와 허수부를 각각 선형 보간한 뒤 크기를 제곱합니다. Symbol Rate, RX 및 0이 아닌 Gaussian Edge 스케일로 초기 분할하고 $|q_8-q_4|\le 2\times10^{-11}\max(q_8,q_4)$이면 수용, 아니면 이분합니다. 최대 깊이 20, 전체 Panel 4,194,304개 제한을 적용합니다. 다중 경로 PSD Sample 공유(최대 65,536 구간)는 경로별 전달함수와 Refinement 판정을 유지합니다. 수렴 실패 또는 계산량 초과는 오류이며 국소 수렴 기준은 전체 물리 오차 한계가 아니고 관측되지 않은 응답은 복원하지 않습니다.
+NRZ PSD, Gaussian Edge Power Weighting 및 RX Power Response를 곱하며 0 Hz 이상의 주파수만 적분하고 계수 2를 중복 적용하지 않습니다. 각 경로의 전달 응답 $H_k(f)$에 대해 출력 PSD는 $P_k(f)=|H_k(f)|^2P(f)$입니다. Power Sum은 가중 전의 $10\log_{10}\sum_k|H_k|^2$이며 −300 dB는 화면과 CSV Power dB Curve의 하한일 뿐 Noise에 더하는 값이 아닙니다. PSD 그래프는 mV²/GHz 단위이며 1 V²/Hz = $10^{15}$ mV²/GHz입니다. 연속 Weighted PSD를 적응형 Gauss–Legendre 적분합니다. H의 실수부와 허수부를 각각 선형 보간한 뒤 크기를 제곱합니다. Symbol Rate, RX 및 0이 아닌 Gaussian Edge 스케일로 초기 분할하고 $|q_8-q_4|\le 2\times10^{-11}\max(q_8,q_4)$이면 수용, 아니면 이분합니다. 최대 깊이 20, 전체 Panel 4,194,304개 제한을 적용합니다. 다중 경로 PSD Sample 공유(최대 65,536 구간)는 경로별 전달함수와 Refinement 판정을 유지합니다. 수렴 실패 또는 계산량 초과는 오류이며 국소 수렴 기준은 전체 물리 오차 한계가 아니고 관측되지 않은 응답은 복원하지 않습니다.
 
 $V_k(f_j)=\sqrt{\int_{f_{\rm start}}^{f_j}|H_k(f)|^2P(f)\,df},\quad V_{\rm total}=\sqrt{V_{\rm NEXT}^2+V_{\rm FEXT}^2}.$
 
@@ -776,9 +813,9 @@ $V_k(f_j)=\sqrt{\int_{f_{\rm start}}^{f_j}|H_k(f)|^2P(f)\,df},\quad V_{\rm total
 
 Auto 조건은 요청 시작 = 0 Hz; Cap=min(10 GHz, 측정 최대 주파수), Symbol Rate=min(4.5 GBd, Cap/1.5), TX 400 mVpp, Rise Time 30 ps, RX Bandwidth=Cap입니다. 실제 회로의 TX 조건을 자동 추출한 값이 아닙니다. Auto 성공 시 실제 설정 및 경로를 Manual 영역에 반영하며 수정하지 않은 수치의 계산 정밀도를 유지합니다. Manual 입력 단위는 GBd, mVpp, ps, 주파수/RX GHz입니다. 요청/측정 대역 교집합을 적분하고 경계점을 보간합니다. 대역이 잘리거나 실제 시작 >0 Hz이면 WARNING / Band-limited이며 누락 DC 및 대역 밖 Noise는 외삽하지 않습니다. 양의 폭 교집합 부재, 중복/비호환 경로, 비유한 입력, Grid 불일치, Stimulus/Response Reference 불일치(상대 차이 >1e-9)는 거부합니다. Baud, Vpp, RX Bandwidth는 양수, Rise Time은 0 이상입니다. Source 262,144개 주파수 및 경로×Bin 2,097,152개 제한입니다. 입력 변경 시 기존 결과와 Export는 무효화되므로 재실행합니다. 같은 조건에서는 결과가 낮을수록 유리하지만 보편적인 ICN 합격 Limit 또는 IEEE/SNIA 적합성을 의미하지 않습니다.
 
-**그래프 및 Export.** 주파수 축은 GHz입니다. Power Sum은 가중 전 NEXT/FEXT Group, Weighted PSD는 Group과 경로별 mV²/GHz, Cumulative RMS는 Group/Total/경로별 mV입니다. Cumulative RMS는 실제 시작에서 0, 감소하지 않으며 마지막 점은 보고 RMS와 동일합니다. 급증 대역의 기여를 확인합니다. Mapping, 방향, Reference, 실제 대역, TX/RX, 경로 집합을 동일하게 비교합니다. VALID/WARNING 결과만 Export 가능하며 CSV에는 SHA, Revision, Mapping/Settings Identity, Algorithm/Version, Mode, 방향, 요청/실제 대역과 전기 조건(Hz, baud, V, s), 경로 ID/유형/Parameter/RMS/기여율이 포함됩니다. 데이터 열은 Frequency_GHz, NEXT/FEXT_Power_dB, NEXT/FEXT_PSD_V2_per_Hz, NEXT/FEXT/Total_Cumulative_RMS_mV 및 경로별 PSD V²/Hz / RMS mV입니다. 그래프와 CSV의 PSD 단위가 다릅니다. PNG는 선택된 Metadata와 현재 그래프 기록이며 전체 수치 자료가 아닙니다. 두 형식은 Protected Save를 사용합니다. Generic IID NRZ/RSS는 상관된 Coherent Crosstalk, PAM4, 실제 PHY별 Filter/Equalization, COM 및 측정 BER을 모델링하지 않습니다. v1.4.4 부록의 ADV-01 미해결 상태는 과거 기록이며 v1.4.5는 수정 적분을 적용하고 합성 검증 범위만 보증합니다.
+**그래프 및 Export.** 주파수 축은 GHz입니다. Power Sum은 가중 전 NEXT/FEXT Group, Weighted PSD는 Group과 경로별 mV²/GHz, Cumulative RMS는 Group/Total/경로별 mV입니다. Cumulative RMS는 실제 시작에서 0, 감소하지 않으며 마지막 점은 보고 RMS와 동일합니다. 급증 대역의 기여를 확인합니다. Mapping, 방향, Reference, 실제 대역, TX/RX, 경로 집합을 동일하게 비교합니다. VALID/WARNING 결과만 Export 가능하며 CSV에는 SHA, Revision, Mapping/Settings Identity, Algorithm/Version, Mode, 방향, 요청/실제 대역과 전기 조건(Hz, baud, V, s), 경로 ID/유형/Parameter/RMS/기여율이 포함됩니다. 데이터 열은 Frequency_GHz, NEXT/FEXT_Power_dB, NEXT/FEXT_PSD_V2_per_Hz, NEXT/FEXT/Total_Cumulative_RMS_mV 및 경로별 PSD V²/Hz / RMS mV입니다. 그래프와 CSV의 PSD 단위가 다릅니다. PNG는 선택된 Metadata와 현재 그래프 기록이며 전체 수치 자료가 아닙니다. 두 형식은 Protected Save를 사용합니다. Generic IID NRZ/RSS는 상관된 Coherent Crosstalk, PAM4, 실제 PHY별 Filter/Equalization, 측정 BER을 모델링하지 않습니다.
 
-구현 근거: [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/channel_analysis/icn.cpp), [ICN 수치 검증 기록](Channel_Analysis_ICN_012_06.md).
+구현 근거 · [icn.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.5.1/src/channel_analysis/icn.cpp)
 
 ### 24.7 Eye Diagram — NRZ 시뮬레이션
 
@@ -789,10 +826,17 @@ Auto 조건은 요청 시작 = 0 Hz; Cap=min(10 GHz, 측정 최대 주파수), S
 - **Impulse / Unit pulse**: 정규화된 Impulse와 1 UI 높이 1 Pulse의 채널 응답입니다. 응답 Tail로 이전 Symbol이 뒤 Symbol에 미치는 영향을 파악합니다.
 - **All three graphs**: 위 세 그래프가 하나의 동일한 분석 결과를 공유합니다. 표시 모드를 바꿔도 재분석하지 않습니다. 넓은 화면에서는 보조 그래프를 나란히 배치하고 좁은 화면에서는 세로로 쌓아 스크롤합니다. 각 그래프의 마우스 Wheel 확대, Drag 이동, Double Click 초기화는 독립적입니다. PNG Export는 선택된 개별 또는 전체 View를 저장하며 CSV는 원본 수치 데이터를 유지합니다.
 
-![후보 Eye Diagram Multi View 화면](images/06_Eye_Multi_View.png)
+![Eye Diagram 분석 창](images/06_Eye_Multi_View.png)
 
-![후보 실제 Eye Diagram 전체 PNG Export](images/07_Eye_Multi_Plot.png)
+**그림 14. Eye Diagram 분석 창**
 
+위쪽은 2 UI를 겹친 파형이고 그 아래는 시간 순서의 파형입니다. 왼쪽의 비트율과 샘플 설정을 먼저 맞추고, 창을 아래로 스크롤해 나머지 응답을 확인합니다.
+
+![Eye 전체 PNG 읽기](images/07_Eye_Multi_Plot.png)
+
+**그림 15. Eye 전체 PNG 읽기**
+
+위에서부터 Eye 개구, 시간 파형, 응답을 대조합니다. 하단의 계산 조건을 함께 보관하세요. 픽셀로 폭을 재기보다 수치 비교에는 같은 실행에서 저장한 CSV를 사용합니다.
 
 NRZ Bit Rate $R_b$, Samples/UI $M$, FFT Length $N$에 대해
 
@@ -800,17 +844,17 @@ $$UI=1/R_b,\quad f_{\rm ref}=R_b/2,\quad f_s=MR_b,\quad \Delta t=1/f_s,\quad \De
 
 정방향/역방향은 확인된 Mapping의 S21/S12(Single-ended) 또는 Sdd21/Sdd12(Differential) 복소 전달값을 사용하며 dB 크기만 사용하지 않습니다. TX Low/High는 Reference Plane의 Incident Wave 전압이며 비정합 드라이버 출력 전압이 아닙니다. 동일한 실수 TX/RX Reference Impedance와 정합 조건이 필요합니다. Manual에서 TX High는 Low보다 커야 하고 RX Minimum < Threshold < Maximum이어야 합니다. 유한하지 않은 입력 또는 선언한 RX 선형 범위를 벗어나는 파형은 차단합니다.
 
-FFT Length는 1024~65536의 2의 거듭제곱, Samples/UI는 8~128의 2의 거듭제곱이며 N/M은 32 이상의 정수여야 합니다. Cap은 Reference Frequency와 첫 양의 측정 주파수 이상, 측정 최대 주파수와 시뮬레이션 Nyquist 이하(경계 포함)여야 합니다. Analysis Cap은 Reference Frequency와 독립적이며 측정 데이터 및 시뮬레이션 Nyquist 범위 안에 있어야 합니다. v1.4.7 소스는 엄격한 선형 위상 검증(격자 밖 Cap의 상단 보간 샘플 포함)을 통과하면 위상을 제거한 뒤 보간하고 복원합니다. 그 외에는 복소 선형 보간을 사용하며 Cap이 이산 Nyquist를 포함할 때도 Fallback합니다. DC 조건화와 Hermitian Spectrum은 유지하고 Cap을 초과하는 FFT Bin은 0으로 둡니다. Cap과 일치하는 Bin은 유지합니다. Forward FFT는 스케일링하지 않고 IFFT는 N으로 나눕니다. 이는 실제 대역 밖 측정값이 아니라 이상적인 대역 제한 **시뮬레이션 가정**입니다. 구성한 전달 함수 $H[k]$로부터
+FFT Length는 1024~65536의 2의 거듭제곱, Samples/UI는 8~128의 2의 거듭제곱이며 N/M은 32 이상의 정수여야 합니다. Cap은 Reference Frequency와 첫 양의 측정 주파수 이상, 측정 최대 주파수와 시뮬레이션 Nyquist 이하(경계 포함)여야 합니다. Analysis Cap은 Reference Frequency와 독립적이며 측정 데이터 및 시뮬레이션 Nyquist 범위 안에 있어야 합니다. 엄격한 선형 위상 검증(격자 밖 Cap의 상단 보간 샘플 포함)을 통과하면 위상을 제거한 뒤 보간하고 복원합니다. 그 외에는 복소 선형 보간을 사용하며 Cap이 이산 Nyquist를 포함할 때도 Fallback합니다. DC 조건화와 Hermitian Spectrum은 유지하고 Cap을 초과하는 FFT Bin은 0으로 둡니다. Cap과 일치하는 Bin은 유지합니다. Forward FFT는 스케일링하지 않고 IFFT는 N으로 나눕니다. 이는 실제 대역 밖 측정값이 아니라 이상적인 대역 제한 **시뮬레이션 가정**입니다. 구성한 전달 함수 $H[k]$로부터
 
 $$h[n]=\mathrm{IFFT}\{H[k]\},\quad y[n]=\Re\{\mathrm{IFFT}(\mathrm{FFT}(x[n])H[k])\}.$$
 
-입력 $x$는 $N/M$ Bit의 유한 NRZ Frame을 반복합니다. Alternating은 0부터 시작하고 PRBS7은 0x7f Register에서 시작한 127 Bit 수열을 Frame 길이에서 절단합니다. CustomBits는 16~N/M개의 0/1 Bit를 반복합니다. 최종 Frame에 High/Low가 각각 8개 이상 있어야 합니다. Frame 길이가 Pattern 주기의 정수배가 아니어도 Frame 자체를 원형 반복합니다. Unit Pulse는 첫 $M$개 샘플이 1, 이후가 0인 신호를 동일 전달 함수에 통과시킵니다. Impulse 에너지 최대 샘플 Index $d$에 대한 $d\Delta t$는 원형 Frame 정렬 지연입니다. v1.4.5는 Cap 이내의 원본 측정 샘플이 9개 이상이며 크기 및 근사 선형 주 위상 증분 조건(증분 절댓값 0.8 pi 이하)을 만족할 때만 별도의 조건부 위상 기울기 지연을 표시하되 절대 전파 지연을 인증하지 않습니다. 미측정 DC 및 저주파 Pole은 확인할 수 없습니다. 식별 가능한 선형 위상 지연이 Frame 길이의 1/4을 초과하면 차단합니다. 표본 사이 위상 랩으로 절대 지연을 식별할 수 없는 경우에는 인증하지 않습니다. 이는 유한 주기 Convolution이며 긴 무작위 패턴이나 측정 Jitter 분포가 아닙니다.
+입력 $x$는 $N/M$ Bit의 유한 NRZ Frame을 반복합니다. Alternating은 0부터 시작하고 PRBS7은 0x7f Register에서 시작한 127 Bit 수열을 Frame 길이에서 절단합니다. CustomBits는 16~N/M개의 0/1 Bit를 반복합니다. 최종 Frame에 High/Low가 각각 8개 이상 있어야 합니다. Frame 길이가 Pattern 주기의 정수배가 아니어도 Frame 자체를 원형 반복합니다. Unit Pulse는 첫 $M$개 샘플이 1, 이후가 0인 신호를 동일 전달 함수에 통과시킵니다. Impulse 에너지 최대 샘플 Index $d$에 대한 $d\Delta t$는 원형 Frame 정렬 지연입니다. Cap 이내의 원본 측정 샘플이 9개 이상이며 크기 및 근사 선형 주 위상 증분 조건(증분 절댓값 0.8 pi 이하)을 만족할 때만 별도의 조건부 위상 기울기 지연을 표시하되 절대 전파 지연을 인증하지 않습니다. 미측정 DC 및 저주파 Pole은 확인할 수 없습니다. 식별 가능한 선형 위상 지연이 Frame 길이의 1/4을 초과하면 차단합니다. 표본 사이 위상 랩으로 절대 지연을 식별할 수 없는 경우에는 인증하지 않습니다. 이는 유한 주기 Convolution이며 긴 무작위 패턴이나 측정 Jitter 분포가 아닙니다.
 
 각 위상 $p=0,\ldots,M-1$에서 High Bit의 최소 수신값 $H_{\min}(p)=\min_{b_i=1}y[(iM+d+p)\bmod N]$, Low Bit의 최대 수신값 $L_{\max}(p)=\max_{b_i=0}y[(iM+d+p)\bmod N]$를 계산합니다.
 
 $$\text{Eye Height}=\max_p[H_{\min}(p)-L_{\max}(p)],$$
 
-v1.4.7 소스의 Width는 주기적 RX 파형을 Fourier 보간한 세밀 격자에서 계산합니다. $N\le32768$이면 $K=32$, $N=65536$이면 $K=16$입니다. 고정된 Bit 대응 관계를 유지하는 비순환 3 UI 위상 구간에서 $\tilde y_i(q)$는 Bit $i$의 위상 인덱스 $q$에 대한 보간 RX 값입니다.
+Width는 주기적 RX 파형을 Fourier 보간한 세밀 격자에서 계산합니다. $N\le32768$이면 $K=32$, $N=65536$이면 $K=16$입니다. 고정된 Bit 대응 관계를 유지하는 비순환 3 UI 위상 구간에서 $\tilde y_i(q)$는 Bit $i$의 위상 인덱스 $q$에 대한 보간 RX 값입니다.
 
 $$g(q)=\min\left(\min_{b_i=1}(\tilde y_i(q)-V_{\rm th}),\ \min_{b_i=0}(V_{\rm th}-\tilde y_i(q))\right),\qquad
 \text{Eye Width}_{UI}=\min\left(1,\max\left(0,\frac{q_R-q_L}{MK}\right)\right).$$
@@ -823,9 +867,9 @@ Eye Width(sec)는 Eye Width(UI)에 UI를 곱한 값입니다. Height는 부호�
 
 Auto Preview는 Mapping에 따른 Mode, 기본 FFT Length 8192 및 32 Samples/UI를 사용합니다. PRBS7, TX -200/+200 mV(400 mVpp Incident Wave), 동일한 실수 Reference 정합, Threshold 0 mV, RX 선형 범위 -1000/+1000 mV를 가정합니다. Cap=min(10 GHz, 측정 최대), Bit Rate=min(4.5 Gbps, Cap/1.5)입니다. Manual은 실제 Low/High 전압, 정합 TX/RX Reference, RX 선형 범위 및 Threshold를 입력해야 합니다. 서로 다른 Reference의 Renormalization은 이 엔진에서 지원하지 않습니다. PHY Profile을 선택하거나 추정하지 않으며 PHY 적합성 시험이 아닙니다. Auto Preview는 실제 계산에 사용된 설정값을 Manual 영역에 반영합니다. 수정하지 않고 Run Manual을 실행하면 동일한 수치 설정을 사용합니다. Limited DC 확인이 필요한 경우 다시 확인을 요청합니다. 수치 입력, Mapping 또는 Source가 바뀌면 기존 결과를 무효화하고 이전 결과의 Export를 차단합니다. Eye overlay 세로축 범위에는 비교 기준인 TX incident 전압 레벨을 포함하며 RX 파형을 추가하는 것은 아닙니다.
 
-CSV에는 Source SHA/Revision, Mapping, 실제 설정, 경고 및 검증 상태, 전체 Frame의 Time_ps, TX_mV, RX_mV, Impulse_Unit, Unit_Pulse와 선택된 Overlay_Index, Phase_UI, Received_mV를 기록합니다. Impulse와 Unit Pulse는 무차원 값입니다. PNG는 현재 View를 화면 크기와 독립적으로 렌더링합니다(폭 1200 pixel, Panel당 높이 420 pixel, 간격 및 Provenance Footer 추가). 원본 수치 데이터는 아닙니다. View 변경은 수치를 재계산하지 않지만 확대/이동 상태를 초기화합니다. 위 그림은 실제 후보 QA 캡처입니다. 분석 창의 하단 Panel은 스크롤로 확인하며 전체 PNG에는 세 Panel과 Provenance Footer가 포함됩니다. 실측이 아닌 시뮬레이션 결과입니다.
+CSV에는 Source SHA/Revision, Mapping, 실제 설정, 경고 및 검증 상태, 전체 Frame의 Time_ps, TX_mV, RX_mV, Impulse_Unit, Unit_Pulse와 선택된 Overlay_Index, Phase_UI, Received_mV를 기록합니다. Impulse와 Unit Pulse는 무차원 값입니다. PNG는 현재 View를 화면 크기와 독립적으로 렌더링합니다(폭 1200 pixel, Panel당 높이 420 pixel, 간격 및 Provenance Footer 추가). 원본 수치 데이터는 아닙니다. View 변경은 수치를 재계산하지 않지만 확대/이동 상태를 초기화합니다. 분석 창의 하단 Panel은 스크롤로 확인하며 전체 PNG에는 세 Panel과 Provenance Footer가 포함됩니다. 실측이 아닌 시뮬레이션 결과입니다.
 
-구현 근거: [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/d554c618c6923226186c154c168b51d426bcacc4/src/channel_analysis/eye.cpp), [Eye GUI 및 Export](https://github.com/july-rust/SParamView-Public/blob/9b7e797e6f3a0dab21d136384ddfe40790e7f01a/src/gui/analysis/analysis_windows.cpp).
+구현 근거 · [eye.cpp](https://github.com/july-rust/SParamView-Public/blob/v1.5.1/src/channel_analysis/eye.cpp) · [Eye GUI 및 Export](https://github.com/july-rust/SParamView-Public/blob/v1.5.1/src/gui/analysis/analysis_windows.cpp)
 
 ### 24.8 Eye Diagram의 DC Extrapolation과 AC Coupling
 
@@ -841,120 +885,23 @@ DC가 없는 Touchstone 파일에 대한 주파수 기준은 다음과 같습니
 
 이상적 Pole의 Time Constant $\tau=1/(2\pi f_p)$, 시간 $t$의 Step 감소 비율은 $1-e^{-t/\tau}$입니다. $n$ Bit 연속 구간의 경우 $t=n\,UI$입니다. 최장 동일 Bit 구간은 Frame 경계를 포함하며 5 tau 구간은 정수 Bit 수로 올림합니다. 별도 Isolated Long-step 모델은 느린 Pole과 대역 제한 Residual을 분리해 1, 3, 5 tau에서 평가합니다. 두 FFT Grid(N 및 2N, 최대 N에서는 N/2)의 차이가 0.001 V/V 이하여야 GRID_AGREEMENT로 표시하지만 실제 긴 패턴의 Baseline Wander를 보증하지 않습니다. 따라서 짧은 Frame에서 Eye가 열려 있다는 이유만으로 AC Coupled 채널을 합격 처리할 수 없습니다. 1 kHz 시작은 첫 정책 범위에 속하지만 정확도를 보장하는 것은 아닙니다.
 
-구현 근거: [eye.cpp의 DC/Long-run 모델](https://github.com/july-rust/SParamView-Public/blob/d554c618c6923226186c154c168b51d426bcacc4/src/channel_analysis/eye.cpp), [DC 검증](qualification/012_52_Eye_DC_Qualification.md), [AC/Auto 검증](qualification/012_54_AC_Auto_Analysis.md).
+구현 근거 · [eye.cpp의 DC/Long-run 모델](https://github.com/july-rust/SParamView-Public/blob/v1.5.1/src/channel_analysis/eye.cpp)
 
 ### 24.9 SI 실무 판단 체크리스트
 
 - 비교 조건은 원본 Source, Reference, Mapping, 방향, 대역, Fit, TX/RX 조건, Limit를 동일하게 유지합니다. 시간 영역 분석은 특히 복소 위상 및 Reference가 중요합니다.
 - Eye가 크고 ILD 잔차 또는 ICN 적분값이 작다는 비교는 동일한 가정에서만 의미가 있습니다. 절대 IL, RL, TDR을 함께 확인합니다. 이러한 일반 지표는 해당 PHY의 Mask, RX Model, 측정 BER 또는 표준 규격 시험을 대체하지 않습니다.
 - 가능한 경우 전체 수치 CSV/Excel 및 Source SHA-256, 분석 조건을 보관합니다. PNG는 시각적 기록이며 전체 수치 자료가 아닙니다. Source/Mapping 변경은 관련 결과를 무효화합니다.
-- COM은 연구 코드만 보존한 개발 보류 기능이며 운영 메뉴에서 제공하지 않습니다. ILD, ICN, Eye 결과로 COM을 임의 추정하지 않습니다.
-- 공식 v1.4.2 [3개 플랫폼 릴리즈 CI](https://github.com/july-rust/SParamView-Public/actions/runs/46093773220) 및 [CodeQL](https://github.com/july-rust/SParamView-Public/actions/runs/46093773213)은 통과했습니다. 모든 실제 모니터/DPI 조합, 물리 PCB, 장시간 패턴, 계측기 등가 정확도에 대한 인증은 아닙니다.
-
-## 부록 A. 이전 버전별 주요 변경 기록
-
-### v1.2.1에서 알아둘 변경사항
-
-| 항목 | 사용 시 달라진 점 |
-|---|---|
-| 입력 검증 | 잘못된 숫자·범위와 모호한 입력 조건을 안전하게 거부합니다. 오류가 나면 입력과 설정을 확인하십시오. |
-| TDR 초기 화면 | 일반적인 0 ns 기반 결과는 약 −0.1~1.5 ns를 먼저 보여줍니다. 전체 계산 구간은 **Fit All**로 확인합니다. |
-| TDR 선택 범위 | Uniform FFT 경로에서 선택 시간 범위 밖의 임피던스 특이점이 정상 선택 구간까지 `UNSUITABLE`로 만들던 문제를 수정했습니다. |
-| Worst Margin 정렬 | 같은 분석 항목 안에서 Margin이 있는 결과를 먼저 표시하고, Margin이 없는 결과는 별도 그룹으로 정렬합니다. |
-
-v1.2.0의 기능별 소스 분할은 내부 코드 구조 변경입니다. 사용자가 파일을 나누거나 별도로 설정할 필요는 없습니다. 세부 변경 이력은 [v1.1.6](Release_1.1.6.md), [v1.1.7](Release_1.1.7.md), [v1.2.0](Release_1.2.0.md), [v1.2.1](Release_1.2.1.md)을 참고하십시오.
-
----
-
-### v1.2.4a 사용 흐름 변경
-
-- 안내가 나오면 Channel Mapping 전에 **Signal Type Detection**을 검토합니다. Single-ended를 선택하면 **Suggest from Labels**에서도 이름 기반 P/N 추론이 꺼진 상태를 유지합니다. 명시적 `.DiffChannels`와 Mixed-Mode descriptor는 별도 근거입니다. 필요한 경우 Near/Far를 직접 확인하고 대화상자의 미매핑 포트 수도 확인하십시오.
-- 분석 버튼은 현재 선택 채널·필터·Aggressor에 맞춰 계산합니다. 완료된 동일 요청은 재사용합니다. Metric 선택은 기존 결과의 조회만 변경하며 새 분석을 실행하지 않습니다. Direction 버튼은 계산된 방향의 표시를 전환합니다.
-- 프로젝트를 열 때 현재 원본 전체 SHA-256을 검증합니다. 원본 변경 시 기존 확정 매핑을 해제하고 현재 원본에서 생성한 후보를 다시 검토합니다. 매핑 오류만으로 유효한 원본을 버리지 않습니다.
-- 설정·마커·채널 선택·검색·Aggressor 변경은 저장 상태에 반영됩니다. 프로젝트 전환에서 Save / Discard / Cancel을 선택할 수 있으며 저장 취소·실패 시 현재 프로젝트를 유지합니다.
-- Excel Configuration에는 신호 종류·신뢰도·근거·매핑 출처 및 확인 상태, 원본 SHA-256 및 검증 상태, 분석 완료 시각·보고서 생성 시각, 실제 분석 설정 스냅샷을 기록합니다. 분석 후 바꾼 설정을 기존 결과의 계산 조건으로 표시하지 않습니다.
-- 첫 번째 이후 Touchstone 옵션 줄은 진단을 남기고 무시합니다. 첫 옵션의 해석을 유지하며 대칭 Lower/Upper mixed-mode 행렬을 지원합니다.
-- 당시 화면 검증 자료는 v1.2.1 기준이었으며 v1.2.2부터 적용한 설정 영역 높이는 74 px였습니다. 현재 화면 출처는 별도로 기록합니다.
-
-**2026-10-13 릴리즈 후 검증:** 공식 v1.2.4a 실행 파일은 그대로 유지했습니다. GCC Release와 Clang ASan/UBSan, macOS Cocoa GUI, GitHub CLI 다운로드로 CI를 개선했으며, [공식 main 검증](https://github.com/july-rust/SParamView-Public/actions/runs/38383938009)에서 컴파일러·Qt 시험 환경·다운로드 경고 0건 및 Windows ARM64 수동 매핑 시험 10/10 PASS를 확인했습니다. 이는 사용자 기능의 추가가 아닌 검증 환경 개선입니다.
-
-### v1.2.5 종료 시 임시데이터 자동 정리
-
-- GUI는 실행 인스턴스마다 독립된 캐시 디렉터리를 생성하여 `.sicache`, `.sicache.tmp` 및 Excel 보고서 중간파일을 저장합니다. 정상 종료 시 작업 스레드와 열려 있는 캐시 핸들을 모두 닫은 후 해당 캐시 디렉터리를 삭제합니다.
-- 다른 실행 중인 SParamView 인스턴스의 캐시는 잠금 파일로 보호합니다. 프로그램이 비정상 종료된 경우 다음 실행에서 소유권 마커와 활성 잠금을 검증한 세션 폴더만 정리합니다.
-- CLI에서 캐시 경로를 따로 지정하지 않은 경우 실행 중에 만든 캐시를 명령 종료 때 삭제합니다. 사용자가 지정한 CLI 캐시 경로는 자동 삭제하지 않습니다.
-- 022 미릴리즈 후보의 CLI 포트 인수는 1부터 시작하는 완전한 십진 정수여야 하며, `channel`의 선택적 NearN/FarP/FarN 미연결 값으로만 `0`을 허용합니다. 소수, 뒤에 문자가 붙은 값, 부호·정수 범위 오류 및 불필요한 인수는 오류로 종료하며 기존 CSV를 보존합니다.
-- 원본 Touchstone, 저장된 `.siproject`, XLSX/CSV/PNG 출력, 사용자 설정과 매핑 프리셋은 보존합니다. **이전 버전이 생성한 공유 캐시 파일은 오래된 실행 인스턴스 보호를 위해 삭제하지 않습니다.**
-- 캐시 삭제 후에는 다음 실행에서 원본을 다시 변환해야 하므로 첫 로딩 시간이 늘어날 수 있습니다.
-
-상세 내용: [임시 캐시 정리 설명](Temporary_Cache_Cleanup.md) 및 [v1.2.5 변경사항](Release_1.2.5.md).
-
-### v1.3.5 Mapping CSV 및 GUI·캐시 초기화 안정성
-
-- Mapping CSV v3(`v3-text-percent`)는 네 텍스트 열에 `text:` 접두어를 붙이고 공백·제어 문자·%를 퍼센트 인코딩합니다. 예: `00123` → `text:00123`, 줄바꿈 → `%0A`, `%` → `%25`. 포트 번호는 정수입니다. CSV를 직접 편집할 때 접두어와 인코딩을 유지하고, 일반 편집은 Channel Mapping 창을 사용하십시오. 구형 v1/v2 CSV는 읽을 수 있지만 **v1.3.4는 새 v3 CSV를 읽을 수 없습니다**. Linux LibreOffice GUI 왕복에서 확인한 범위와 Excel·플랫폼별 미검증 제한은 [검증 범위](Final_Qualification_1.3.5.md)를 참고하십시오.
-- GUI 초기화 예외를 안내하고 자동화·헤드리스 실행에서는 비정상 종료 코드로 보고합니다. 캐시 세션 초기화 실패 시 임시 자원을 안전하게 정리합니다.
-- 전기적 계산 및 프로젝트 스키마는 변경하지 않았습니다. [v1.3.5 릴리스 노트](Release_1.3.5.md), [2단계 검증](V133_Stage2_CSV_Validation.md), [3단계 검증](V133_Stage3_Startup_Validation.md)을 참고하십시오.
-
-### v1.3.3 Touchstone 포트 파싱 안정성
-
-- PowerSI `.DiffChannels` 포트 인덱스는 0부터 시작하는 부호 없는 10진 정수입니다. 소수, 부호, 오버플로 또는 범위를 벗어난 인덱스는 확정하지 않고 진단 및 수동 매핑 검토 대상으로 처리합니다.
-- Mixed-Mode `S<n>`, `D<n>,<n>`, `C<n>,<n>` 번호는 완전한 양의 정수여야 하며 실제 선언된 포트 범위 내에 있어야 합니다.
-- 기존 `! Port N = NAME`, `! PortN_COMPONENT_PIN::NET`, Near/Far 및 P/N 접미사 인식은 재귀 정규식 대신 선형 파싱으로 처리합니다. UTF-8 레이블과 정상적인 기존 차동 매핑 규칙은 보존합니다.
-- 프로젝트 스키마, 임시 캐시 정책, RL/IL/NEXT/FEXT/TDR 수치 연산, 다중 실행 격리 정책에는 변경을 의도하지 않았습니다. 자세한 내용은 [v1.3.3 릴리스 노트](Release_1.3.3.md)를 참고하십시오.
-
-### v1.3.2 프로젝트 교체 및 Touchstone 파일명 표시
-
-- **Open Project**에서는 새 프로젝트 원본을 찾아 SHA-256 검증과 새 캐시 디렉터리 입력을 완료한 후 기존 작업공간을 교체합니다. 오류·취소·파일 누락 시 기존 프로젝트를 유지하며 미저장 작업에 대한 Save/Discard/Cancel 보호도 유지합니다.
-- 프로젝트 교체 성공 시 오래된 분석 결과, 비교 테이블, 그래프 확대/축/이력, 선택 채널과 이전 프로젝트 캐시를 정리합니다. 해당 캐시를 참조하는 작업이 종료되도록 처리한 후 기존 핸들을 해제하며 다른 실행 프로그램 캐시는 삭제하지 않습니다.
-- **+ Open Touchstone**으로 파일을 추가하는 동작은 기존처럼 **Revision 추가**입니다. 여러 Touchstone을 비교하는 기능을 유지합니다.
-- 타이틀바에는 현재 선택한 Touchstone의 **원본 파일명과 확장자**가 표시되며 Revision 선택을 바꾸면 함께 갱신됩니다. 선택 창의 툴팁에는 **전체 원본 경로**를 표시합니다. 운영체제가 허용하는 타이틀바 폭이 좁으면 육안으로 보이는 부분은 잘릴 수 있습니다.
-- `.siproject` 저장 시 오래된 임시 `cache` 절대 경로를 기록하지 않습니다. 이 필드가 남아 있는 기존 schema-1 프로젝트도 계속 불러올 수 있습니다.
-- 상세 내용은 [v1.3.2 릴리스 노트](Release_1.3.2.md), [이슈 #15](https://github.com/july-rust/SParamView-Public/issues/15), [임시 캐시 정리 정책](Temporary_Cache_Cleanup.md)을 참고하십시오.
-
-### v1.3.1 다중 실행 캐시 안정화
-
-- SParamView를 두 개 이상 실행하고 **같은 Touchstone 파일을 동시에 열더라도**, 각 실행 인스턴스는 서로 다른 `session-XXXXXX` 디렉터리에 캐시를 작성합니다.
-- 정상 종료 시 삭제와 다른 실행 프로그램의 잔여 캐시 검사를 같은 레지스트리 잠금으로 보호합니다. 잠금 또는 열린 파일 때문에 삭제가 불가능할 경우 다른 프로그램의 캐시를 강제로 삭제하지 않고 다음 실행에서 안전하게 재시도합니다.
-- **한 창 내부에서** 새로운 Touchstone을 여는 동작은 기존과 같이 Revision을 추가합니다. 서로 다른 프로젝트를 열 때 이전 캐시·그래프를 초기화하는 기능은 v1.3.2에서 추가했습니다.
-- 세부 정책은 [캐시 정리 문서](Temporary_Cache_Cleanup.md)와 [v1.3.1 릴리스 노트](Release_1.3.1.md)를 확인하십시오.
-
-### v1.3.0 Touchstone 입력 및 Windows 배포 변경
-
-- **지원 버전:** Touchstone 1.0·1.1(`[Version]` 생략) 및 2.0·2.1(명시적인 `[Version]`과 필수 2.x 키워드) **S-파라미터** 파일을 처리합니다. Y/Z/H/G 네트워크 파라미터를 S-파라미터로 임의 변환하지 않으며 미지원 형식으로 안내합니다. `1.9`는 공식 Touchstone 버전이 아닙니다.
-- **수치 데이터 형식:** Hz/kHz/MHz/GHz, RI/MA/DB, Full/Lower/Upper 행렬, 포트 기준 임피던스, 2포트 순서 및 Mixed-Mode 순서 중 구현된 S-파라미터 범위를 지원합니다. P/N 및 Near/Far의 물리적 연결은 원본과 비교해 확인해야 합니다.
-- **포트 이름:** `! Port 1 = J1-A1 NET_P` 및 제조사 확장 `! Port1_J1_A1::NET_P` 주석을 읽습니다. `!.DiffChannels`는 공식 Touchstone 키워드가 아닌 제조사 주석으로, `[Mixed-Mode Order]`와 구별합니다. 포트 인덱스·NET·컴포넌트/핀·극성이 불일치하면 자동 확정하지 않고 수동 확인을 요구합니다.
-- **캐시:** v1.3.0에서 캐시 메타데이터 형식을 변경하여 이전 버전의 빈 포트 이름이 재사용되지 않도록 했습니다. 종료 시 임시 캐시를 안전하게 정리하는 v1.2.5 정책은 유지합니다.
-- **Windows 압축 배포본:** 최상위 EXE는 `SParamView.exe` 하나이며 Qt와 필수 MSVC DLL은 실행파일 옆에 둡니다. CLI는 `tools/si_cli.exe`에 유지합니다. 2장에서 설명한 v1.5.1 릴리즈의 테스트 실행파일(`tests/si_*.exe`)과 `Run_Windows_Verification.cmd`는 GitHub Actions의 내부 검증용 QA ZIP에 포함하며 일반 사용자 ZIP에는 포함하지 않습니다.
-
-규격 출처: [IBIS Touchstone v2.1 공식 문서](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). [v1.3.0 CI 검증](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
-
-
-## 25. v1.4.4 / v1.4.5 — 파일 무결성, 포함 경계 및 Fail-Closed 동작
+## 25. 파일 무결성과 경계 판정
 
 - **원본 검증:** 파일 크기와 수정 시각이 같아도 모든 명시적 Import 및 프로젝트 복원에서 전체 SHA-256을 확인합니다. 이전에 열린 Revision은 기존 데이터 Snapshot입니다. 변경분을 분석하려면 원본을 다시 열고 Mapping을 확인하십시오.
 - **Cache v8:** 열기 시 헤더·메타데이터·전체 Payload를 검증하고 사용 직전 Trace Slice를 확인합니다. 기존 버전 또는 손상 캐시는 검증된 원본으로 재생성하며 원본이 없거나 읽을 수 없으면 Import를 차단합니다. 체크섬은 우발적 손상 검출용이며 체크섬을 다시 계산하는 고의적 변조의 인증 수단은 아닙니다. 프로젝트 형식 및 캐시 소유권은 유지합니다.
 - **Margin:** RL/NEXT/FEXT는 $M=L-D$, IL은 $M=D-L$입니다. $D=20\log_{10}|S|$, $L$은 Limit입니다. 유한 dB의 반올림 허용 범위는 $8\epsilon\max(1,|D|,|L|)$로 double Machine Epsilon을 이용합니다. 이 범위 안의 Margin만 0으로 정규화합니다. RL -1 dB 및 IL -6 dB가 각각 Limit과 같으면 OK, 0.00000001 dB의 실제 위반은 NG입니다. 화면 표시 자릿수로 반올림한 값을 판정에 사용하지 않습니다. 0 Transfer의 -무한대 dB는 IL에서 NG, RL/Coupling 상한 조건에서는 OK가 될 수 있습니다.
 - **실패한 요청:** 새 Quick Analysis 재계산 전에 이전 결과를 제거합니다(동일한 완료 요청은 결과 재사용 가능). 고급 분석의 Invalid/Error/Stale/Cancelled 상태는 이전 결과를 제거하고 정상 Export를 비활성화합니다. 메인 창에서 설정만 바꾼 경우 마지막 완료 분석 조건을 참조하므로 새 분석 결과로 해석하지 마십시오. N/A는 PASS가 아니며 파일 읽기/저장 오류는 작업 실패로 전기적 Limit 판정과 다릅니다. CLI 오류는 0이 아닌 종료 코드를 반환합니다.
 - **파일 보호:** CLI `channel`은 별도의 `.csv` 출력이 필요하며 입력/출력 경로가 같으면 오류 종료하고 원본 Touchstone을 보존합니다. 보호 경로 검사는 최종 경로 구성 요소가 Symbolic Link인 경우(끊어진 링크 포함), 일반 파일이 아닌 대상, 정규화된 동일 경로 및 기존 동일 파일(Hard Link 포함)을 차단합니다. Windows는 대소문자를 무시한 경로 비교도 수행합니다. Raw/Mapping CSV는 대상 파일시스템의 전용 Staging을 사용합니다. 프로젝트 및 Preset 저장은 직접 쓰기 Fallback을 사용하지 않는 보호된 QSaveFile을 사용합니다. 검증된 취소, Short Write 및 최종 교체 실패 시 이전 파일과 별도의 `.tmp` 파일을 보존합니다. 모든 동시 파일시스템 변경, 하드웨어 장애 또는 전원 손실까지 보장하는 것은 아닙니다.
-- **성능 및 한계:** 전체 원본·Cache 검증에 따른 Import/Reopen 시간이 증가할 수 있습니다. GUI Cache는 독립 잠금으로 보호되는 전용 Session에 속합니다. 확인된 Workspace 전환 또는 정상 종료 시 Worker Handle을 해제한 뒤 소유 Cache를 정리하며 다음 실행으로 정리가 지연될 수 있습니다. 원본, 저장 프로젝트, Preset 및 출력은 임시 Session 외부에 보관하십시오. 명시적으로 지정한 CLI Cache 디렉터리는 사용자 관리 대상으로 명령 종료 시 삭제하지 않습니다. [021 검증 기록](021_Source_Cache_Integrity.md)을 참조하십시오. ADV-01(ICN 희소 적분), EYE-01(Aliasing) 미해결 설명은 과거 v1.4.4 릴리즈의 상태이며 v1.4.5의 범위별 수정 상태를 뜻하지 않습니다. PHY 적합성, 계측 BER, 실제 제품 S36P 계측 상관성 및 모든 장애 검증을 인증하지 않으며 [v1.4.5 릴리즈 노트](Release_1.4.5.md)에 명시된 승인 범위에서 정식 릴리즈 검증을 완료했습니다.
+- **성능 및 한계:** 전체 원본·Cache 검증에 따른 Import/Reopen 시간이 증가할 수 있습니다. GUI Cache는 독립 잠금으로 보호되는 전용 Session에 속합니다. 확인된 Workspace 전환 또는 정상 종료 시 Worker Handle을 해제한 뒤 소유 Cache를 정리하며 다음 실행으로 정리가 지연될 수 있습니다. 원본, 저장 프로젝트, Preset 및 출력은 임시 Session 외부에 보관하십시오. 명시적으로 지정한 CLI Cache 디렉터리는 사용자 관리 대상으로 명령 종료 시 삭제하지 않습니다.
 
-[릴리즈 노트](Release_1.4.5.md) · [캐시 정책](Temporary_Cache_Cleanup.md).
-
-## 26. v1.4.6 — UI 및 실행 안정성 개선
-
-CheckBox는 18 논리 픽셀 크기로 선택, 미선택, 부분 선택, 비활성 상태를 명확히 표시합니다. 대화형 실행은 메인 창 표시 이후 소유권을 확인하며 이전 Cache를 정리하고, 정상 종료는 Cache Worker가 끝난 뒤 자체 Session을 정리합니다. 시작 지연 가능성을 줄이는 수정이며 모든 UI 미표시 사례의 원인을 확정한 것은 아닙니다. [릴리즈 노트](Release_1.4.6.md) 및 [캐시 정책](Temporary_Cache_Cleanup.md)을 참고하십시오.
-
-
-## 27. v1.4.7 — Eye 수치 정확도 및 진단 개선
-
-v1.4.7은 주기적인 수신 파형을 제한된 Fourier 보간 격자에서 평가하여 Eye Width를 계산합니다. Eye FFT가 32768 포인트 이하일 때 보간 배수는 32x이며, 최대 65536 포인트에서는 16x를 사용하여 기존 임시 FFT 자원 한계를 지킵니다. 비순환 3 UI 위상 구간에서 Bit 대응 관계를 고정하고, 세밀한 격자 사이의 양쪽 임계값 교차점을 선형 보정합니다.
-
-측정 위상이 엄격한 선형 위상 검증을 통과하면 검증된 지연을 제거한 뒤 보간하고 위상을 복원할 수 있습니다. Analysis Cap이 측정 주파수 사이에 있을 때 상단 보간 샘플도 검증합니다. Cap이 이산 Nyquist를 포함하면 위상 인지 경로를 비활성화하며 기존 복소 선형 보간을 Fallback으로 사용합니다. 기존 샘플 격자 기반 Eye Height, DC 조건화 및 Analysis Cap 동작은 변경하지 않았습니다.
-
-진단 화면은 Sub-sample Width 계산 방법과 위상 인지 보간의 실제 사용 여부를 표시하고 FFT/UI, Brick-wall Analysis Cap 및 대역 제한 시뮬레이션 가정을 설명합니다. 결과는 NRZ 시뮬레이션 기반 엔지니어링 참고 자료이며 측정 BER이나 PHY 적합성 인증이 아닙니다. [v1.4.7 릴리즈 노트](Release_1.4.7.md)와 [독립 수치 검증](qualification/031_02_Eye_Accuracy_Qualification.md)을 참고하십시오.
-
-
-## 28. v1.4.8 — RX 범위 및 Export 무결성
+## 26. Eye 파형 검증과 내보내기
 
 Eye 결과를 승인하기 전에 원본 및 Fourier 보간 RX 파형의 선형 범위를 모두 검증하고, CSV/PNG 계산 메타데이터를 일치시키며, Width/Height 계산식을 변경하지 않고 Eye CSV 직렬화 및 PNG 렌더링·저장을 비동기 처리하여 저장 중 GUI 응답성을 개선합니다. 원본 샘플이 정상이어도 Fourier 보간 파형이 범위를 벗어나면 결과를 무효 처리합니다. 기존 NRZ 시뮬레이션 가정과 자원 한계는 유지합니다.
 
@@ -978,13 +925,3 @@ Core는 FFT 길이 32768 이하에서 \(K=32\), FFT 길이 65536에서 \(K=16\)�
 **보간 격자 간격은 최종 Eye Width의 오차 또는 정확도 한계가 아닙니다.** 인접한 세밀 격자에서 계산된 부호 있는 임계값 여유 사이에 선형 보간을 적용해 각 교차점을 추가 보정하므로, 최종 Width가 격자 간격의 정수배로만 제한되지 않습니다. Export에는 실제 계산 경로를 식별할 수 있는 알고리즘 식별자를 기록합니다.
 
 `actual_interpolation_delay_ps`는 위상 인지 보간이 실제 적용된 경우에만 숫자로 기록합니다. 적용된 지연이 0인 경우 숫자 0이며, 적용되지 않은 경우에는 `NOT_APPLIED`로 구분합니다. 검증된 위상 기울기 추정값이 없으면 `phase_slope_delay_ps`는 `NOT_AVAILABLE`입니다. `complex_linear_fallback_used`는 복소 선형 Fallback 사용 여부를 명시합니다. `rx_linear_range_validation_status=PASS`는 원본 RX 파형과 Fourier 보간 RX 파형이 모두 Core 범위 검증을 통과한 경우에만 기록합니다. 이번 메타데이터 추가는 기존 Project 파일 형식이나 기존 수치 데이터 행을 변경하지 않습니다.
-
-## 29. v1.4.9
-
-macOS에서 여러 파일을 열거나 새 프로젝트를 만들 때 저장 확인창의 응답성을 개선했습니다. ILD PNG 내보내기 작업을 백그라운드로 옮기고 캐시 접근 검사와 보간 연산의 오버플로 방지를 강화했습니다. COM은 보관 처리하여 빌드와 계산에서 제외했습니다.
-
-## 30. 그래프 커서 정보 (v1.4.10)
-
-그래프 위로 마우스를 옮기면 클릭 없이 수치를 확인할 수 있습니다. RL·IL·NEXT·FEXT는 가장 가까운 표시 곡선의 값과 제한선이 있는 구간의 마진을 보여 줍니다. TDR은 시간과 임피던스 또는 반사계수를 표시합니다. 히트맵·ILD·ICN·Eye에서도 각 그래프에 맞는 수치를 확인할 수 있습니다.
-
-RL·IL·NEXT·FEXT와 TDR은 표시점 사이를 선형 보간합니다. ILD와 ICN은 가장 가까운 주파수 샘플을 표시합니다. 커서에서 읽은 마진은 전체 데이터로 계산한 최종 판정과 다를 수 있습니다. 히트맵은 셀의 최악값 또는 최악 마진을 표시합니다. Eye SIM의 위상별 최댓값과 최솟값의 차이는 Eye Height가 아닙니다. 드래그하거나 그래프를 벗어나면 정보창이 사라지며 PNG에는 포함되지 않습니다. [그래프별 상세 설명](037_graph_readout.md)

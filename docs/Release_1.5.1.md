@@ -1,6 +1,6 @@
 # SParamView v1.5.1 — Display themes
 
-[Published releases](https://github.com/july-rust/SParamView-Public/releases) · [Previous release](Release_1.5.0.md)
+[Published releases](https://github.com/july-rust/SParamView-Public/releases) · [v1.5.1 packages](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1)
 
 ## Display and export
 
@@ -9,11 +9,11 @@ Copy a bundled INI template, edit its colors and import it. The app stores a pri
 
 For a dark PNG, select a dark theme and enable View → Use current theme for PNG before saving. This option resets on restart. By default PNG files use the light report palette. Excel images always use that palette. Theme changes leave CSV and spreadsheet values unchanged.
 
-Themes cover menus, dialogs, tables, trace readouts, TDR, heatmaps, ILD, ICN and Eye diagrams. See the [validation plan](plans/040_Development_Plan.md) for the limits of simulated multi-screen testing.
+Themes cover menus, dialogs, tables, trace readouts, TDR, heatmaps, ILD, ICN and Eye diagrams. The multi-screen tests used simulated layouts. Physical monitor combinations can differ.
 
 ## Runtime and analysis
 
-Windows x64, Windows ARM64 and macOS 15+ on Apple Silicon use shared Qt Base and Qt SVG 6.12.1. The build includes three Qt patches covering CVE-2026-124650 and CVE-2026-134946. This update preserves the graph readouts introduced in v1.4.10 and the NRZ Eye algorithm version. COM remains excluded.
+Windows x64, Windows ARM64 and macOS 15+ on Apple Silicon use shared Qt Base and Qt SVG 6.12.1. The build includes three Qt patches covering CVE-2026-124650 and CVE-2026-134946.
 
 ## Choosing a package
 
@@ -29,7 +29,7 @@ Compare your download with its line in `SHA256SUMS.txt` before installation. Win
 
 ## Qt source and notices
 
-Keep the Qt source archive with these packages. Its JSON receipt is included in the application’s third_party directory. Match the archive hash to third_party/NOTICE.txt. The archive README explains offline reconstruction and shared library replacement.
+Keep the Qt source archive with these packages. The JSON receipt is inside `third_party/` on Windows and `SParamView.app/Contents/Resources/third_party/` on macOS. Copy it next to the archive when retaining the source separately. Match the archive hash to third_party/NOTICE.txt. The archive README explains offline reconstruction and shared library replacement.
 
 ## 한국어 안내
 
@@ -39,4 +39,7 @@ Windows는 실행 파일 옆 Themes 폴더에, macOS는 앱 내부 Contents/Reso
 
 어두운 PNG가 필요하면 어두운 테마를 선택하고 보기 → PNG에 현재 테마 사용을 켠 뒤 저장하세요. 이 옵션은 앱을 다시 실행하면 꺼집니다. PNG 기본 출력과 Excel 삽입 그림에는 밝은 보고서용 색상을 사용합니다. 테마를 변경해도 CSV와 Excel의 수치는 그대로 유지됩니다.
 
-세 플랫폼 모두 보안 패치 3개를 반영한 Qt 6.12.1을 사용합니다. v1.4.10에서 추가한 그래프 커서 표시와 NRZ Eye 계산 방식은 유지됩니다. Windows에서는 CPU에 맞는 일반 ZIP을 선택하고 macOS에서는 Apple Silicon용 DMG를 사용하세요. 설치 전에 `SHA256SUMS.txt`에서 파일명에 해당하는 해시를 확인하세요. 검증용 ZIP과 보고서는 GitHub Actions에 보관합니다. Qt 대응 소스의 복원 절차는 압축 파일 안의 README에 있습니다.
+세 플랫폼 모두 보안 패치 3개를 반영한 Qt 6.12.1을 사용합니다. Windows에서는 CPU에 맞는 일반 ZIP을 선택하고 macOS에서는 Apple Silicon용 DMG를 사용하세요. 설치 전에 `SHA256SUMS.txt`에서 파일명에 해당하는 해시를 확인하세요. 검증용 ZIP과 보고서는 GitHub Actions에 보관합니다. Qt 대응 소스의 복원 절차는 압축 파일 안의 README에 있습니다.
+
+
+Qt 대응 소스를 따로 보관할 때는 Windows의 `third_party/` 또는 macOS의 `SParamView.app/Contents/Resources/third_party/`에서 `.tar.gz.json` 파일도 함께 복사하세요.
