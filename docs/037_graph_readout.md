@@ -1,4 +1,4 @@
-# 분석 그래프 커서 정보
+# SParamView v1.5.1 · 분석 그래프 커서 정보
 
 그래프 안에서 마우스를 움직이면 숫자가 바로 표시됩니다. 드래그하거나 그래프를 벗어나면 정보창이 사라집니다.
 
@@ -39,3 +39,11 @@ Positive margin means headroom, zero is the boundary and negative margin indicat
 - IL uses value minus lower limit. At −2.4 dB with a −3 dB limit, the margin is **+0.6 dB**.
 - RL, NEXT and FEXT use upper limit minus value. At −9 dB with a −10 dB limit, the RL margin is **−1 dB**.
 - In bidirectional mode, ΔIL or ΔRL gives the absolute difference when the matching reverse trace has a valid value at the same frequency. For IL of −2.4 dB N→F and −2.7 dB F→N, **ΔIL is 0.3 dB**. This difference alone cannot establish compliance with a limit.
+
+## 화면 예시 / Worked example
+
+![Sdd11 zoom and full-band verdict](images/03_RL_Analysis_Graph.png)
+
+표시 구간의 곡선은 −10 dB 아래이지만 전체 대역 판정은 NG입니다. **Fit All**로 돌아가 전체 분석 범위와 최악 주파수를 대조하세요. 커서가 가리키는 한 점만으로 전체 대역의 합격 여부를 결정할 수 없습니다.
+
+The visible curve stays below −10 dB. The legend still reports NG because the analysis includes frequencies outside the zoom. Use **Fit All** to locate the worst point before reading a local value.

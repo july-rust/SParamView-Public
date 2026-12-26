@@ -45,8 +45,16 @@ def check(root, out):
             writer.writerow(header)
             writer.writerows(rows)
     missing = sum(r[-1] == 'missing_or_unsafe' for r in links)
-    required = {f'{i:02d}' for i in range(1, 12)}
-    image_ok = len(images) == 11 and {r[0][:2] for r in images} == required and all(r[-1] for r in images)
+    required = {f'{i:02d}' for i in range(1, 16)}
+    declared = {r[0] for r in images}
+    guide_images = [
+        re.findall(r'!\[[^\]]*\]\(images/([^/)]+\.png)\)', (root / path).read_text(encoding='utf-8-sig'))
+        for path in equations
+    ]
+    image_ok = (len(images) == len(required) and {name[:2] for name in declared} == required
+                and declared == {p.name for p in (root / 'docs/images').glob('*.png')}
+                and all(len(names) == len(declared) and set(names) == declared for names in guide_images)
+                and all(r[-1] for r in images))
     math_ok = len(equations) == 2 and len(equations.get('docs/USER_GUIDE_EN.md', [])) == 12 and equations.get('docs/USER_GUIDE_EN.md') == equations.get('docs/USER_GUIDE_KO.md')
     passed = not missing and image_ok and math_ok and not forbidden
     summary = dict(status='PASS' if passed else 'FAIL', markdown_count=len(docs), links=len(links), missing_or_unsafe=missing,

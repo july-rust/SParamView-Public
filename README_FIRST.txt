@@ -25,50 +25,25 @@ Copy a bundled INI template, edit its colors and import it. The app stores a pri
 
 For a dark PNG, select a dark theme and enable View → Use current theme for PNG before saving. This option resets on restart. By default PNG files use the light report palette. Excel images always use that palette. Theme changes leave CSV and spreadsheet values unchanged.
 
-New in v1.4.10: Move the pointer over a graph to read values without clicking. RL, IL, NEXT and FEXT show the nearest visible trace and its margin where a limit applies. TDR shows time and impedance or reflection coefficient. Heatmap, ILD, ICN and Eye panels show values specific to each plot.
+설치 및 첫 실행
+----------------
+SHA256SUMS.txt에서 파일명을 찾아 SHA-256을 확인하세요.
+Windows에서는 ZIP 전체를 풀고 SParamView.exe를 실행합니다.
+Apple Silicon Mac(macOS 15 이상)에서는 DMG 안의 앱을 응용 프로그램 폴더에 복사합니다.
+Open Sample → Channel Mapping → QUICK ANALYSIS 순으로 예제를 확인하세요.
 
-New in v1.4.9: On macOS, batch opening and New/Save dialogs respond more quickly. ILD PNG export runs in the background. Cache access checks and interpolation overflow protection have been strengthened. COM is archived and excluded from builds and calculations.
+First run
+---------
+Verify your file against SHA256SUMS.txt. Extract the Windows ZIP before running SParamView.exe or copy the Mac app from the DMG to Applications.
+Use Open Sample, review the port mapping and run QUICK ANALYSIS.
+The optional Windows CLI is tools/si_cli.exe.
 
-New in v1.4.8: Validates both original and Fourier-interpolated RX samples against the configured linear range before accepting Eye results; aligns Eye CSV/PNG calculation metadata and improves Eye CSV and PNG export responsiveness through background serialization/rendering and protected saving without changing the Width/Height formulas.
-
-New in v1.4.7: Improves simulated NRZ Eye Width with bounded Fourier sub-sample interpolation and guarded phase-aware interpolation; clarifies Eye diagnostics and fixes hidden TDR widget ownership. No measured BER or PHY compliance is claimed.
-
-New in v1.4.6: Improves checkbox contrast and moves abandoned-cache cleanup out of interactive window construction. Numerical algorithms, defaults and file formats are unchanged.
-
-New in v1.4.5: protected file/export writes, bounded project/preset reads, stronger cache ownership and integrity, scoped Touchstone/mapping/ICN/Eye corrections and patched Qt 6.8.5. COM remains deferred.
-
-New in v1.4.4: 020 safe file exports; full source SHA-256 and cache v8 integrity; inclusive dB roundoff correction; fail-closed analysis. Explicit open may take longer. v1.4.3 assets remain unchanged. Known ICN/Eye limitations remain.
-
-New in v1.4.3: Successful Auto Analysis/Auto Preview fills Manual controls with resolved settings. Unedited frequency and ICN numeric controls retain calculation precision when another field is changed. Review assumptions before applying known conditions. PHY Profile is removed; Eye overlay includes TX incident voltage as a visual reference and selects up to 64 actual two-UI traces across the full frame, including present bit-pair classes and the height-defining traces. COM remains deferred.
-New in v1.4.2: Eye Diagram All three graphs, independent plot controls and adaptive layout. v1.4.1 workspace and geometry improvements retained.
-
-New in v1.4.0: ILD, Generic ICN, simulated NRZ Eye Diagram; Auto/Manual settings; English/Korean/Japanese runtime language switching; adaptive GUI. COM deferred. Engineering reference only, not compliance or measured BER.
-
-Windows ZIP layout:
-- SParamView.exe is the only root-level EXE; required DLLs remain alongside it.
-- tools/si_cli.exe contains the optional command-line analyzer.
-- Check your download against SHA256SUMS.txt. Windows QA ZIPs and validation reports are retained in GitHub Actions.
-- The user ZIP retains the application, optional CLI, runtime, examples, documentation and license.
-
-Packages for v1.5.1: https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1 (Version link active upon publication.)
-Latest published release: https://github.com/july-rust/SParamView-Public/releases/latest
-User guides: https://github.com/july-rust/SParamView-Public/blob/main/docs/README.md
-Release notes: https://github.com/july-rust/SParamView-Public/blob/main/docs/Release_1.5.1.md
-
-Supported release targets:
-- Windows x64
-- Windows ARM64
-- macOS Apple Silicon (arm64)
-
-For v1.5.1, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
-
-Documentation:
-- README_EN.md
-- README_KO.md
-- docs/Release_1.5.1.md
-- docs/Release_1.4.5.md
-- docs/Release_1.4.4.md
-- docs/Final_Release_1.4.3.md
+Packages and Qt 6.12.1 corresponding source
+https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1
+Illustrated guides / 그림 설명서
+https://github.com/july-rust/SParamView-Public/blob/main/docs/USER_GUIDE_KO.md
+https://github.com/july-rust/SParamView-Public/blob/main/docs/USER_GUIDE_EN.md
 
 License: MIT
+Third-party notices: third_party/NOTICE.txt
 Contact: sparamview@gmail.com
