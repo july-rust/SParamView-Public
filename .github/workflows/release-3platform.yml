@@ -75,6 +75,11 @@ jobs:
           print(f'version={core_v}')
           PY
 
+      - name: Check English repository titles
+        run: |
+          python3 tests/test_repository_titles.py
+          python3 scripts/check_repository_titles.py
+
       - name: Verify release documentation and internal links
         run: python3 tests/publish_release_tests.py ReleaseSafety.test_documentation_current_release_links_and_artifacts
 

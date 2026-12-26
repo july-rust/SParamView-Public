@@ -2,6 +2,7 @@ QT += widgets concurrent
 CONFIG += release c++20
 win32:CONFIG -= entrypoint
 TEMPLATE = app
+# Keep the executable name in sync with CMake and the Windows version resource.
 TARGET = SParamView
 INCLUDEPATH += include src
 SOURCES += \

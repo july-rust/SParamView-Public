@@ -1,4 +1,6 @@
-# Channel Operating Margin archive
+# Historical research archive
+
+For supported analyses, see the [English user guide](../../docs/USER_GUIDE_EN.md). Keep archived identifiers and fixture names unchanged when citing earlier results.
 
 COM development and calculation are discontinued. The supported advanced
 analyses are ILD, generic ICN and simulated NRZ Eye. Do not register an

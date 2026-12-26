@@ -34,6 +34,7 @@
 namespace sparamview::ui_language {
 // UI-only language choice. Never set QLocale or translate serialized values.
 enum class Language { English, Korean, Japanese };
+// An unset or unrecognized preference selects English regardless of the OS locale.
 inline Language fromCode(const QString &code) {
   if (code == QStringLiteral("ko")) return Language::Korean;
   if (code == QStringLiteral("ja")) return Language::Japanese;

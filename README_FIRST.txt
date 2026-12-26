@@ -3,6 +3,9 @@ SParamView v1.5.1
 
 SParamView v1.5.1 is a reference tool for calculating and visualizing Touchstone S-parameter data. Supported S-parameter file versions: Touchstone 1.0/1.1/2.0/2.1. Y/Z/H/G are not automatically converted to S parameters.
 
+The interface starts in English. Choose Language > Korean or Japanese to switch. Your selection is saved.
+한국어로 보려면 Language > Korean을 선택하세요. 다음 실행에도 선택한 언어가 유지됩니다.
+
 IMPORTANT NOTICE
 ----------------
 The displayed graphs and calculated results may differ from the actual system or measurement results depending on the input data, frequency range, port/channel mapping, interpolation or approximation, and other analysis conditions.
@@ -25,6 +28,12 @@ Copy a bundled INI template, edit its colors and import it. The app stores a pri
 
 For a dark PNG, select a dark theme and enable View → Use current theme for PNG before saving. This option resets on restart. By default PNG files use the light report palette. Excel images always use that palette. Theme changes leave CSV and spreadsheet values unchanged.
 
+First run
+---------
+Verify your file against SHA256SUMS.txt. Extract the Windows ZIP before running SParamView.exe or copy the Mac app from the DMG to Applications.
+Use Open Sample, review the port mapping and run QUICK ANALYSIS.
+The optional Windows CLI is tools/si_cli.exe.
+
 설치 및 첫 실행
 ----------------
 SHA256SUMS.txt에서 파일명을 찾아 SHA-256을 확인하세요.
@@ -32,17 +41,11 @@ Windows에서는 ZIP 전체를 풀고 SParamView.exe를 실행합니다.
 Apple Silicon Mac(macOS 15 이상)에서는 DMG 안의 앱을 응용 프로그램 폴더에 복사합니다.
 Open Sample → Channel Mapping → QUICK ANALYSIS 순으로 예제를 확인하세요.
 
-First run
----------
-Verify your file against SHA256SUMS.txt. Extract the Windows ZIP before running SParamView.exe or copy the Mac app from the DMG to Applications.
-Use Open Sample, review the port mapping and run QUICK ANALYSIS.
-The optional Windows CLI is tools/si_cli.exe.
-
 Packages and Qt 6.12.1 corresponding source
 https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1
 Illustrated guides / 그림 설명서
-https://github.com/july-rust/SParamView-Public/blob/main/docs/USER_GUIDE_KO.md
 https://github.com/july-rust/SParamView-Public/blob/main/docs/USER_GUIDE_EN.md
+https://github.com/july-rust/SParamView-Public/blob/main/docs/USER_GUIDE_KO.md
 
 License: MIT
 Third-party notices: third_party/NOTICE.txt
