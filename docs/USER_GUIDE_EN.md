@@ -67,6 +67,32 @@ The current public macOS package is **ad-hoc signed** and is not Apple-notarized
 
 ---
 
+### Screen themes and INI editing (041_05 development build)
+
+Choose **View → Theme** and select Light, Graphite, Navy or Forest. The published v1.5.0 build predates this menu.
+
+1. On Windows x64 and ARM64, open `Themes` beside the executable. On macOS, use Show Package Contents in Finder and open `SParamView.app/Contents/Resources/Themes`. Copy a template to a working folder or use **Export current theme** with a new filename. Leave the app bundle unchanged.
+2. Save as UTF-8 (65,536 bytes maximum). Section names and keys are case-sensitive. This example inherits Navy and changes only the plot background and first curve. In a full template, replace the existing values.
+
+```ini
+[Theme]
+FormatVersion=1
+Name=Evening
+Base=Navy
+
+[Graph]
+Canvas=#0E1825
+
+[Trace]
+T01=#89E5DB
+```
+
+3. **Import and apply INI** stores a personal copy and applies it immediately. You can move or delete the original. Import it again to pick up external edits.
+4. Match the eight characters after the name in **User themes** to the start of the filename under **Open theme folder**. Edit that copy and choose **Reload current theme**. A failed reload preserves the display. Check **User themes → Show theme errors** for details.
+5. Restarting restores the last selection. A missing or damaged copy falls back to Light. Confirming **Remove current theme** deletes only the stored copy and switches to Light.
+
+PNG files use report colors by default. Enable **View → Use current theme for PNG** to match screen colors.
+
 ## 3. Quick Start
 
 For a first analysis, follow this sequence:

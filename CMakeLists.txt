@@ -236,6 +236,8 @@ endif()
 install(TARGETS si_cli RUNTIME DESTINATION tools)
 install(TARGETS si_tests si_mapping_tests RUNTIME DESTINATION tests)
 install(DIRECTORY examples docs DESTINATION .)
+install(FILES assets/themes/Light.ini assets/themes/Graphite.ini
+              assets/themes/Navy.ini assets/themes/Forest.ini DESTINATION Themes)
 
 install(DIRECTORY assets/fonts DESTINATION .)
 if(WIN32)
