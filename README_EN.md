@@ -1,18 +1,18 @@
-# SParamView v1.5.0
+# SParamView v1.5.1
 
 SParamView is a desktop application for Touchstone-based S-parameter analysis and visualization.
 
 > **Important Notice**
 > SParamView calculates and visualizes the provided Touchstone data as a reference tool. Depending on the input data, frequency range, port/channel mapping, interpolation or approximation, and other analysis conditions, displayed graphs and calculated results may differ from the actual system or measurement results. Do not treat the output as 100% accurate or authoritative. Use it as a reference for engineering review, and independently verify important decisions against the original data and trusted measurement or analysis results.
 
-[Documentation index](docs/README.md) · [v1.5.0 packages](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.0) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) · [v1.5.0 release notes](docs/Release_1.5.0.md) (Version link active upon publication.)
+[Documentation index](docs/README.md) · [v1.5.1 packages](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) · [v1.5.1 release notes](docs/Release_1.5.1.md) (Version link active upon publication.)
 
 ## Release targets
 - Windows x64
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
-For v1.5.0, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
+For v1.5.1, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
 
 ## Main analysis functions
 - Return Loss (RL / S11, Sdd11)
@@ -24,6 +24,13 @@ For v1.5.0, macOS support targets major versions first generally released within
 - Project load/save (`.siproject`)
 
 Quick TDR is a band-limited estimate affected by frequency span, spacing, extrapolation, windowing, and termination. It should not be interpreted as an instrument-equivalent measurement.
+
+### What's new in v1.5.1
+
+- Choose Light (default), Graphite, Navy or Forest in View → Theme. Open plots update immediately and the app remembers the selection on restart.
+- Copy a bundled INI template, edit its colors and import it. The app stores a private copy. Edit that copy and select Reload current theme to preview changes.
+- For a dark PNG, select a dark theme and enable View → Use current theme for PNG before saving. This option resets on restart. By default PNG files use the light report palette. Excel images always use that palette. Theme changes leave CSV and spreadsheet values unchanged.
+- [Release notes](docs/Release_1.5.1.md)
 
 ### What's new in v1.5.0
 
@@ -99,9 +106,9 @@ Quick TDR is a band-limited estimate affected by frequency span, spacing, extrap
 - [한국어 사용자 설명서](docs/USER_GUIDE_KO.md)
 - [Historical development plan (COM archived)](docs/Channel_Analysis_Development_Plan.md)
 
-## Packages for this source — v1.5.0
+## Packages for this source — v1.5.1
 
-**[v1.5.0 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.0)** · [v1.5.0 release notes](docs/Release_1.5.0.md) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) (Version link active upon publication.)
+**[v1.5.1 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1)** · [v1.5.1 release notes](docs/Release_1.5.1.md) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) (Version link active upon publication.)
 
 ### Selected earlier changes
 
@@ -132,7 +139,7 @@ Quick TDR is a band-limited estimate affected by frequency span, spacing, extrap
 
 The previous [v1.2.4a published artifacts](https://github.com/july-rust/SParamView-Public/releases/tag/v1.2.4a) remain unchanged. On 2026-10-13, a separate documentation and CI maintenance pass verified zero warning messages across the six required validation gates, native Windows ARM64 mapping fallback 10/10 passes, and native Cocoa macOS GUI tests. These changes do not replace the tagged binaries. See [Revision History](docs/Revision_History.md) and [CI evidence](https://github.com/july-rust/SParamView-Public/actions/runs/38383938009).
 
-See [Release_1.5.0.md](docs/Release_1.5.0.md) for this version, [Release_1.4.10.md](docs/Release_1.4.10.md), [Release_1.4.9.md](docs/Release_1.4.9.md), [Release_1.4.8.md](docs/Release_1.4.8.md) and [Release_1.4.7.md](docs/Release_1.4.7.md) for its predecessors, [Release_1.4.5.md](docs/Release_1.4.5.md) for its predecessor, [Release_1.4.4.md](docs/Release_1.4.4.md) for its predecessor, [Final_Release_1.4.3.md](docs/Final_Release_1.4.3.md) for the predecessor, and [Release_1.3.0.md](docs/Release_1.3.0.md) for its Touchstone predecessor and [Release_1.2.5.md](docs/Release_1.2.5.md) / [Release_1.2.4a.md](docs/Release_1.2.4a.md) for historical details. Earlier changes: [v1.1.6](docs/Release_1.1.6.md), [v1.1.7](docs/Release_1.1.7.md), [v1.2.0](docs/Release_1.2.0.md).
+See [Release_1.5.1.md](docs/Release_1.5.1.md) for this version, [Release_1.4.10.md](docs/Release_1.4.10.md), [Release_1.4.9.md](docs/Release_1.4.9.md), [Release_1.4.8.md](docs/Release_1.4.8.md) and [Release_1.4.7.md](docs/Release_1.4.7.md) for its predecessors, [Release_1.4.5.md](docs/Release_1.4.5.md) for its predecessor, [Release_1.4.4.md](docs/Release_1.4.4.md) for its predecessor, [Final_Release_1.4.3.md](docs/Final_Release_1.4.3.md) for the predecessor, and [Release_1.3.0.md](docs/Release_1.3.0.md) for its Touchstone predecessor and [Release_1.2.5.md](docs/Release_1.2.5.md) / [Release_1.2.4a.md](docs/Release_1.2.4a.md) for historical details. Earlier changes: [v1.1.6](docs/Release_1.1.6.md), [v1.1.7](docs/Release_1.1.7.md), [v1.2.0](docs/Release_1.2.0.md).
 
 ## Build
 SParamView uses C++20, CMake, and Qt 6.12.1 with security backports (Core, Gui, Widgets, Concurrent).

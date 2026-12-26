@@ -1,7 +1,7 @@
-SParamView v1.5.0
+SParamView v1.5.1
 =================
 
-SParamView v1.5.0 is a reference tool for calculating and visualizing Touchstone S-parameter data. Supported S-parameter file versions: Touchstone 1.0/1.1/2.0/2.1. Y/Z/H/G are not automatically converted to S parameters.
+SParamView v1.5.1 is a reference tool for calculating and visualizing Touchstone S-parameter data. Supported S-parameter file versions: Touchstone 1.0/1.1/2.0/2.1. Y/Z/H/G are not automatically converted to S parameters.
 
 IMPORTANT NOTICE
 ----------------
@@ -20,7 +20,10 @@ Hover over the Revision selector for its full source path. Open Project rotates 
 the previous project cache/plot/comparison state after successful import; Open Touchstone
 continues to append revisions for comparison.
 
-v1.5.0 — Qt 6.12.1 shared libraries replace Qt 6.8.5 on all three platforms. The source kit includes the three security patches and offline reconstruction instructions.
+v1.5.1 — Choose Light (default), Graphite, Navy or Forest in View → Theme. Open plots update immediately and the app remembers the selection on restart.
+Copy a bundled INI template, edit its colors and import it. The app stores a private copy. Edit that copy and select Reload current theme to preview changes.
+
+For a dark PNG, select a dark theme and enable View → Use current theme for PNG before saving. This option resets on restart. By default PNG files use the light report palette. Excel images always use that palette. Theme changes leave CSV and spreadsheet values unchanged.
 
 New in v1.4.10: Move the pointer over a graph to read values without clicking. RL, IL, NEXT and FEXT show the nearest visible trace and its margin where a limit applies. TDR shows time and impedance or reflection coefficient. Heatmap, ILD, ICN and Eye panels show values specific to each plot.
 
@@ -47,22 +50,22 @@ Windows ZIP layout:
 - The separate Windows QA ZIP contains tests/ and Run_Windows_Verification.cmd for optional full validation.
 - The user ZIP retains the application, optional CLI, runtime, examples, documentation and license.
 
-Packages for v1.5.0: https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.0 (Version link active upon publication.)
+Packages for v1.5.1: https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1 (Version link active upon publication.)
 Latest published release: https://github.com/july-rust/SParamView-Public/releases/latest
 User guides: https://github.com/july-rust/SParamView-Public/blob/main/docs/README.md
-Release notes: https://github.com/july-rust/SParamView-Public/blob/main/docs/Release_1.5.0.md
+Release notes: https://github.com/july-rust/SParamView-Public/blob/main/docs/Release_1.5.1.md
 
 Supported release targets:
 - Windows x64
 - Windows ARM64
 - macOS Apple Silicon (arm64)
 
-For v1.5.0, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
+For v1.5.1, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
 
 Documentation:
 - README_EN.md
 - README_KO.md
-- docs/Release_1.5.0.md
+- docs/Release_1.5.1.md
 - docs/Release_1.4.5.md
 - docs/Release_1.4.4.md
 - docs/Final_Release_1.4.3.md

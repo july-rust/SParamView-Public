@@ -2702,7 +2702,7 @@ int main(int argc, char **argv) {
               << 3*releaseFeatureCount << " elapsed_ms=" << lifecycle.elapsed()
               << " workers_remaining=" << manager.scheduler().inFlight() << std::endl;
     std::cout<<"032_15_FUNCTIONAL_ASSERTIONS_COMPLETE"<<std::endl;
-    check(gui03213::withinBudget,"032_13 GUI measurement missing or exceeds 200 ms");
+    check(gui03213::withinBudget,"032_13 GUI measurement missing or exceeds stage limit");
     std::cout << "012_04/012_05/012_06 QT GUI, ILD and ICN workflow PASS\n";
     return 0;
   } catch (const std::exception &error) {

@@ -121,8 +121,25 @@ def _missing_child_exit(proc, exc, deadline):
     return None
 
 
+def _darwin_confirm_task_loss(process, pid, deadline):
+    """After two empty snapshots, require both task loss and kernel ESRCH."""
+    if process.pid != pid or (deadline is not None and time.monotonic() >= deadline):
+        return None
+    time.sleep(0)
+    if deadline is not None and time.monotonic() >= deadline:
+        return None
+    try:
+        process.memory_info()
+    except psutil.NoSuchProcess as exc:
+        if exc.pid == pid and _kernel_exit_witness(pid) == "darwin_esrch":
+            return "darwin_double_empty_task_gone_esrch"
+    except psutil.Error:
+        return None
+    return None  # Even another empty sample cannot prove exit.
+
+
 def _darwin_disappeared_task(process, pid, deadline):
-    """One adjacent task lookup for a running, identity-checked empty snapshot.
+    """Check a running, identity-checked empty snapshot at the task boundary.
 
     Both 033_18 failures showed memory_info disappearance on the next
     scheduler turn. Do not poll/reap here or use a later return code as
@@ -150,13 +167,16 @@ def _darwin_disappeared_task(process, pid, deadline):
             if _darwin_child_exiting(pid):
                 return "darwin_empty_inexit"
             # The BSD record can become a zombie or disappear between the
-            # two task reads. Check it once, without sleeping or polling for
-            # a future exit. The caller still requires a successful reap.
+            # two task reads. Check its status before confirming task loss.
+            # The caller still requires a successful reap.
             if process.pid != pid or (deadline is not None and time.monotonic() >= deadline):
                 return None
             try:
-                if process.status() == psutil.STATUS_ZOMBIE:
+                status = process.status()
+                if status == psutil.STATUS_ZOMBIE:
                     return "darwin_empty_zombie"
+                if status == psutil.STATUS_RUNNING:
+                    return _darwin_confirm_task_loss(process, pid, deadline)
             except psutil.NoSuchProcess as exc:
                 if exc.pid == pid and _kernel_exit_witness(pid) == "darwin_esrch":
                     return "darwin_empty_gone_esrch"

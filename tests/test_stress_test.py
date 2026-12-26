@@ -437,6 +437,27 @@ class StressTestRssTests(unittest.TestCase):
                 else:
                     self.assertGreater(result["rss_failed_sample_count"], 0)
 
+    def test_darwin_double_empty_task_loss_requires_esrch_and_reap(self):
+        pid = 12345
+        zero = SimpleNamespace(rss=0, vms=0)
+        for last, witness, code, expected in (
+            (psutil.NoSuchProcess(pid), "darwin_esrch", 0, True),
+            (psutil.NoSuchProcess(pid), "darwin_esrch", None, False),
+            (psutil.NoSuchProcess(pid), None, 0, False),
+            (psutil.NoSuchProcess(pid + 1), "darwin_esrch", 0, False),
+            (psutil.AccessDenied(pid), "darwin_esrch", 0, False),
+            (zero, "darwin_esrch", 0, False), (512, "darwin_esrch", 0, False),
+        ):
+            with (
+                self.subTest(last=last, witness=witness, code=code),
+                mock.patch.object(sys, "platform", "darwin"),
+                mock.patch.object(stress_test, "_darwin_child_exiting", return_value=False),
+                mock.patch.object(stress_test, "_kernel_exit_witness", side_effect=[None, witness]),
+            ):
+                proc = FakePopen([None, None], returncode=code)
+                reason, _ = stress_test._terminal_zero_sample(proc, FakeProcess([zero, last]), zero, None)
+                self.assertEqual(reason, "terminal_zero_darwin_double_empty_task_gone_esrch" if expected else None)
+
     def test_darwin_inexit_during_adjacent_lookup(self):
         pid = 12345
         zero = SimpleNamespace(rss=0, vms=0)
@@ -456,7 +477,7 @@ class StressTestRssTests(unittest.TestCase):
             ):
                 proc = FakePopen([None, 0])
                 reason, _ = stress_test._terminal_zero_sample(
-                    proc, FakeProcess([adjacent]), zero, None)
+                    proc, FakeProcess([adjacent, zero]), zero, None)
                 self.assertEqual(reason, expected)
                 self.assertEqual(proc.waited, expected is not None)
 
@@ -479,7 +500,7 @@ class StressTestRssTests(unittest.TestCase):
                 mock.patch.object(stress_test, "_kernel_exit_witness", side_effect=[None, witness]),
             ):
                 proc = FakePopen([None, None], returncode=code)
-                process = FakeProcess([zero])
+                process = FakeProcess([zero, zero])
                 process.status = mock.Mock(side_effect=[psutil.STATUS_RUNNING, status])
                 reason, _ = stress_test._terminal_zero_sample(proc, process, zero, None)
                 self.assertEqual(reason, expected)
@@ -503,7 +524,7 @@ class StressTestRssTests(unittest.TestCase):
             ):
                 proc = FakePopen([None, 0])
                 reason, _ = stress_test._terminal_zero_sample(
-                    proc, FakeProcess([adjacent]), zero, None)
+                    proc, FakeProcess([adjacent, zero]), zero, None)
                 self.assertEqual(reason, "terminal_zero_darwin_task_gone_esrch" if accepted else None)
                 self.assertEqual(proc.waited, accepted)
         with mock.patch.object(stress_test.time, "sleep") as sleep:

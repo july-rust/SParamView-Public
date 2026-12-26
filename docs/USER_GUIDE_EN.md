@@ -1,18 +1,20 @@
 # SParamView User Guide
 
-**Applies to:** SParamView **v1.5.0**
-**Release notes:** [v1.5.0 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.0) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) · [Release notes](Release_1.5.0.md) (Version link active upon publication.)
+**Applies to:** SParamView **v1.5.1**
+**Release notes:** [v1.5.1 packages and checksums](https://github.com/july-rust/SParamView-Public/releases/tag/v1.5.1) · [Latest published release](https://github.com/july-rust/SParamView-Public/releases/latest) · [Release notes](Release_1.5.1.md) (Version link active upon publication.)
 
-v1.5.0 — Qt 6.12.1 shared libraries replace Qt 6.8.5 on all three platforms. The source kit includes the three security patches and offline reconstruction instructions.
+v1.5.1 — Choose Light (default), Graphite, Navy or Forest in View → Theme. Open plots update immediately and the app remembers the selection on restart.
+
+For a dark PNG, select a dark theme and enable View → Use current theme for PNG before saving. This option resets on restart. By default PNG files use the light report palette. Excel images always use that palette. Theme changes leave CSV and spreadsheet values unchanged.
 
 **New in v1.4.10** — Move the pointer over a graph to inspect values without clicking. See [plot readouts and margin examples](037_graph_readout.md#live-graph-readouts).
 
 **Supported platforms:** Windows x64 / Windows ARM64 / macOS Apple Silicon (arm64)
 
-For v1.5.0, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
+For v1.5.1, macOS support targets major versions first generally released within the preceding three years at release time (macOS 15 or later on Apple Silicon as of 2026-12-12). Actual tested OS versions are recorded separately in qualification evidence. Previously published v1.4.7 and earlier binaries are unchanged.
 **Documentation updated:** 2026-12-21 (KST). Includes version-labeled screenshots, detailed operating instructions, implemented equations, examples and interpretation limits.
 
-[한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.5.0 Release Notes](Release_1.5.0.md) | [Documentation index](README.md)
+[한국어 사용자 설명서](USER_GUIDE_KO.md) | [English README](../README_EN.md) | [v1.5.1 Release Notes](Release_1.5.1.md) | [Documentation index](README.md)
 
 ---
 
@@ -49,15 +51,15 @@ Download the package that matches your system from GitHub Releases.
 
 | System | Recommended package |
 |---|---|
-| Windows x64 | `SParamView_Windows_x64_v1.5.0.zip` |
-| Windows ARM64 | `SParamView_Windows_ARM64_v1.5.0.zip` |
-| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.5.0.dmg` or `.zip` |
+| Windows x64 | `SParamView_Windows_x64_v1.5.1.zip` |
+| Windows ARM64 | `SParamView_Windows_ARM64_v1.5.1.zip` |
+| macOS Apple Silicon | `SParamView_macOS_AppleSilicon_arm64_v1.5.1.dmg` or `.zip` |
 
 SHA-256 files are also provided with the release. To verify download integrity, run `Get-FileHash <filename> -Algorithm SHA256` in Windows PowerShell or `shasum -a 256 <filename>` in macOS Terminal, then compare the result with the corresponding `.sha256` file.
 
 ### 2.2 Windows
 
-Extract the ZIP package and run the root-level `SParamView.exe`; the command-line tool is in `tools/`. Test executables and the verification command are in the separate full QA ZIP for the v1.5.0 release. Windows reputation or security warnings may appear. Confirm that the file came from the official GitHub release, verify the SHA-256 value, and follow your organization’s security policy before running it.
+Extract the ZIP package and run the root-level `SParamView.exe`; the command-line tool is in `tools/`. Test executables and the verification command are in the separate full QA ZIP for the v1.5.1 release. Windows reputation or security warnings may appear. Confirm that the file came from the official GitHub release, verify the SHA-256 value, and follow your organization’s security policy before running it.
 
 ### 2.3 macOS Apple Silicon
 
@@ -67,9 +69,9 @@ The current public macOS package is **ad-hoc signed** and is not Apple-notarized
 
 ---
 
-### Screen themes and INI editing (041_05 development build)
+### Screen themes and INI editing
 
-Choose **View → Theme** and select Light, Graphite, Navy or Forest. The published v1.5.0 build predates this menu.
+Choose **View → Theme** and select Light, Graphite, Navy or Forest.
 
 1. On Windows x64 and ARM64, open `Themes` beside the executable. On macOS, use Show Package Contents in Finder and open `SParamView.app/Contents/Resources/Themes`. Copy a template to a working folder or use **Export current theme** with a new filename. Leave the app bundle unchanged.
 2. Save as UTF-8 (65,536 bytes maximum). Section names and keys are case-sensitive. This example inherits Navy and changes only the plot background and first curve. In a full template, replace the existing values.
@@ -117,7 +119,7 @@ The status guidance at the bottom of the main window follows the same basic sequ
 
 ### 4.1 Header shortcuts
 
-The v1.5.0 release retains the following header shortcuts; the image above is a candidate QA capture, and placement can vary with OS, DPI and window size:
+The v1.5.1 release retains the following header shortcuts; the image above is a candidate QA capture, and placement can vary with OS, DPI and window size:
 
 - **+ Open Touchstone**: open one or more Touchstone files
 - **Open Project**: open an SParamView `.siproject`
@@ -597,7 +599,7 @@ Contact: **sparamview@gmail.com**
 
 ## 22. Documentation verification sources
 
-Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Release_1.2.1.md) and the source links below. For this version, see the [v1.5.0 release notes](Release_1.5.0.md), [temporary-cache policy](Temporary_Cache_Cleanup.md), [revision history](Revision_History.md), and [tagged source](https://github.com/july-rust/SParamView-Public/tree/v1.5.0). Previous v1.2.4a validation is retained in the [historical release notes](Release_1.2.4a.md).
+Historical v1.2.1 feature changes are supported by the [v1.2.1 release notes](Release_1.2.1.md) and the source links below. For this version, see the [v1.5.1 release notes](Release_1.5.1.md), [temporary-cache policy](Temporary_Cache_Cleanup.md), [revision history](Revision_History.md), and [tagged source](https://github.com/july-rust/SParamView-Public/tree/v1.5.1). Previous v1.2.4a validation is retained in the [historical release notes](Release_1.2.4a.md).
 
 - [Initial TDR axes and automatic scaling](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/plot.cpp)
 - [Plot interaction and viewport restoration](https://github.com/july-rust/SParamView-Public/blob/v1.2.1/src/navigation.cpp)
@@ -920,7 +922,7 @@ See [Temporary Cache Cleanup](Temporary_Cache_Cleanup.md) and [v1.2.5 Release No
 - **Standard representations:** Hz/kHz/MHz/GHz, RI/MA/DB, supported Full/Lower/Upper matrices, physical-port references, two-port ordering, and declared mixed-mode data. Correct P/N and Near/Far mapping still require verified physical evidence.
 - **Port-name comments:** `! Port 1 = J1-A1 NET_P` and vendor `! Port1_J1_A1::NET_P` are both recognized. A `!.DiffChannels` comment block is a vendor extension, **not** the standardized Touchstone `[Mixed-Mode Order]` keyword. Invalid, incomplete or conflicting endpoint/NET/polarity evidence is not silently trusted; confirm mapping manually.
 - **Cache lifecycle:** binary cache metadata schema changed in v1.3.0 to avoid reusing older missing port labels. The v1.2.5 owned-session temporary-file cleanup policy continues unchanged.
-- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. As described for the v1.5.0 release in section 2, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
+- **Windows installed ZIP:** the root contains only `SParamView.exe` as an EXE, together with necessary Qt and MSVC runtime DLLs. The CLI remains at `tools/si_cli.exe`. As described for the v1.5.1 release in section 2, the separate optional full QA ZIP contains `tests/si_*.exe` and `Run_Windows_Verification.cmd`; the standard user ZIP does not contain these QA-only files.
 
 Official specification: [IBIS Touchstone v2.1](https://ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf). Release verification: [GitHub Actions v1.3.0](https://github.com/july-rust/SParamView-Public/actions/runs/40807027224).
 
@@ -958,7 +960,7 @@ Eye CSV serialization and PNG rendering/encoding run in a background export job 
 
 Eye CSV and PNG exports use the Core `EyeData` result as the source of calculation metadata. Both formats carry the same canonical metadata keys for application version, algorithm name/version, FFT length, original samples/UI and sample interval, the actual Fourier interpolation factor, interpolated samples/UI, grid intervals, width/crossing methods, phase-aware status and delays, complex-linear fallback, analysis cap, original/interpolated RX extrema, RX range validation, and the existing source/mapping/revision/settings identities. The legacy CSV `width_resolution_ui` key now correctly represents the **Fourier interpolation grid interval**; `original_grid_interval_ui` records the original \(1/M\) sample grid separately. The original `samples_per_ui` field remains available.
 
-For v1.5.0, the Application Version is `1.5.0`, the Algorithm Name is `Phase-preserving deterministic NRZ Eye`, and the Algorithm Version is `031_02-sub-sample-phase-aware-v1`. The algorithm version identifies the numerical Eye calculation path and is independent of the application version.
+For v1.5.1, the Application Version is `1.5.1`, the Algorithm Name is `Phase-preserving deterministic NRZ Eye`, and the Algorithm Version is `031_02-sub-sample-phase-aware-v1`. The algorithm version identifies the numerical Eye calculation path and is independent of the application version.
 
 For \(M\) original samples/UI and the actual Core interpolation factor \(K\):
 

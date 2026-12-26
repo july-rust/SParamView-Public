@@ -981,6 +981,15 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Stress-test RSS regression (macos-15)
+        if: needs.prepare.outputs.rss_ci == 'true'
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "psutil>=5.9,<8"
+          python -m unittest discover -s tests -p "test_stress_test.py" -v
+
       - uses: actions/download-artifact@v6
         with:
           name: qt6121-legal
@@ -1431,7 +1440,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Full builds run the macOS probe inside the native package job.
+        os: ${{ fromJSON(needs.prepare.outputs.full_ci == 'true' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-15"]') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
