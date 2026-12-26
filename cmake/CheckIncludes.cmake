@@ -6,6 +6,6 @@ foreach(source IN LISTS sources)
   file(STRINGS "${source}" matches
        REGEX [=[^[	 ]*#[	 ]*include[	 ]*[<"][^>"]+\.(c|cc|cpp|cxx)[>"]]=])
   if(matches)
-    message(FATAL_ERROR "Compile implementation files separately in ${source} — ${matches}")
+    message(FATAL_ERROR "${source} includes an implementation file. Include its header and compile the source separately.\n${matches}")
   endif()
 endforeach()

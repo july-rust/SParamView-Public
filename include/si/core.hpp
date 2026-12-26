@@ -16,6 +16,7 @@
 namespace si {
 using Complex = std::complex<double>;
 namespace fs = std::filesystem;
+// Release tooling reads this exact label. Keep it independent of the UI language.
 inline constexpr const char *version = "1.5.1";
 inline constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 struct Error : std::runtime_error {

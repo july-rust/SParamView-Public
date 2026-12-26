@@ -22,6 +22,8 @@ Quick TDR은 제한된 주파수 대역을 이용한 추정값이며 계측기 T
 
 ## 첫 실행
 
+처음 실행하면 영어로 표시됩니다. **Language → Korean**을 선택하면 즉시 한국어로 바뀌고 다음 실행에도 유지됩니다. 영어로 돌아가려면 **Language → English**를 선택하세요.
+
 [한국어 사용자 설명서](docs/USER_GUIDE_KO.md) · [그래프 커서와 마진 계산](docs/037_graph_readout.md)
 
 Windows는 CPU에 맞는 ZIP을 풀고 SParamView.exe를 실행하세요. Apple Silicon Mac(macOS 15 이상)은 DMG 안의 앱을 응용 프로그램 폴더에 복사합니다. 먼저 SHA256SUMS.txt와 대조하세요.

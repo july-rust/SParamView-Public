@@ -27,6 +27,8 @@ Quick TDR is a band-limited estimate affected by frequency span, spacing, extrap
 
 ## First run
 
+English is the default. Choose **Language → Korean** or **Language → Japanese** to switch immediately. To return to English, choose **Language → English**.
+
 [Illustrated user guide](docs/USER_GUIDE_EN.md) · [Graph readouts and margins](docs/037_graph_readout.md#live-graph-readouts)
 
 Check the download against SHA256SUMS.txt. On Windows extract the ZIP for your CPU and run SParamView.exe. On Apple Silicon copy the app from the DMG to Applications.

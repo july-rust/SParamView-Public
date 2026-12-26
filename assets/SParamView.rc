@@ -7,6 +7,7 @@ PRODUCTVERSION 1,5,1,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
+ // English (US), Unicode. Keep the block ID paired with Translation below.
  BLOCK "StringFileInfo"
  BEGIN
   BLOCK "040904b0"
