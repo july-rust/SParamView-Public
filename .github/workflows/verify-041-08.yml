@@ -1,0 +1,40 @@
+name: Verify published SParamView v1.5.1 downloads
+on:
+  push:
+    branches: ['audit/041-08-v1.5.1-download']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Compare five public downloads with candidate run 51898382213
+        shell: python
+        run: |
+          import hashlib, pathlib, subprocess, zipfile
+          expected = {"SParamView_Qt_6.12.1_Corresponding_Source.tar.gz":"eed85c98c5e9c1f99be788fdfd8cafd13923899ae2ada7cb732fb5d696ea10c2","SParamView_Windows_ARM64_v1.5.1.zip":"cfb46d0c4325d0c708c67595290f2a84b23fc84af7cde36c417576e72624e76e","SParamView_Windows_x64_v1.5.1.zip":"6d5ef9571898bf7442421f7d854fe3fd85635e9c1e6867b678ed7a92221ae7ba","SParamView_macOS_AppleSilicon_arm64_v1.5.1.dmg":"37ee81f0bc34d75632fa9151fc5df3d9e12c76d4307839b83fb088b7f2120367","SHA256SUMS.txt":"7607fb8da29d4ef24baddc3b0d87b1f9a23e644579fce356196c78e7ae6b6bfa"}
+          for name, digest in expected.items():
+              path = pathlib.Path(name)
+              subprocess.run(['curl','--fail','--silent','--show-error','--location','--proto','=https','--retry','3','--output',name,'https://github.com/july-rust/SParamView-Public/releases/download/v1.5.1/'+name],check=True)
+              with path.open('rb') as f:
+                  actual = hashlib.file_digest(f,'sha256').hexdigest()
+              print(name, path.stat().st_size, actual, flush=True)
+              if actual != digest:
+                  raise ValueError(name)
+              if name.endswith('.zip'):
+                  with zipfile.ZipFile(path) as z:
+                      if z.testzip() is not None:
+                          raise ValueError('CRC: '+name)
+              if name.endswith('.tar.gz'):
+                  subprocess.run(['tar','-tzf',name],stdout=subprocess.DEVNULL,check=True)
+              if name.endswith('.dmg'):
+                  with path.open('rb') as f:
+                      f.seek(-512,2)
+                      if f.read(4) != b'koly':
+                          raise ValueError('UDIF trailer')
+          expected.pop('SHA256SUMS.txt')
+          if pathlib.Path('SHA256SUMS.txt').read_bytes() != ''.join(f'{v}  {k}\n' for k,v in sorted(expected.items())).encode():
+              raise ValueError('checksum inventory')
+          subprocess.run(['sha256sum','--strict','-c','SHA256SUMS.txt'],check=True)
+          print('PASS: 5 public downloads and 4 checksum entries')
